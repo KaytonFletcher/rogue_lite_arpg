@@ -35,6 +35,8 @@ pub(super) fn plugin(app: &mut App) {
         Update,
         attack::damage_melee_hits.in_set(InGameSystems::Collision),
     );
+
+    app.add_observer(attack::on_melee_hit_impact);
 }
 
 // Represent a melee weapon

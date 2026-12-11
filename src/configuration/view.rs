@@ -14,6 +14,7 @@ pub const CHARACTER_FEET_POS_OFFSET: f32 = -24.0;
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Startup, camera.spawn());
     app.init_resource::<IntegerScale>();
+    app.init_resource::<CameraShake>();
     app.add_systems(Update, fit_integer_scale);
 
     // avian recommendeds ordering camera following logic in PostUpdate after transform prop
@@ -206,12 +207,53 @@ const TARGET_BIAS: f32 = 0.35;
 // The camera will not go further than this distance from the player.
 const CAMERA_DISTANCE_CONSTRAINT: f32 = 120.0;
 
+/// Short camera jolt for impacts. It counts down in real time, so it still
+/// plays while a hit-stop has game time frozen.
+#[derive(Resource, Default)]
+pub struct CameraShake {
+    timer: Option<Timer>,
+    /// Peak offset in world units (one art pixel each).
+    strength: f32,
+}
+
+impl CameraShake {
+    /// Starts a shake that fades out over `seconds`; a stronger shake
+    /// replaces a weaker one still running.
+    pub fn start(&mut self, strength: f32, seconds: f32) {
+        if self.timer.is_some() && strength < self.strength {
+            return;
+        }
+        self.strength = strength;
+        self.timer = Some(Timer::from_seconds(seconds, TimerMode::Once));
+    }
+
+    /// Ticks the shake and returns this frame's offset, in whole art pixels.
+    fn offset(&mut self, real_delta: std::time::Duration) -> Vec2 {
+        let Some(timer) = self.timer.as_mut() else {
+            return Vec2::ZERO;
+        };
+        if timer.tick(real_delta).is_finished() {
+            self.timer = None;
+            return Vec2::ZERO;
+        }
+        let left = 1.0 - timer.fraction();
+        let t = timer.elapsed_secs();
+        // Two unrelated frequencies give a jitter that doesn't read as a circle.
+        let jitter = Vec2::new((t * 97.0).sin(), (t * 71.0).cos());
+        (jitter * self.strength * left).round()
+    }
+}
+
 fn follow_player_with_camera(
     player_transform: Single<&Transform, (With<Player>, Without<PlayerAim>, Without<Camera>)>,
     player_aim: Single<&Transform, With<PlayerAim>>,
     mut camera: Single<&mut Transform, (With<Camera>, Without<PlayerAim>, Without<Player>)>,
     time: Res<Time>,
+    real_time: Res<Time<Real>>,
     scale: Res<IntegerScale>,
+    mut shake: ResMut<CameraShake>,
+    // Where the camera would be without shake, so a shake never drags the follow.
+    mut rest: Local<Option<Vec3>>,
 ) {
     let z = camera.translation.z;
     let aim: Vec3 = player_aim.translation.with_z(z);
@@ -223,14 +265,16 @@ fn follow_player_with_camera(
     let offset =
         (target - player_position).clamp_length_max(CAMERA_DISTANCE_CONSTRAINT) + player_position;
 
-    camera
-        .translation
-        .smooth_nudge(&offset, DECAY_RATE, time.delta_secs());
+    let mut base = rest.unwrap_or(camera.translation);
+    base.smooth_nudge(&offset, DECAY_RATE, time.delta_secs());
     // Snap to whole screen pixels so the tilemap never sits at a fractional
     // offset, which shimmers 1px lines while moving.
     let step = 1.0 / scale.steps as f32;
-    camera.translation.x = (camera.translation.x / step).round() * step;
-    camera.translation.y = (camera.translation.y / step).round() * step;
+    base.x = (base.x / step).round() * step;
+    base.y = (base.y / step).round() * step;
+    *rest = Some(base);
+
+    camera.translation = base + shake.offset(real_time.delta()).extend(0.0);
 }
 
 /// Draws the camera target, its distance limit and the player's pull radius.

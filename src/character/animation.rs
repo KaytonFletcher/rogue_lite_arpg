@@ -140,7 +140,7 @@ fn cycle_character_animation(
             &mut AnimationIndices,
             &mut AnimationTimer,
             &mut Sprite,
-            &CharacterAnimationState,
+            Ref<CharacterAnimationState>,
             &FacingDirection,
             &AnimationSheet,
         ),
@@ -152,9 +152,18 @@ fn cycle_character_animation(
         let first = animation.row * sheet.columns;
         let last = first + animation.frame_count - 1;
 
+        // Turning mid-walk or mid-idle keeps the step it was on; only a new
+        // state (or an attack, which must start from its wind-up) restarts.
+        let keep_phase = sheet.preserve_phase
+            || (!state.is_changed()
+                && matches!(
+                    *state,
+                    CharacterAnimationState::Idle | CharacterAnimationState::Moving
+                ));
+
         // Row-major atlas: carry the frame column across a row change so a
         // shared loop keeps its beat instead of restarting on every turn.
-        let offset = if sheet.preserve_phase {
+        let offset = if keep_phase {
             sprite
                 .texture_atlas
                 .as_ref()
@@ -167,7 +176,7 @@ fn cycle_character_animation(
         // A phase-preserving sheet also keeps its clock, or a facing flip
         // every frame would freeze the loop. Only a duration change re-arms it.
         let frame_duration = std::time::Duration::from_secs_f32(animation.frame_duration);
-        if !sheet.preserve_phase || timer.duration() != frame_duration {
+        if !keep_phase || timer.duration() != frame_duration {
             *timer = AnimationTimer(Timer::from_seconds(
                 animation.frame_duration,
                 TimerMode::Repeating,

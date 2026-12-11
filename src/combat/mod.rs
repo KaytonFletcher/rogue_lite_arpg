@@ -2,6 +2,7 @@ mod damage;
 #[cfg(feature = "dev_tools")]
 mod diagnostics;
 mod health;
+mod impact;
 #[cfg(feature = "dev_tools")]
 mod invincible;
 mod invulnerable;
@@ -19,6 +20,7 @@ pub mod prelude {
         hurtbox_at,
     };
     pub use super::health::{AttemptHeal, Healed, Health};
+    pub use super::impact::HitStop;
     #[cfg(feature = "dev_tools")]
     pub use super::invincible::Invincible;
     pub use super::invulnerable::IFrames;
@@ -32,6 +34,8 @@ pub mod prelude {
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((projectile::plugin, status_effects::plugin));
+    app.init_resource::<impact::HitStop>()
+        .add_systems(PostUpdate, impact::apply_hit_stop);
     #[cfg(feature = "dev_tools")]
     app.add_plugins(diagnostics::plugin);
 
