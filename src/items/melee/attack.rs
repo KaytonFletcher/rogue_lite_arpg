@@ -109,3 +109,27 @@ pub(super) fn on_stop_melee(stop: On<StopUsingEquipment>, mut commands: Commands
         .entity(stop.item)
         .remove::<(EquipmentInUse, ActiveMeleeAttack, Collider, CollisionLayers)>();
 }
+
+/// Peak camera jolt for a landed player swing, in art pixels.
+const HIT_SHAKE_STRENGTH: f32 = 2.0;
+/// How long that jolt takes to fade.
+const HIT_SHAKE_SECONDS: f32 = 0.12;
+
+/// A player swing that lands gets weight: a brief hit-stop and a small camera
+/// jolt. Enemy swings and projectiles stay plain.
+pub(super) fn on_melee_hit_impact(
+    hit: On<DamageDealt>,
+    swings: Query<(), With<ActiveMeleeAttack>>,
+    players: Query<(), With<Player>>,
+    mut hit_stop: ResMut<HitStop>,
+    mut shake: ResMut<CameraShake>,
+) {
+    let from_player = hit
+        .attacker
+        .is_some_and(|attacker| players.contains(attacker));
+    let from_swing = hit.source_item.is_some_and(|item| swings.contains(item));
+    if from_player && from_swing {
+        hit_stop.request();
+        shake.start(HIT_SHAKE_STRENGTH, HIT_SHAKE_SECONDS);
+    }
+}
