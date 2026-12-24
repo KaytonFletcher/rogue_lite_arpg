@@ -1,7 +1,7 @@
 //! Map pipeline: recipe -> blueprint -> spawned world.
 //!
 //! ```text
-//! map_recipes.ron ──load (recipe.rs)──▶ RecipeCatalog { recipes, structures }
+//! map_recipes.ron ──load (recipe_catalog.rs)──▶ RecipeCatalog { recipes, structures }
 //!                               │ MapRequest (Hub | Weighted | Named)
 //!                               ▼
 //! build_from_recipe(recipe, seed) ──▶ MapBlueprint { tiles, placements, recipe, seed }
@@ -11,7 +11,7 @@
 //!   populate_map_tiles ─▶ tilemap layer children (bevy_ecs_tilemap, one tile_atlas.png):
 //!   │                        dual-grid water, ground, grass, cobblestone and ground marks,
 //!   │                        the cell grid (walls, wood, void), then haze above characters
-//!   │                        (pieces picked in tiling.rs from seed, corners and neighbours)
+//!   │                        (pieces picked in tile_appearance.rs from seed, corners, neighbours)
 //!   spawn_colliders    ─▶ merged Static rects over blocking runs (Wall/Water/DeadZone)
 //!   spawn_placements   ─▶ player transform │ SpawnEnemies/Npcs/Chests │ portal Exit
 //!   TileToWorld: tile ◄──► world conversions (single source of truth)
@@ -26,35 +26,36 @@
 //!   `start_clearance` from enemies), exits, enemies, chests, NPCs (see `Stage`).
 //! - `MapBlueprint` is renderer-agnostic data (`TileGrid<TileKind>`, mark and haze grids,
 //!   placements). All backend detail (`TilemapBundle`, atlas slots) stays inside `spawn.rs` and
-//!   `tiling.rs`.
+//!   `tile_appearance.rs`.
 //! - Structures are glyph grids (: = transparent, letters = placements over floor); builtin
 //!   features (`EmptySquare`, `Pond`, ...) are picked by reserved kind name and share footprint
 //!   reservation. Portals sit one tile inside a solid wall border; no doorway is carved.
 //! - `validate()` (single `PlayerStart`, at least one `Exit`, solid border, spawnable disjoint
 //!   placements) runs at generation time; startup additionally rebuilds seeds 0..=8 per recipe as a
 //!   smoke test.
-//! - Dev builds: editing `map_recipes.ron` rebuilds the current map in place; F1 opens the
-//!   `AiTestArena` arena; F6 cycles through every recipe in file order.
+//! - Dev builds: editing `map_recipes.ron` rebuilds the current map in place; the workbench's World
+//!   panel loads any recipe, and rebuilds or rerolls the current one.
 
 mod blueprint;
 mod build;
 mod placement;
 mod recipe;
+mod recipe_catalog;
 mod spawn;
 mod structures;
+mod tile_appearance;
 mod tiles;
-mod tiling;
 
 use ::bevy::prelude::*;
 
-/// Map exports other features use: map requests, placement anchors, and tile-to-world lookup.
-pub mod prelude {
-    pub use super::build::{MapRequest, NextMap};
-    pub use super::placement::{Anchor, place};
-    #[cfg(feature = "dev_tools")]
-    pub(crate) use super::recipe::MapRecipe;
-    pub use super::spawn::{TILE_SIZE, TileToWorld};
-}
+#[cfg(feature = "dev")]
+pub use self::blueprint::MapBlueprint;
+pub use self::build::{MapRequest, NextMap};
+#[cfg(feature = "dev_tools")]
+pub use self::recipe::MapRecipe;
+#[cfg(feature = "dev")]
+pub use self::recipe_catalog::RecipeCatalog;
+pub use self::spawn::{TILE_SIZE, TileToWorld};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((build::plugin, spawn::plugin));

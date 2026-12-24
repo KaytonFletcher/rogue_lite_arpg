@@ -49,13 +49,17 @@ pub struct SpriteSheetLayouts {
     pub spell_effect: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 32, tile_size_y = 32, columns = 4, rows = 1))]
     pub shield: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 180, tile_size_y = 74, columns = 8, rows = 1))]
+    pub rally_shout: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 56, columns = 12, rows = 1))]
+    pub rallied_aura: Handle<TextureAtlasLayout>,
 }
 
 /// Holds the shared tile atlas used by the map renderer.
 #[derive(AssetCollection, Resource)]
 pub struct TileAssets {
     /// The 16-column map atlas: dual-grid terrain, mark and haze pieces, wall pieces and
-    /// fills. Built by `tools/tileset/build_atlas.py`; `tiling.rs` holds the layout.
+    /// fills. Built by `tools/tileset/build_atlas.py`; `tile_appearance.rs` holds the layout.
     #[asset(path = "tilesets/tile_atlas.png")]
     pub atlas: Handle<Image>,
 }
@@ -94,6 +98,10 @@ pub struct SpriteAssets {
     pub flame: Handle<Image>,
     #[asset(path = "vfx/grounded_ice.png")]
     pub grounded_ice: Handle<Image>,
+    #[asset(path = "vfx/rally_shout.png")]
+    pub rally_shout: Handle<Image>,
+    #[asset(path = "vfx/rallied_aura.png")]
+    pub rallied_aura: Handle<Image>,
     #[asset(path = "vfx/tome_of_healing_effect.png")]
     pub tome_of_healing_effect: Handle<Image>,
     #[asset(path = "player/knight_unarmed.png")]
@@ -128,6 +136,8 @@ pub struct GameIcons {
     pub potion: Handle<Image>,
     #[asset(path = "icons/spell-book.png")]
     pub spell_book: Handle<Image>,
+    #[asset(path = "icons/shield.png")]
+    pub shield: Handle<Image>,
     #[asset(path = "icons/sword-brandish.png")]
     pub melee: Handle<Image>,
     #[asset(path = "icons/wizard-staff.png")]

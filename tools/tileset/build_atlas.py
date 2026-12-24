@@ -2,7 +2,7 @@
 
 Run from the repo root:  python3 tools/tileset/build_atlas.py
 
-Layout (32px tiles, 16 columns; `src/world/map/tiling.rs` mirrors these offsets):
+Layout (32px tiles, 16 columns; `src/world/map/tile_appearance.rs` mirrors these offsets):
 
     row  0  water fills (8)                         base layer, under everything
     row  1  ground transitions, index = corner mask (TL=1, TR=2, BL=4, BR=8)

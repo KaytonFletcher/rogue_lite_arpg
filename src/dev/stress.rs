@@ -1,8 +1,8 @@
 //! Starts the game in the stress arena when it is run with `--stress`.
 //!
 //! `--stress 1000` swaps the hub for the `StressSwarm` recipe: a small floor with that many
-//! enemies, split evenly across kinds and packed around an [`Invincible`] player. The start
-//! screen is skipped and vsync is off, so frame time shows real cost.
+//! enemies, split evenly across kinds and packed around an invincible player (see [`DevMode`]).
+//! The start screen is skipped and vsync is off, so frame time shows real cost.
 //!
 //! - `--engagement` picks how enemies find the player (see [`Engagement`]).
 //! - `--player` picks how the player moves (see [`PlayerScript`]).
@@ -10,7 +10,6 @@
 //!   `runs/stress_summary.txt` and the log.
 
 use std::collections::BTreeMap;
-use std::f32::consts::TAU;
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -51,31 +50,28 @@ pub struct StressArena {
     player_script: PlayerScript,
 }
 
-/// How enemies find the player, from `--engagement`:
-///
-/// - `all` (default): every enemy targets the player from spawn and keeps the target, since the
-///   idle player never hits back. Every run has the same fight.
-/// - `sight`: enemies engage on sight, as in normal play. Runs get a heavy or a calm fight by
-///   chance.
-/// - `none`: enemies are blind and only wander, to measure the crowd without combat.
+/// How enemies find the player, from `--engagement`. Each variant's doc is its `--help` text.
 #[derive(Clone, Copy, Debug, Default, ValueEnum)]
 enum Engagement {
+    /// Every enemy targets the player from spawn and keeps tracking it, as if the player hit it
+    /// every frame. Every run has the same fight, for repeatable A/B runs.
     #[default]
     All,
+    /// Enemies engage on sight, as in normal play. Runs get a heavy or a calm fight by chance.
     Sight,
+    /// Enemies are blind and only wander, to measure the crowd without combat.
     None,
 }
 
-/// How the player moves, from `--player`:
-///
-/// - `still` (default): stands in place.
-/// - `circle`: walks a slow circle, so the camera follows and enemies keep turning.
-/// - `strafe`: walks left and right.
+/// How the player moves, from `--player`. Each variant's doc is its `--help` text.
 #[derive(Clone, Copy, Debug, Default, ValueEnum)]
 enum PlayerScript {
+    /// Stands in place.
     #[default]
     Still,
+    /// Walks a slow circle, so the camera follows and enemies keep turning.
     Circle,
+    /// Walks left and right.
     Strafe,
 }
 
@@ -163,7 +159,7 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(Startup, disable_vsync);
     app.add_systems(
         Update,
-        move_scripted_player.in_set(InGameSystems::PlayerInput),
+        (move_scripted_player, keep_enemies_engaged).in_set(InGameSystems::PlayerInput),
     );
 
     let Some(measure_seconds) = stress_args.seconds else {
@@ -208,7 +204,7 @@ impl StressArena {
     }
 
     /// Sends the game's first map request, the hub, to the stress recipe.
-    pub(crate) fn redirect_hub(request: MapRequest) -> MapRequest {
+    pub fn redirect_hub(request: MapRequest) -> MapRequest {
         match request {
             MapRequest::Hub => MapRequest::Named {
                 recipe: RECIPE_NAME.to_owned(),
@@ -219,7 +215,7 @@ impl StressArena {
     }
 
     /// Returns the stress recipe with its enemy counts replaced, or `None` for any other recipe.
-    pub(crate) fn override_counts(self, recipe: &MapRecipe) -> Option<MapRecipe> {
+    pub fn override_counts(self, recipe: &MapRecipe) -> Option<MapRecipe> {
         if recipe.name() != RECIPE_NAME {
             return None;
         }
@@ -236,7 +232,7 @@ impl PlayerScript {
     fn direction(self, seconds: f32) -> Option<Vec2> {
         match self {
             Self::Still => None,
-            Self::Circle => Some(Vec2::from_angle(seconds / CIRCLE_LAP_SECONDS * TAU)),
+            Self::Circle => Some(Rot2::turn_fraction(seconds / CIRCLE_LAP_SECONDS) * Vec2::X),
             Self::Strafe => {
                 let leg = (seconds / STRAFE_LEG_SECONDS) as u32;
                 Some(if leg % 2 == 0 { Vec2::X } else { Vec2::NEG_X })
@@ -256,7 +252,9 @@ fn disable_vsync(mut window: Single<&mut Window, With<PrimaryWindow>>) {
 }
 
 fn on_player_added(player_added: On<Add<Player>>, mut commands: Commands) {
-    commands.entity(player_added.entity).insert(Invincible);
+    commands
+        .entity(player_added.entity)
+        .insert(DevMode { invincible: true });
 }
 
 fn move_scripted_player(
@@ -269,22 +267,42 @@ fn move_scripted_player(
     }
 }
 
+/// Restarts every enemy's [`RecentHit`] on the player under [`Engagement::All`], so no enemy
+/// forgets the player.
+fn keep_enemies_engaged(stress_arena: Res<StressArena>, mut recent_hits: Query<&mut RecentHit>) {
+    match stress_arena.engagement {
+        Engagement::All => {}
+        Engagement::Sight | Engagement::None => return,
+    }
+    for mut recent_hit in &mut recent_hits {
+        recent_hit.reset();
+    }
+}
+
 /// Applies the run's [`Engagement`] to each enemy as it spawns.
 fn on_enemy_added(
     enemy_added: On<Add<Enemy>>,
     mut commands: Commands,
     stress_arena: Res<StressArena>,
-    player: Single<Entity, With<Player>>,
+    time: Res<Time<Virtual>>,
+    player: Single<(Entity, &Transform), With<Player>>,
 ) {
-    let mut enemy = commands.entity(enemy_added.entity);
     match stress_arena.engagement {
         Engagement::All => {
-            enemy.insert((Targeting(*player), TargetLock));
+            let (player, player_transform) = *player;
+            commands.spawn(attacker_hint(
+                enemy_added.entity,
+                player,
+                player_transform.translation.xy(),
+                time.elapsed_secs(),
+            ));
         }
         Engagement::Sight => {}
-        // A zero-width cone never contains the player, but the sight rays still run.
+        // Blind enemies still run their sight rays.
         Engagement::None => {
-            enemy.insert(VisionCone { half_angle: 0.0 });
+            commands
+                .entity(enemy_added.entity)
+                .insert(VisionCone::blind());
         }
     }
 }

@@ -1,0 +1,233 @@
+use bevy::ecs::query::QueryData;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+
+use super::{Action, Brain, Home, HomeArea, KnownTargets, MotionKey, MotionStatus};
+use crate::character::{Allies, BlockedState};
+use crate::prelude::*;
+
+/// The raw fact a consideration reads; see [`DecisionInputs::read_consideration_input`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ConsiderationInput {
+    HasTarget,
+    LineOfSight,
+    TargetDistance,
+    /// The target's speed; see [`KnownTargets::target`].
+    TargetSpeed,
+    MissingHealth,
+    ManaFraction,
+    /// Whether the brain holds this motion.
+    MotionHeld(MotionKey),
+    /// Whether the character can run the motion of this source (see
+    /// [`DecisionInputs::can_run_motion`]) and no behavior with it is in a start roll retry delay.
+    MotionReady(MotionKey),
+    /// Seconds since the behavior holding this motion started; zero while the brain holds another
+    /// motion or none.
+    SecondsMotionHeld(MotionKey),
+    /// How far past its home area range the character is.
+    HomeAreaPull,
+    AttackFinished,
+    /// Target distance over the reach of this motion source; at most `1.0` is in reach.
+    MotionReachFraction(MotionKey),
+    /// Target distance over the reach of this action source; at most `1.0` is in reach.
+    ActionReachFraction(ActionKey),
+    /// The closest ally's distance over the reach of this action source; absent with no living
+    /// ally.
+    AllyReachFraction(ActionKey),
+    SecondsSinceNoticed,
+    /// Whether the character owns this action and has what it needs, whatever only waiting would
+    /// fix.
+    ActionUsable(ActionKey),
+    /// Whether the character is blocked; see [`BlockedState`].
+    MovementBlocked,
+}
+
+/// The components of the deciding character that its inputs read.
+#[derive(QueryData)]
+pub(super) struct DecisionInputComponents {
+    entity: Entity,
+    transform: &'static Transform,
+    health: Option<&'static Health>,
+    mana: Option<&'static Mana>,
+    home: Option<&'static Home>,
+    blocked: BlockedState,
+}
+
+/// The queries behind action and motion readiness, reach, targets and allies.
+#[derive(SystemParam)]
+pub(super) struct DecisionQueries<'w, 's> {
+    actions: ActionStatus<'w, 's>,
+    motions: MotionStatus<'w, 's>,
+    allies: Allies<'w, 's>,
+    known_targets: KnownTargets<'w, 's>,
+    home_areas: Query<'w, 's, (&'static Transform, &'static HomeArea)>,
+}
+
+/// One decision's view of the world: references only, read on demand.
+pub(super) struct DecisionInputs<'a, 'w, 's> {
+    pub components: &'a DecisionInputComponentsItem<'w, 's>,
+    pub queries: &'a DecisionQueries<'a, 'a>,
+    pub now: f32,
+}
+
+impl DecisionInputs<'_, '_, '_> {
+    /// See [`MotionStatus::has_source`].
+    pub fn has_motion_source(&self, key: MotionKey) -> bool {
+        self.queries.motions.has_source(self.components.entity, key)
+    }
+
+    /// Whether the character can run the motion of its `key` source now; see
+    /// [`MotionStatus::can_start`].
+    pub fn can_run_motion(&self, key: MotionKey) -> bool {
+        self.queries
+            .motions
+            .can_start(self.components.entity, key)
+            .is_ok()
+    }
+
+    /// See [`MotionStatus::ends_on_its_own`].
+    pub fn motion_ends_on_its_own(&self, key: MotionKey) -> bool {
+        self.queries
+            .motions
+            .ends_on_its_own(self.components.entity, key)
+    }
+
+    /// Whether the character has an action source for `action`; never for `Idle`, which has none.
+    pub fn has_action_source(&self, action: Action) -> bool {
+        action
+            .key()
+            .is_some_and(|key| self.queries.actions.has_source(self.components.entity, key))
+    }
+
+    /// Whether `action` ends on its own, so a committed behavior over it can finish; see
+    /// [`ActionUseStyle`].
+    pub fn action_ends_on_its_own(&self, action: Action) -> bool {
+        let entity = self.components.entity;
+        action
+            .key()
+            .is_some_and(|key| self.queries.actions.ends_on_its_own(entity, key))
+    }
+
+    fn is_action_usable(&self, key: ActionKey) -> bool {
+        match self.queries.actions.can_start(self.components.entity, key) {
+            Ok(_) => true,
+            Err(failure) => failure.is_temporary(),
+        }
+    }
+
+    /// Whether `action` can run now: it is already in progress, or it is ready and no other action
+    /// is in progress, so a drink the brain dropped still blocks a swing. `Idle` always can.
+    pub fn can_run_action(&self, action: Action) -> bool {
+        let actions = &self.queries.actions;
+        let entity = self.components.entity;
+        let Some(key) = action.key() else {
+            return true;
+        };
+        if actions.is_using(entity, key) {
+            return true;
+        }
+        !actions.is_using_any(entity) && actions.can_start(entity, key).is_ok()
+    }
+
+    /// Answers `input`; `None` when it is absent, which vetoes the behavior.
+    pub fn read_consideration_input(
+        &self,
+        input: ConsiderationInput,
+        brain: &Brain,
+    ) -> Option<f32> {
+        let character = self.components.entity;
+        let known_targets = &self.queries.known_targets;
+        match input {
+            ConsiderationInput::HasTarget => Some(f32::from(known_targets.has_target(character))),
+            ConsiderationInput::LineOfSight => known_targets
+                .target(character)
+                .map(|target| f32::from(target.is_in_sight())),
+            ConsiderationInput::TargetDistance => known_targets
+                .target(character)
+                .map(|target| target.distance()),
+            ConsiderationInput::TargetSpeed => {
+                known_targets.target(character).map(|target| target.speed())
+            }
+            ConsiderationInput::MissingHealth => Some(
+                1.0 - self
+                    .components
+                    .health
+                    .and_then(Health::fraction)
+                    .unwrap_or(1.0),
+            ),
+            ConsiderationInput::ManaFraction => {
+                Some(self.components.mana.and_then(Mana::fraction).unwrap_or(1.0))
+            }
+            ConsiderationInput::MotionHeld(key) => Some(f32::from(brain.motion() == Some(key))),
+            ConsiderationInput::MotionReady(key) => Some(f32::from(
+                self.can_run_motion(key) && !brain.is_start_roll_waiting(key, self.now),
+            )),
+            ConsiderationInput::SecondsMotionHeld(key) => Some(
+                brain
+                    .current_motion_behavior()
+                    .filter(|(_, held)| *held == key)
+                    .map_or(0.0, |(running, _)| self.now - running.started_at),
+            ),
+            ConsiderationInput::HomeAreaPull => self.home_area_pull(brain.motion()),
+            ConsiderationInput::AttackFinished => Some(f32::from(brain.attack_finish_pending())),
+            ConsiderationInput::MotionReachFraction(key) => {
+                let reach = self.queries.motions.reach(character, key);
+                self.target_reach_fraction(reach)
+            }
+            ConsiderationInput::ActionReachFraction(key) => {
+                let reach = self.queries.actions.reach(character, key);
+                self.target_reach_fraction(reach)
+            }
+            ConsiderationInput::AllyReachFraction(key) => {
+                let closest = self.queries.allies.closest(character)?;
+                let reach = self.queries.actions.reach(character, key);
+                Some(reach_fraction(closest.distance, reach))
+            }
+            ConsiderationInput::SecondsSinceNoticed => known_targets
+                .target(character)
+                .map(|target| target.seconds_since_noticed()),
+            ConsiderationInput::ActionUsable(key) => Some(f32::from(self.is_action_usable(key))),
+            ConsiderationInput::MovementBlocked => {
+                Some(f32::from(self.components.blocked.is_blocked()))
+            }
+        }
+    }
+
+    /// How far past its home area range the character is. Once already heading
+    /// home it reads full until arrival, so crossing back inside the range
+    /// mid-return cannot hand the character straight back to wandering.
+    fn home_area_pull(&self, held_motion: Option<MotionKey>) -> Option<f32> {
+        let home = self.components.home?;
+        let (home_transform, home_area) = self.queries.home_areas.get(home.get()).ok()?;
+        let distance = self
+            .components
+            .transform
+            .translation
+            .xy()
+            .distance(home_transform.translation.xy());
+        let overshoot_fraction = home_area.overshoot_fraction(distance)?;
+        if held_motion == Some(MotionKey::ReturnToHome) {
+            Some(f32::from(!home_area.has_arrived(distance)))
+        } else {
+            Some(overshoot_fraction)
+        }
+    }
+
+    /// Target distance over `reach`; see [`reach_fraction`].
+    fn target_reach_fraction(&self, reach: Option<f32>) -> Option<f32> {
+        let distance = self
+            .queries
+            .known_targets
+            .target(self.components.entity)?
+            .distance();
+        Some(reach_fraction(distance, reach))
+    }
+}
+
+/// `distance` over `reach`; at most `1.0` is in reach. `f32::MAX` for a source that is missing or
+/// has no positive reach.
+fn reach_fraction(distance: f32, reach: Option<f32>) -> f32 {
+    reach
+        .filter(|&reach| reach > 0.0)
+        .map_or(f32::MAX, |reach| distance / reach)
+}

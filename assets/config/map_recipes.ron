@@ -127,6 +127,21 @@ RecipeFile(
                 "##www##",
             ],
         ),
+        // A wall segment for the walled AI test room, hiding one side of the spawn ring.
+        "AiTestWall": (
+            floor: Ground,
+            glyphs: [
+                "##",
+                "##",
+                "##",
+                "##",
+                "##",
+                "##",
+                "##",
+                "##",
+                "##",
+            ],
+        ),
     },
     hub: (
         name: "HubTown",
@@ -222,7 +237,8 @@ RecipeFile(
     arenas: [
         (
             // Six rooms of fixed enemy groups off an enemy-free lobby, for testing enemy
-            // AI. F1 opens it in dev builds; its exit returns to normal generation.
+            // AI. The workbench's World panel opens it in dev builds; its exit returns to
+            // normal generation.
             name: "AiTestArena",
             size_x_range: (78, 78),
             size_y_range: (51, 51),
@@ -230,6 +246,27 @@ RecipeFile(
             structures: [(kind: Structure("AiTestArena"), at: Center)],
             presets: [],
             spawns: [],
+        ),
+        (
+            // One open room with no enemies, where scripts spawn their own fights
+            // (`cargo xtask ai-metrics`).
+            name: "AiTestRoom",
+            size: 40,
+            floor: Ground,
+            structures: [],
+            presets: [],
+            // The exit sits in a far corner, so fights in the middle don't wander into it.
+            spawns: [(what: PlayerStart, at: Center), (what: Exit, at: MapMin((1, 1)))],
+        ),
+        (
+            // The open AI test room with a wall to the right of the player, so enemies lose and
+            // regain sight (`cargo xtask ai-metrics --room AiTestRoomWall`).
+            name: "AiTestRoomWall",
+            size: 40,
+            floor: Ground,
+            structures: [(kind: Structure("AiTestWall"), at: CenterOffset((4, 0)))],
+            presets: [],
+            spawns: [(what: PlayerStart, at: Center), (what: Exit, at: MapMin((1, 1)))],
         ),
         (
             // Enemies packed within reach of the player, the worst case for targeting, aim and

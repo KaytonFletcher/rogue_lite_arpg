@@ -6,23 +6,23 @@ use bevy_enhanced_input::prelude::*;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(Menu::Pause), spawn_main_menu);
+    app.add_systems(OnEnter(Menu::Pause), spawn_pause_menu);
 }
 
 #[derive(Component, Default, Clone)]
-struct MainMenu;
+struct PauseMenu;
 
-fn spawn_main_menu(
+fn spawn_pause_menu(
     mut commands: Commands,
     player: Single<(&Health, &Player, &Purse)>,
     game_progress: Res<GameProgress>,
 ) {
     let (health, player, purse) = player.into_inner();
-    let footer = main_menu_footer(player.level(), health, purse.amount, &game_progress);
+    let footer = pause_menu_footer(player.level(), health, purse.amount, &game_progress);
 
     commands.spawn_scene(bsn! {
         @menu_screen(Menu::Pause, "PAUSED")
-        MainMenu
+        PauseMenu
         Children [
             Node {
                 width: percent(100),
@@ -50,7 +50,7 @@ fn open_menu(menu: Menu) -> impl Fn(On<Activate>, ResMut<NextState<Menu>>) + Clo
     move |_, mut next_menu_state| next_menu_state.set(menu)
 }
 
-fn main_menu_footer(
+fn pause_menu_footer(
     player_level: u32,
     player_health: &Health,
     player_coins: u32,
@@ -143,11 +143,31 @@ pub(super) fn on_toggle_pause(
     }
 }
 
-#[derive(Component, Default, Clone)]
-pub(crate) struct PauseControl;
+#[derive(InputAction)]
+#[action_output(bool)]
+pub(super) struct ToggleInventory;
 
-/// The pause toggle, added to the player.
-pub(crate) fn pause_actions() -> impl Scene {
+/// Opens the inventory during play, and closes it again.
+pub(super) fn on_toggle_inventory(
+    _: On<Start<ToggleInventory>>,
+    menu: Res<State<Menu>>,
+    playing_state: Option<Res<State<PlayingState>>>,
+    mut next_menu_state: ResMut<NextState<Menu>>,
+) {
+    let is_playing = playing_state.is_some_and(|state| *state.get() == PlayingState::Playing);
+    match menu.get() {
+        Menu::None if is_playing => next_menu_state.set(Menu::Inventory),
+        Menu::Inventory => next_menu_state.set(Menu::None),
+        _ => {}
+    }
+}
+
+#[derive(Component, Default, Clone)]
+pub(super) struct PauseControl;
+
+/// The pause and inventory toggles, added to the player. They stay active in menus, so the key
+/// that opened a menu also closes it.
+pub fn pause_actions() -> impl Scene {
     // Escape un-grabs the cursor on the web, so it can't pause there.
     let escape = (!cfg!(target_family = "wasm")).then_some(bsn_list! {
         Binding(KeyCode::Escape)
@@ -157,7 +177,6 @@ pub(crate) fn pause_actions() -> impl Scene {
         PauseControl
         Actions<PauseControl> [
             Action::<TogglePause>::new()
-            // `MenuBack` shares this input, so wait for a release before toggling again.
             ActionSettings { require_reset: true }
             Bindings [
                 Binding(KeyCode::KeyP)
@@ -165,6 +184,11 @@ pub(crate) fn pause_actions() -> impl Scene {
                 Binding(GamepadButton::Start)
                 --
                 {escape}
+            ]
+            --
+            Action::<ToggleInventory>::new()
+            Bindings [
+                Binding(KeyCode::KeyI)
             ]
         ]
     }

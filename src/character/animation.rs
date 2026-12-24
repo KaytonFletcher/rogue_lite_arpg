@@ -189,19 +189,24 @@ fn direction_index(direction: FacingDirection) -> usize {
 }
 
 fn update_animation_state(
-    mut character_query: Query<
-        (
-            &Kinematics,
-            &Attacking,
-            Option<&Health>,
-            &mut CharacterAnimationState,
-            &mut FacingDirection,
-        ),
-        Or<(Changed<Kinematics>, Changed<Attacking>, Changed<Health>)>,
-    >,
+    mut character_query: Query<(
+        Entity,
+        &Kinematics,
+        &StatMultipliers,
+        Option<&Health>,
+        &mut CharacterAnimationState,
+        &mut FacingDirection,
+    )>,
+    actions: ActionStatus,
 ) {
-    for (kinematics, attacking, health, mut animation_state, mut facing_direction) in
-        &mut character_query
+    for (
+        character,
+        kinematics,
+        stat_multipliers,
+        health,
+        mut animation_state,
+        mut facing_direction,
+    ) in &mut character_query
     {
         if health.is_none_or(|h| h.hp <= 0.0) {
             animation_state.set_if_neq(CharacterAnimationState::Dying);
@@ -210,14 +215,14 @@ fn update_animation_state(
 
         // Attacking animation takes priority over walking / idle. Facing stays locked for the
         // swing: a facing change re-selects the animation and would restart it mid-swing.
-        if **attacking {
+        if actions.is_attacking(character) {
             animation_state.set_if_neq(CharacterAnimationState::Attacking);
             continue;
         }
 
         facing_direction.set_if_neq(facing_direction.turned_toward(kinematics.direction));
 
-        if kinematics.is_moving() {
+        if !kinematics.is_idle() && !stat_multipliers.is_stunned() {
             animation_state.set_if_neq(CharacterAnimationState::Moving);
         } else {
             animation_state.set_if_neq(CharacterAnimationState::Idle);
@@ -302,7 +307,7 @@ fn cycle_character_animation(
         // attack would restart the swing if the weapon's use ran a moment long.
         // `animate_sprites` drops the timer once the one-shot runs out.
         if matches!(
-            state,
+            *state,
             CharacterAnimationState::Attacking | CharacterAnimationState::Dying
         ) {
             *indices = AnimationIndices::OneShot(first + 1..=last);
