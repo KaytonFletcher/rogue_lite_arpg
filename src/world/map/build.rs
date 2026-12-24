@@ -223,6 +223,7 @@ pub(crate) fn build_from_recipe(
     let mut blueprint = MapBlueprint::new(
         UVec2::new(size_x, size_y),
         recipe.floor,
+        recipe.zone,
         recipe.name.clone(),
         seed,
     );

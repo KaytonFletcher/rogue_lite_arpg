@@ -130,6 +130,7 @@ RecipeFile(
     },
     hub: (
         name: "HubTown",
+        zone: Village,
         size: 60,
         floor: Grass,
         structures: [

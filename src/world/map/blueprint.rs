@@ -2,14 +2,30 @@ use std::collections::HashMap;
 use std::fmt;
 
 use bevy::prelude::*;
+use serde::Deserialize;
 
 use super::tiles::{GroundMark, TileGrid, TileKind};
 use crate::prelude::*;
+
+/// The region of the river a map belongs to, which picks its ground, props and mood. Set per
+/// recipe with `zone: Moor`; a recipe that names none is in the [`Village`](Self::Village).
+///
+/// Heath, Fen and Ashlands follow later.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+pub enum Zone {
+    /// Home by the river: muted grass, cobbles and lantern light.
+    #[default]
+    Village,
+    /// The first combat zone, just past the village: drained green fading to gray.
+    Moor,
+}
 
 /// Generated map tiles and placements, plus the replay key (`recipe`, `seed`) that built them.
 #[derive(Component, Debug, PartialEq, Eq)]
 #[require(Transform, Visibility, Name::new("Map"))]
 pub struct MapBlueprint {
+    /// Region the map belongs to, copied from its recipe. Purely visual.
+    pub zone: Zone,
     /// Tile grid containing the map terrain.
     pub tiles: TileGrid,
     /// Ground marks (fissures, scorch) drawn over the terrain. Purely visual.
@@ -26,13 +42,14 @@ pub struct MapBlueprint {
 
 impl MapBlueprint {
     /// Creates a map with a blocking wall border.
-    pub fn new(map_size: UVec2, floor: TileKind, recipe: String, seed: u64) -> Self {
+    pub fn new(map_size: UVec2, floor: TileKind, zone: Zone, recipe: String, seed: u64) -> Self {
         let mut tiles = TileGrid::new(map_size, floor);
 
         // For now every map has a wall border
         tiles.fill_border(TileKind::Wall);
 
         Self {
+            zone,
             tiles,
             marks: TileGrid::new(map_size, None),
             haze: TileGrid::new(map_size, false),

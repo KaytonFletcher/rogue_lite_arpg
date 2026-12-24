@@ -12,7 +12,7 @@ use ron::Options;
 use ron::extensions::Extensions;
 use serde::Deserialize;
 
-use super::blueprint::PlacementKind;
+use super::blueprint::{PlacementKind, Zone};
 use super::build::{MapRequest, MapResult, Stage, build_from_recipe};
 use super::placement::{Anchor, CountRange, DecileRange, PlaceRule, Side};
 use super::spawn::MAX_MAP_TILES;
@@ -135,6 +135,9 @@ pub(super) struct RecipeDefaults {
 pub(super) struct RecipeEntry {
     pub(super) name: Option<String>,
     pub(super) weight: Option<u32>,
+    /// Region the map belongs to: `zone: Moor`. `Village` when left out.
+    #[serde(default)]
+    pub(super) zone: Zone,
     /// Shorthand for a square map: `size: 60` sets both size ranges to `(60, 60)`.
     pub(super) size: Option<u32>,
     pub(super) size_x_range: Option<CountRange>,
@@ -153,6 +156,7 @@ pub(super) struct RecipeEntry {
 pub(crate) struct MapRecipe {
     pub(super) name: String,
     pub(super) weight: u32,
+    pub(super) zone: Zone,
     pub(super) size_x_range: CountRange,
     pub(super) size_y_range: CountRange,
     pub(super) floor: TileKind,
@@ -209,6 +213,7 @@ impl RecipeEntry {
         Ok(MapRecipe {
             name,
             weight,
+            zone: self.zone,
             size_x_range: self
                 .size_x_range
                 .or(square)
