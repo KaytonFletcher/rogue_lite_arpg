@@ -7,7 +7,7 @@ use bevy::remote::{BrpError, BrpResult, RemotePlugin, error_codes};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{explain, input, session, setup, snapshot};
+use super::{capture, explain, input, session, setup, snapshot};
 
 /// One `game/…` method as `game/help` lists it.
 #[derive(Clone, Copy, Debug)]
@@ -95,6 +95,24 @@ fn add_session_methods(methods: GameMethods) -> GameMethods {
              and its speed once the change lands next frame. Physics and fixed steps follow; \
              menus and real-time tools don't.",
             session::control_time,
+        )
+        .method(
+            "game/advance",
+            "{frames?}",
+            "Runs this many more frames of exactly 1/60 s and returns how many are left to run; \
+             without `frames`, only reports. Needs `--lockstep`, under which game time otherwise \
+             stands still, so a script can look at and steer a fight frame by frame however \
+             slowly it draws.",
+            capture::advance,
+        )
+        .method(
+            "game/view",
+            "{whole_map?, zoom_out?, hide_ui?}",
+            "Frames the game for screenshots. `whole_map` shows the entire map in a window \
+             shaped like it, `zoom_out` shows that many times more than usual, and `hide_ui` \
+             hides the HUD and the reticle for the rest of the run. Returns the map's size in \
+             tiles and a tile's size in world units; maps are centered on the origin.",
+            capture::set_view,
         )
         .method(
             "game/screenshot",
