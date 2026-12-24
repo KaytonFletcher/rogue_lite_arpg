@@ -4,8 +4,10 @@ use bevy::camera::ScalingMode;
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::prelude::*;
 use bevy::remote::BrpResult;
+use bevy::render::view::screenshot::Screenshot;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::PrimaryWindow;
+use bevy_ecs_tilemap::prelude::TilemapTexture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,6 +16,9 @@ use crate::prelude::*;
 
 /// Game time each frame of `game/advance` runs, whatever time it takes to draw.
 const LOCKSTEP_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
+
+/// Frames drawn after a map opens under `--lockstep`, before drawing only for screenshots.
+const MAP_WARMUP_FRAMES: u32 = 20;
 
 /// Longest side of the window `game/view` sizes to the whole map, in pixels.
 const WHOLE_MAP_MAX_PIXELS: u32 = 2048;
@@ -32,6 +37,7 @@ pub(super) fn plugin(app: &mut App, lockstep: bool) {
     if lockstep {
         app.insert_resource(Lockstep { frames_left: 0 })
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
+            .add_systems(PreUpdate, draw_only_what_is_saved)
             // Remote methods run after `Last`, so a request's first frame is the next one.
             .add_systems(Last, count_down_lockstep_frames);
     }
@@ -77,6 +83,23 @@ fn count_down_lockstep_frames(
     if lockstep.frames_left == 0 {
         *time_update = TimeUpdateStrategy::ManualDuration(Duration::ZERO);
     }
+}
+
+/// Draws the game only while a screenshot is pending, and for a while after a map opens so its
+/// textures and pipelines are ready for the first one. Without a GPU, drawing is nearly all of a
+/// frame's cost.
+fn draw_only_what_is_saved(
+    mut camera: Single<&mut Camera, With<Camera2d>>,
+    screenshots: Query<(), With<Screenshot>>,
+    new_maps: Query<(), Added<TilemapTexture>>,
+    mut warmup_frames_left: Local<u32>,
+) {
+    *warmup_frames_left = if new_maps.is_empty() {
+        warmup_frames_left.saturating_sub(1)
+    } else {
+        MAP_WARMUP_FRAMES
+    };
+    camera.is_active = *warmup_frames_left > 0 || !screenshots.is_empty();
 }
 
 /// How `game/view` frames the game for screenshots.
@@ -142,11 +165,18 @@ fn show_view(
 /// Hides the HUD, menus and the aim reticle.
 fn hide_ui(
     capture_view: Res<CaptureView>,
-    mut hidden: Query<&mut Visibility, Or<((With<Node>, Without<ChildOf>), With<PlayerAim>)>>,
+    mut commands: Commands,
+    mut interface: Query<&mut Visibility, (With<Node>, Without<ChildOf>)>,
+    // Retained gizmos are drawn whatever their visibility.
+    reticle: Query<Entity, (With<PlayerAim>, With<Gizmo>)>,
 ) {
-    if capture_view.hide_ui {
-        for mut visibility in &mut hidden {
-            visibility.set_if_neq(Visibility::Hidden);
-        }
+    if !capture_view.hide_ui {
+        return;
+    }
+    for mut visibility in &mut interface {
+        visibility.set_if_neq(Visibility::Hidden);
+    }
+    for reticle in &reticle {
+        commands.entity(reticle).remove::<Gizmo>();
     }
 }
