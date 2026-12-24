@@ -20,6 +20,9 @@ offset (3). So a sheet holds 12 corner masks x 9 x 9 pieces plus the 2 saddles, 
 come out as slanted curves instead of steps. `piece_index` has the order.
 
 Every set shares the same shapes: sheets are drawn as (ramp, step) roles and coloured last.
+Only the marks on the grass differ, see ROUGH_SETS.
+
+Stone is drawn over the grass, and its gaps are clear, so turf shows between the slabs.
 """
 import argparse
 import os
@@ -67,6 +70,9 @@ KEY = {
     "water2": role("water", 3),
     "water3": role("water", 1),
 }
+
+# Sets whose grass is open country rather than village turf.
+ROUGH_SETS = ("moor",)
 
 # --- wrapping noise -----------------------------------------------------------------------
 
@@ -173,7 +179,7 @@ def drift_points(rng, size, count, cells, cutoff):
 # --- fills --------------------------------------------------------------------------------
 
 
-def grass_fill(rng, size=512):
+def grass_fill(rng, size=512, rough=False):
     g = ramp_roles(("grass", 0, 6))
     tone = drifted(rng, fractal(rng, size, 6, 4, 0.6), 60)
     picture = despeckle(bands(mosaic(rng, tone, 7), g[[1, 2, 2, 3, 3, 3, 4, 4, 5]], 0.98), 5)
@@ -193,11 +199,40 @@ def grass_fill(rng, size=512):
     ]
     for y, x in drift_points(rng, size, 400, 7, -0.1):
         stamp(picture, y, x, tufts[rng.integers(len(tufts))])
+    if rough:
+        rough_grass(rng, picture, g)
     f = ramp_roles(("flower", 0, 2))
     for y, x in drift_points(rng, size, 150, 9, 0.1):
         stamp(picture, y, x, [(0, 0, f[0]), (0, 2, f[1]), (1, 1, f[2] if rng.random() < .3 else f[1])]
               if rng.random() < 0.5 else [(0, 0, f[1]), (1, 1, f[0])])
     return picture
+
+
+def rough_grass(rng, picture, g):
+    """What open moor has over village turf: tussocks, dry blades and field stones."""
+    size = picture.shape[0]
+    t, straw = ramp_roles(("tuft", 0, 2)), ramp_roles(("straw", 0, 2))
+    s = ramp_roles(("stone", 0, 7))
+    for y, x in drift_points(rng, size, 330, 8, 0.05):  # tussocks: a fan of blades, dark foot
+        width = int(rng.integers(4, 10))
+        rows = []
+        for i in range(width):
+            tall = int(rng.integers(1, 5)) if 0 < i < width - 1 else 1
+            rows += [(-j, i, t[2] if j else t[1]) for j in range(tall)]
+            if tall > 2:
+                rows.append((-tall, i, g[6]))
+        rows += [(1, i, t[0]) for i in range(1, width - 1)]
+        stamp(picture, y, x, rows)
+    for y, x in drift_points(rng, size, 420, 10, 0.05):  # dead blades, all bent downwind
+        length = int(rng.integers(2, 5))
+        tone = straw[1] if rng.random() < 0.75 else straw[2]
+        stamp(picture, y, x, [(-i, i // 2, tone) for i in range(length)] + [(1, 0, t[2])])
+    for y, x in drift_points(rng, size, 60, 7, 0.1):  # field stones
+        wide = int(rng.integers(2, 6))
+        stamp(picture, y, x, [(0, i, s[5]) for i in range(1, wide)]
+              + [(1, i, s[4]) for i in range(wide + 1)]
+              + [(2, i, s[2]) for i in range(1, wide + 1)]
+              + [(3, i, t[0]) for i in range(1, wide + 2)])
 
 
 def dirt_fill(rng, size=512):
@@ -245,40 +280,55 @@ def mud_fill(rng, size=256):
     return picture
 
 
-def stone_fill(rng, size=256):
+def slab(canvas, inside, tones):
+    """Shades slabs: lit along the top, a dark broken face along the bottom."""
     s = ramp_roles(("stone", 0, 7))
+    top = inside & ~np.roll(inside, 1, 0)
+    bottom = inside & ~np.roll(inside, -1, 0)
+    right = inside & ~np.roll(inside, -1, 1)
+    canvas = np.where(inside, s[tones], canvas)
+    canvas = np.where(top, s[np.clip(tones + 1, 0, 7)], canvas)
+    canvas = np.where(right, s[np.clip(tones - 1, 0, 7)], canvas)
+    canvas = np.where(bottom, s[1], canvas)
+    under = np.roll(inside, 1, 0) & ~inside
+    return np.where(under, s[0], canvas)
+
+
+def stone_fill(rng, size=256):
+    """Weathered slabs breaking through the turf. The gaps are clear: whatever land lies
+    around the outcrop grows up between them."""
     # Uneven slabs: every seed gets a size, so big plates sit among rubble.
-    owner, d1, d2, _, _ = voronoi(rng, size, 21, 1.35, 1.0)
-    small, s1, s2, _, _ = voronoi(rng, size, 10, 1.3, 1.0)
-    split = (rng.random(owner.max() + 1) < 0.35)[owner]
+    owner, d1, d2, _, _ = voronoi(rng, size, 24, 1.45, 1.0)
+    small, s1, s2, _, _ = voronoi(rng, size, 11, 1.35, 1.0)
+    split = (rng.random(owner.max() + 1) < 0.4)[owner]
     gap = np.where(split, np.minimum(d2 - d1, s2 - s1), d2 - d1)
     owner = np.where(split, owner.max() + 1 + small, owner)
     count = owner.max() + 1
-    tone = rng.integers(2, 5, count)[owner]
-    # Break the slabs with a second, coarser tone so neighbours group.
-    tone = tone + (mosaic(rng, fractal(rng, size, 5, 2), 9) > 0.35)
+    # Gaps run from hairline to a hand's width, and whole slabs have sunk out of sight.
+    sunk = fractal(rng, size, 6, 3)
+    wear = 1.4 + np.clip(sunk + 0.35, 0, 1) * 5 + mosaic(rng, fractal(rng, size, 24, 1), 4) * 0.9
+    lost = rng.random(count) < 0.08
+    inside = (gap > wear) & ~lost[owner] & (sunk < 0.6)
+    inside = ndimage.binary_opening(np.pad(inside, 4, mode="wrap"), iterations=1)[4:-4, 4:-4]
+    tone = rng.integers(3, 6, count)[owner]
     grain = mosaic(rng, fractal(rng, size, 14, 2), 5)
-    tone = np.clip(tone + (grain > 0.45).astype(int) - (grain < -0.45), 2, 6)
-    picture = s[tone]
-    crack = gap < 1.5
-    lit = (np.roll(crack, 1, 0) | np.roll(crack, 1, 1)) & ~crack
-    shade = (np.roll(crack, -1, 0) | np.roll(crack, -1, 1)) & ~crack
-    picture = np.where(lit, s[np.clip(tone + 1, 0, 7)], picture)
-    picture = np.where(shade, s[np.clip(tone - 1, 0, 7)], picture)
-    picture = np.where(crack, np.where(gap < 0.9, s[0], s[1]), picture)
-    for y, x in drift_points(rng, size, 40, 6, 0.0):  # chips and hairline cracks
-        length = int(rng.integers(2, 7))
-        slope = rng.choice([-1, 1])
-        stamp(picture, y, x, [(slope * (i // 2), i, s[1]) for i in range(length)])
-    moss = ramp_roles(("tuft", 0, 2))
-    # Earth and moss have taken the low spots, so the paving never reads as one clean sheet.
-    low = mosaic(rng, fractal(rng, size, 7, 3), 5)
+    tone = np.clip(tone + (grain > 0.4).astype(int) - (grain < -0.4), 2, 6)
+    picture = slab(np.zeros((size, size), int), inside, tone)
+    s, moss = ramp_roles(("stone", 0, 7)), ramp_roles(("tuft", 0, 2))
     dirt = ramp_roles(("dirt", 0, 8))
-    picture = np.where((low > 0.38) & (gap < 5), dirt[4], picture)
-    picture = np.where((low > 0.5), dirt[5], picture)
-    picture = np.where((low < -0.45) & (gap < 2.6), moss[1], picture)
-    for y, x in drift_points(rng, size, 36, 5, 0.2):
-        stamp(picture, y, x, [(0, 0, moss[2]), (0, 1, moss[1]), (1, 0, moss[1]), (1, 1, moss[0])])
+    # Earth in the narrow gaps; the wide ones stay open to the turf.
+    near = ndimage.binary_dilation(np.pad(inside, 4, mode="wrap"), iterations=1)[4:-4, 4:-4]
+    picture = np.where((picture == 0) & near & (grain > -0.1), dirt[2], picture)
+
+    def mark(y, x, rows):
+        if all(inside[(y + dy) % size, (x + dx) % size] for dy, dx, _ in rows):
+            stamp(picture, y, x, rows)
+
+    for y, x in drift_points(rng, size, 90, 6, -0.2):  # chips and hairline cracks
+        length, slope = int(rng.integers(3, 8)), rng.choice([-1, 1])
+        mark(y, x, [(slope * (i // 2), i, s[2]) for i in range(length)])
+    for y, x in drift_points(rng, size, 90, 5, -0.1):  # lichen and moss
+        mark(y, x, [(0, 0, moss[2]), (0, 1, moss[1]), (1, 1, moss[2])])
     return picture
 
 
@@ -572,6 +622,18 @@ def mud_piece(rng, crossings, inside_points):
     return canvas
 
 
+def loose_stone(rng, canvas, cy, cx, radius, tone):
+    """One whole slab: a lopsided polygon, wider than tall."""
+    angles = np.linspace(0, 2 * np.pi, 7)[:-1] + rng.uniform(-0.35, 0.35, 6)
+    reach = radius * rng.uniform(0.75, 1.15, 6)
+    dy, dx = YY - cy, XX - cx
+    inside = np.ones_like(XX, bool)
+    for angle, r in zip(angles, reach):
+        inside &= dx * np.cos(angle) + dy * 1.4 * np.sin(angle) < r
+    shaded = slab(canvas, inside, np.full(XX.shape, tone))
+    return np.where(inside | np.roll(inside, 1, 0), shaded, canvas)
+
+
 def stone_piece(rng, crossings, inside_points):
     canvas = np.zeros_like(XX, int)
     dist = np.full_like(XX, -99)
@@ -579,27 +641,27 @@ def stone_piece(rng, crossings, inside_points):
         line = curve(first, first.shift + (first.offset - 1) * JITTER,
                      last, last.shift + (last.offset - 1) * JITTER)
         dist = np.maximum(dist, signed_distance(line, inside)[0])
-    # Broken in flat facets rather than waves.
-    size = T + 2 * PAD
-    owner, _, _, _, _ = voronoi(rng, size, 7)
+    # The outcrop proper stops short of the border, broken in flat facets.
+    owner, _, _, _, _ = voronoi(rng, T + 2 * PAD, 8)
     jag = (rng.random(owner.max() + 1) * 2 - 1)[owner] * WINDOW
-    cover = dist + jag * 5 > 0
-    cover = ndimage.binary_opening(cover, iterations=1) | (cover & (WINDOW < 0.4))
-    s, dirt = ramp_roles(("stone", 0, 7)), ramp_roles(("dirt", 0, 8))
-    canvas[shifted(cover, 3, 1) | shifted(cover, 2, 2)] = dirt[1]
-    face = shifted(cover, 1, 0) | shifted(cover, 2, 0)
-    canvas[face] = s[1]
-    canvas[shifted(cover, 2, 0) & ~shifted(cover, 1, 0)] = s[0]
+    cover = dist + jag * 8 > 5
     canvas[cover] = KEY["stone"]
-    canvas[cover & ~shifted(cover, 0, 1)] = s[5]
-    canvas[cover & ~shifted(cover, 1, 0)] = s[6]
-    canvas[cover & ~shifted(cover, 0, -1)] = s[2]
-    canvas[cover & ~shifted(cover, -1, 0)] = s[3]
-    # Chips broken off the edge.
-    for _ in range(4):
-        y, x = rng.integers(4, T - 5, 2) + PAD
-        if -9 < dist[y, x] < -4:
-            canvas[y, x:x + 3], canvas[y + 1, x:x + 3] = s[5], s[1]
+    # Past it lie slabs of their own, thinning out into the turf.
+    placed = []
+    for _ in range(60):
+        cy, cx = rng.uniform(4, T - 4, 2)
+        at = dist[int(cy) + PAD, int(cx) + PAD]
+        if not -11 < at < 5:
+            continue
+        radius = rng.uniform(2.2, 6.0) if at > -3 else rng.uniform(1.6, 3.4)
+        radius = min(radius, cy, T - cy, cx, T - cx)
+        if radius < 1.6 or any(np.hypot(cy - y, (cx - x) * 0.8) < radius + r + 0.6
+                               for y, x, r in placed):
+            continue
+        if rng.random() < 0.25 + max(0, -at) * 0.05:
+            continue
+        placed.append((cy, cx, radius))
+        canvas = loose_stone(rng, canvas, cy, cx, radius, int(rng.integers(3, 6)))
     return canvas
 
 
@@ -792,6 +854,7 @@ def roles():
         "water2": water_fill(rng(108), 2, 3),
         "water3": water_fill(rng(109), 0, 1),
     }
+    pictures["grass_rough"] = grass_fill(rng(102), rough=True)
     for name in PAINTERS:
         pictures[name] = edge_sheet(name)
     pictures["keys"] = np.array([[KEY[name] for name in FILLS] + [role("foam", 2)]])
@@ -805,7 +868,10 @@ def main():
     args = parser.parse_args()
     pictures = roles()
     for set_name in args.set or list(SETS):
-        for name, picture in pictures.items():
+        own = {name: picture for name, picture in pictures.items() if name != "grass_rough"}
+        if set_name in ROUGH_SETS:
+            own["grass"] = pictures["grass_rough"]
+        for name, picture in own.items():
             save(colour(picture, set_name), os.path.join(args.out, set_name, f"{name}.png"))
         print("wrote", os.path.join(args.out, set_name))
 

@@ -3,7 +3,7 @@
 python3 tools/tileset/preview_ground.py --set village --out out.png [--map map.txt]
 
 Map rows are tile glyphs (`src/world/map/tiles.rs`), top row north. The picker here mirrors
-`src/world/map/tiling.rs`; the hash is the same, so a preview matches the game's picks for
+`src/world/map/ground_pieces.rs`; the hash is the same, so a preview matches the game's picks for
 the same seed.
 """
 import argparse
@@ -48,19 +48,20 @@ class Map:
     def __init__(self, rows, seed):
         self.rows, self.seed = rows[::-1], seed
         self.w, self.h = len(rows[0]), len(rows)
-        self.surface = self.spread_land()
+        self.surface = self.spread_land(".,cm%")
+        self.under = self.spread_land(".,m%")  # what lies between the slabs of a stone cell
         self.depth = self.water_depth()
 
     def kind(self, x, y):
         return self.rows[min(max(y, 0), self.h - 1)][min(max(x, 0), self.w - 1)]
 
-    def spread_land(self):
+    def spread_land(self, open_kinds):
         """Open terrain under every cell: its own, or the nearest cell's for water and walls."""
         grid = {}
         for y in range(self.h):
             for x in range(self.w):
                 kind = self.rows[y][x]
-                if kind in ".,cm%":
+                if kind in open_kinds:
                     grid[x, y] = "," if kind == "%" else kind
         front = sorted(grid)
         while front:
@@ -89,7 +90,8 @@ class Map:
             return self.rows[y][x] not in WATER
         if isinstance(layer, int):
             return self.depth[y, x] >= layer
-        return self.surface.get((x, y), ".") == layer
+        land = self.surface if layer == "c" else self.under
+        return land.get((x, y), ".") == layer
 
 
 # Side: (cell a, cell b, my cell past a, past b, far cell past a, past b), as offsets from the
@@ -142,8 +144,8 @@ def pick(world, layer, cx, cy):
     return bg.piece_index(mask, states)
 
 
-LAYERS = [("m", "mud_edge", "mud", None), ("c", "stone_edge", "stone", None),
-          (",", "grass_edge", "grass", None), ("shore", "shore_edge", None, "water0"),
+LAYERS = [("m", "mud_edge", "mud", None), (",", "grass_edge", "grass", None),
+          ("c", "stone_edge", "stone", None), ("shore", "shore_edge", None, "water0"),
           (2, "depth_edge", "water1", None), (3, "depth_edge", "water2", None),
           (4, "depth_edge", "water3", None)]
 
@@ -178,8 +180,13 @@ def render(world, folder):
     keys = {name: tuple(art["keys"][0, i, :3]) for i, name in enumerate(bg.FILLS)}
     H, W = world.h * T, world.w * T
     yy, xx = np.mgrid[0:H, 0:W]
-    fill = {n: art[n][yy % art[n].shape[0], xx % art[n].shape[1], :3] for n in bg.FILLS}
-    out = fill["dirt"].copy()
+    fill = {n: art[n][yy % art[n].shape[0], xx % art[n].shape[1]] for n in bg.FILLS}
+    out = fill["dirt"][..., :3].copy()
+
+    def show(name, where):
+        where = where & (fill[name][..., 3] > 0)
+        out[where] = fill[name][where][:, :3]
+
     dx, dy = warp(world, H, W)
     sx = np.clip(xx + dx + T // 2, 0, W + T - 1)
     sy = np.clip(yy + dy + T // 2, 0, H + T - 1)
@@ -192,16 +199,17 @@ def render(world, folder):
                 slots[row, cx] = NOTHING if slot is None else FILL if slot == "fill" else slot
         slot = slots[cell_y, cell_x]
         if inverse:
-            out[slot == NOTHING] = fill[inverse][slot == NOTHING]
+            show(inverse, slot == NOTHING)
         else:
-            out[slot == FILL] = fill[cover][slot == FILL]
+            show(cover, slot == FILL)
         piece = np.maximum(slot, 0)
         tile = art[sheet][piece // bg.SHEET * T + in_y, piece % bg.SHEET * T + in_x]
         on = (slot >= 0) & (tile[..., 3] > 0)
-        out[on] = tile[on][:, :3]
         for name, key in keys.items():
             hit = on & (tile[..., :3] == key).all(-1)
-            out[hit] = fill[cover if sheet == "depth_edge" else name][hit]
+            on = on & ~hit
+            show(cover if sheet == "depth_edge" else name, hit)
+        out[on] = tile[on][:, :3]
     return out
 
 
