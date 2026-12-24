@@ -29,10 +29,11 @@ SOURCE = os.path.join(HERE, "props")
 SHADE = (5, 23, 13)
 CAST, CONTACT = 112, 162  # Alpha of the cast shadow and of the dark line where a prop stands.
 
-# Grass blades that creep over a prop's foot, darkest first, per sheet.
+# Grass blades that creep over a prop's foot, darkest first, from the ground's grass ramps
+# (palette.py SETS), so they melt into the tiles.
 BLADES = {
-    "village": ["22361d", "2a3e24", "2c4126", "34492e", "354a30", "40563b", "43583d"],
-    "moor": ["2a2e1a", "32361f", "343821", "3e4228", "3f4329", "4a4e32", "4d5135"],
+    "village": ["293f28", "2c4237", "344a33", "3c5136", "40563b", "43583d", "4b6145"],
+    "moor": ["393b21", "3d3e2a", "44462c", "4c4c2f", "515134", "535336", "5c5c3e"],
 }
 SOURCE_BLADES = {
     "N": [(34, 54, 29), (42, 62, 36), (44, 65, 38), (52, 73, 46), (53, 74, 48), (64, 86, 59), (67, 88, 61)],
