@@ -233,7 +233,7 @@ fn cycle_character_animation(
             &mut AnimationIndices,
             Option<&mut AnimationTimer>,
             &mut Sprite,
-            &CharacterAnimationState,
+            Ref<CharacterAnimationState>,
             &FacingDirection,
             &AnimationSheet,
             Option<&HeldWeapon>,
@@ -254,9 +254,18 @@ fn cycle_character_animation(
         let first = animation.row * sheet.columns + animation.first_column;
         let last = first + animation.frame_count - 1;
 
+        // Turning mid-walk or mid-idle keeps the step it was on; only a new
+        // state (or an attack, which must start from its wind-up) restarts.
+        let keep_phase = sheet.preserve_phase
+            || (!state.is_changed()
+                && matches!(
+                    *state,
+                    CharacterAnimationState::Idle | CharacterAnimationState::Moving
+                ));
+
         // Row-major atlas: carry the frame column across a row change so a
         // shared loop keeps its beat instead of restarting on every turn.
-        let offset = if sheet.preserve_phase {
+        let offset = if keep_phase {
             sprite
                 .texture_atlas
                 .as_ref()
@@ -275,7 +284,7 @@ fn cycle_character_animation(
             TimerMode::Repeating,
         ));
         match timer {
-            Some(mut timer) if !sheet.preserve_phase || timer.duration() != frame_duration => {
+            Some(mut timer) if !keep_phase || timer.duration() != frame_duration => {
                 *timer = fresh;
             }
             Some(_) => {}
