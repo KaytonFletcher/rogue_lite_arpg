@@ -32,7 +32,7 @@ CI runs `audit.py` on the generated atlas, so off-palette or soft-edged pixels c
 4. **Hand pass** in Aseprite (indexed mode, `palette.gpl`): faces, hands, anything the
    cleanup simplified.
 5. **Terrain is different**: generate only fill textures, then let `build_atlas.py` cut the
-   edges. Generated Wang tilesets use their own layout, which won't match `tiling.rs`.
+   edges. Generated Wang tilesets use their own layout, which won't match `tile_appearance.rs`.
 
 ## PixelLab from Claude
 

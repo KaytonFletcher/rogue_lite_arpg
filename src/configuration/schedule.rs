@@ -1,6 +1,9 @@
 use avian2d::prelude::{Physics, PhysicsTime};
 use bevy::prelude::*;
+use bevy::time::TimeSystems;
 use bevy_asset_loader::loading_state::LoadingStateSystems;
+
+use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
     // initialize states
@@ -23,8 +26,23 @@ pub(super) fn plugin(app: &mut App) {
     // Must order per-schedule, so same as above but for FixedUpdate systems
     app.configure_sets(
         FixedUpdate,
-        MainSystems::InGame
-            .run_if(in_state(PauseState::Running).and_then(in_state(AppState::Playing))),
+        MainSystems::InGame.run_if(
+            in_state(PauseState::Running)
+                .and_then(in_state(AppState::Playing))
+                .and_then(dev_tools_let_world_run),
+        ),
+    );
+
+    // The phases a dev pause stops; see [`DevPauseState`].
+    app.configure_sets(
+        Update,
+        (
+            InGameSystems::DespawnEntities,
+            InGameSystems::Simulation,
+            InGameSystems::Collision,
+            InGameSystems::Vfx,
+        )
+            .run_if(dev_tools_let_world_run),
     );
 
     // Configuring the ordering of our gameplay loop using these main sets
@@ -50,6 +68,7 @@ pub(super) fn plugin(app: &mut App) {
             SimulationSystems::Upkeep,
             SimulationSystems::Perceive,
             SimulationSystems::Act,
+            SimulationSystems::Steer,
             SimulationSystems::Derive,
         )
             .chain()
@@ -63,10 +82,17 @@ pub(super) fn plugin(app: &mut App) {
             .in_set(InGameSystems::Vfx),
     );
 
-    // Setup Pausing!
     app.init_state::<PauseState>()
-        .add_systems(OnEnter(PauseState::Paused), pause_game)
-        .add_systems(OnEnter(PauseState::Running), resume_game);
+        .init_resource::<DevPauseState>()
+        .add_systems(OnEnter(PauseState::Paused), pause_physics)
+        .add_systems(OnEnter(PauseState::Running), resume_physics)
+        .add_systems(
+            First,
+            (
+                match_virtual_time_to_pauses.before(TimeSystems),
+                advance_virtual_time_one_step.after(TimeSystems),
+            ),
+        );
 }
 
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -97,21 +123,22 @@ pub enum InGameSystems {
 
 /// Ordered phases within [`InGameSystems::Simulation`].
 ///
-/// Producers that may start or stop equipment use (directly, or via queued
-/// `StartUsingEquipment` / `StopUsingEquipment` observers, which flush between
-/// systems) run before `Derive`. State derived from the `EquipmentInUse` marker, such as
-/// attack animation state, belongs in `Derive` and is guaranteed to see every
-/// same-frame use and cancellation.
+/// Producers that may start or stop a use (directly, or through `ActionCommands`, whose queued use
+/// spawns and `StopAction` triggers flush between systems) run before `Derive`. State derived from
+/// uses in progress, such as attack animation state, belongs in `Derive` and is guaranteed to see
+/// every same-frame use and cancellation.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SimulationSystems {
-    /// Advances ongoing state: regeneration, cooldowns, status effects, in-progress swings and
-    /// shield drain.
+    /// Advances ongoing state: regeneration, status effects, uses in progress and mana drain.
     Upkeep,
     /// Updates who sees and aims at what.
     Perceive,
-    /// Decides and acts on this frame's perception: AI decisions, motion and equipment use.
+    /// Decides and acts on this frame's perception: AI decisions and the motions and uses they
+    /// request.
     Act,
-    /// State derived from simulation results.
+    /// Steers characters along their running motions.
+    Steer,
+    /// State derived from simulation results, such as attack flags and swing poses.
     Derive,
 }
 
@@ -158,12 +185,66 @@ pub struct Restart {
     pub player_level: u32,
 }
 
-// Make pause menu visible when we enter the state
-fn resume_game(mut time: ResMut<Time<Physics>>) {
-    time.unpause();
+/// Whether dev tools hold the world still, kept apart from [`PauseState`] so the pause menu and
+/// dev tools never undo each other's pause. While paused, input, overlays and measurement still
+/// run; `Stepping` runs the whole game for one frame of exactly one fixed timestep, then pauses
+/// again. Only dev tools change it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DevPauseState {
+    #[default]
+    Running,
+    Paused,
+    Stepping,
 }
 
-// Cleanup pause menu once we return to game, set it to hidden
-fn pause_game(mut time: ResMut<Time<Physics>>) {
-    time.pause();
+fn dev_tools_let_world_run(dev_pause_state: Res<DevPauseState>) -> bool {
+    *dev_pause_state != DevPauseState::Paused
+}
+
+/// Stops game time while the pause menu or dev tools pause the game, or a [`HitStop`] runs. AI
+/// cooldowns and timeouts are points on the virtual clock, so it must not run on while the game is
+/// paused. Runs before the clocks update, so a pause takes effect on the frame after it's asked
+/// for.
+fn match_virtual_time_to_pauses(
+    pause_state: Res<State<PauseState>>,
+    dev_pause_state: Res<DevPauseState>,
+    hit_stop: Res<HitStop>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+) {
+    let should_pause = *pause_state.get() == PauseState::Paused
+        || *dev_pause_state != DevPauseState::Running
+        || hit_stop.is_active();
+    if virtual_time.is_paused() != should_pause {
+        if should_pause {
+            virtual_time.pause();
+        } else {
+            virtual_time.unpause();
+        }
+    }
+}
+
+/// Moves paused game time on by one fixed timestep for a [`DevPauseState::Stepping`] frame, so
+/// the frame runs exactly one fixed step whatever the frame rate.
+fn advance_virtual_time_one_step(
+    pause_state: Res<State<PauseState>>,
+    dev_pause_state: Res<DevPauseState>,
+    fixed_time: Res<Time<Fixed>>,
+    mut virtual_time: ResMut<Time<Virtual>>,
+    mut time: ResMut<Time>,
+) {
+    if *dev_pause_state == DevPauseState::Stepping && *pause_state.get() == PauseState::Running {
+        virtual_time.advance_by(fixed_time.timestep());
+        *time = virtual_time.as_generic();
+    }
+}
+
+fn resume_physics(mut physics_time: ResMut<Time<Physics>>) {
+    physics_time.unpause();
+}
+
+/// Stops physics on the frame the pause menu opens, since game time stops only on the next (see
+/// [`match_virtual_time_to_pauses`]) and this frame's fixed steps would otherwise still move
+/// bodies.
+fn pause_physics(mut physics_time: ResMut<Time<Physics>>) {
+    physics_time.pause();
 }

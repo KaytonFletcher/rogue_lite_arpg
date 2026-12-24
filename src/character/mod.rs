@@ -1,50 +1,65 @@
+mod ability;
 mod animation;
 mod brain;
-mod collider;
 mod enemy;
+mod kinematics;
+mod motion;
 mod npc;
+mod perception;
 mod player;
-mod purse;
-mod state;
-mod vision;
 
 use avian2d::prelude::*;
 use bevy::prelude::*;
 
+pub(in crate::character) use self::ability::Allies;
 pub(in crate::character) use self::animation::WeaponSheets;
 use self::animation::{AnimationSheet, CharacterAnimationState, HeldWeapon};
-pub(in crate::character) use self::collider::physical_collider;
+pub(in crate::character) use self::kinematics::{BlockedState, physical_collider};
 use crate::prelude::*;
 
 pub mod prelude {
     pub use super::Character;
-    pub use super::brain::{Brain, Dash, Motion, ScoreTrace, Wander};
-    #[cfg(feature = "dev_tools")]
-    pub(crate) use super::brain::{TargetLock, Targeting, VisionCone};
-    pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, Experience, SpawnEnemies};
-    pub use super::npc::{Npc, NpcKind, NpcSpawn, SpawnNpcs};
-    pub use super::player::prelude::{
-        GameProgress, InteractionZone, Player, PlayerAim, PlayerInteraction,
-        PlayerInteractionRadius, PlayerStats, Stat,
+    pub use super::ability::{Abilities, Ability};
+    #[cfg(feature = "dev")]
+    pub use super::brain::{BehaviorScoreExplanation, ClearBrain, FreezeBrain, StepBrain};
+    pub use super::brain::{Brain, ScoreTrace};
+    pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, SpawnEnemies};
+    pub use super::kinematics::{
+        FacingDirection, InterruptionState, Kinematics, KnockedBack, Vision,
     };
-    pub use super::purse::Purse;
-    pub use super::state::{Attacking, FacingDirection, Kinematics};
-    pub use super::vision::{TargetInfo, Vision};
+    #[cfg(feature = "dev")]
+    pub use super::motion::MotionSources;
+    pub use super::motion::{MotionKey, RunningMotion, Wander, WanderProgress};
+    pub use super::npc::{Npc, NpcKind, NpcSpawn, SpawnNpcs};
+    #[cfg(feature = "dev")]
+    pub use super::perception::{KnownTargets, TargetInfo};
+    #[cfg(feature = "dev_tools")]
+    pub use super::perception::{RecentHit, SightRay, VisionCone, attacker_hint};
+    #[cfg(feature = "dev")]
+    pub use super::player::CombatControls;
+    pub use super::player::{
+        Attribute, GameProgress, InteractionZone, Player, PlayerAim, PlayerAttributes,
+        PlayerInteraction, PlayerInteractionRadius,
+    };
+    #[cfg(feature = "dev_native")]
+    pub use super::player::{PlayerMovement, UseMainhand, UseOffhand, place_player_aim};
 }
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((player::plugin, enemy::plugin, npc::plugin));
 
-    app.add_plugins((animation::plugin, brain::plugin));
+    app.add_plugins((
+        animation::plugin,
+        brain::plugin,
+        motion::plugin,
+        perception::plugin,
+    ));
+
+    app.add_observer(ability::on_ability_added);
 
     app.add_systems(
         FixedUpdate,
-        state::kinematics_to_velocity.in_set(MainSystems::InGame),
-    );
-
-    app.add_systems(
-        Update,
-        state::sync_attacking_from_equipment.in_set(SimulationSystems::Derive),
+        kinematics::kinematics_to_velocity.in_set(MainSystems::InGame),
     );
 }
 

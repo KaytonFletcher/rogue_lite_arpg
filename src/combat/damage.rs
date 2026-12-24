@@ -1,10 +1,10 @@
 use avian2d::prelude::*;
 use bevy::prelude::*;
-use rand::RngExt;
 
-use super::health::Health;
-use super::invulnerable::IFrames;
-use super::status_effects::prelude::{ApplyEffects, Effects};
+use super::health::{Health, IFrames};
+use super::hitbox::HurtBox;
+use super::status_effects::{ApplyEffects, Effects};
+use crate::interval::Interval;
 use crate::prelude::*;
 
 /// Which side of combat a character fights on, required by every character marker.
@@ -29,6 +29,19 @@ impl CombatSide {
         self.opposite().hurtbox_layer()
     }
 
+    /// Collision layers for a hitbox that hits this side's opponents.
+    pub fn hitbox_layers(self) -> CollisionLayers {
+        CollisionLayers::new(GameCollisionLayer::HitBox, self.target_hurtbox())
+    }
+
+    /// Collision layers for a projectile that hits this side's opponents and stops at walls.
+    pub fn projectile_layers(self) -> CollisionLayers {
+        CollisionLayers::new(
+            GameCollisionLayer::PROJECTILE_MEMBERSHIPS,
+            LayerMask::from(self.target_hurtbox()) | GameCollisionLayer::HighObstacle,
+        )
+    }
+
     pub fn opposite(self) -> Self {
         match self {
             Self::Ally => Self::Enemy,
@@ -40,14 +53,24 @@ impl CombatSide {
 #[derive(Clone, Copy, Debug)]
 pub enum Damage {
     Single(f32),
-    Range { min: f32, max: f32 },
+    Range { amount: Interval },
 }
 
 impl Damage {
+    /// This damage multiplied by `factor`, such as its attacker's [`StatMultipliers`] damage.
+    pub fn scaled(self, factor: f32) -> Self {
+        match self {
+            Self::Range { amount } => Self::Range {
+                amount: amount.scaled(factor),
+            },
+            Self::Single(amount) => Self::Single(amount * factor),
+        }
+    }
+
     /// Picks the amount of damage dealt, rolling within a range.
     fn roll(self) -> f32 {
         match self {
-            Self::Range { min, max } => rand::rng().random_range(min..max),
+            Self::Range { amount } => amount.pick_random_value(),
             Self::Single(amount) => amount,
         }
     }
@@ -59,31 +82,23 @@ impl Default for Damage {
     }
 }
 
-#[derive(Component, Default, Clone)]
-#[require(Sensor)]
-pub struct HurtBox;
-
-pub fn hurtbox(size: Vec2, membership: GameCollisionLayer) -> impl Scene {
-    hurtbox_at(size, membership, HURTBOX_OFFSET)
-}
-
-/// Hurtbox with a custom vertical centre, for sheets whose body does not sit
-/// at the humanoid offset.
-pub fn hurtbox_at(size: Vec2, membership: GameCollisionLayer, y_offset: f32) -> impl Scene {
-    bsn! {
-        HurtBox
-        ~Collider::rectangle(size.x, size.y)
-        Transform::from_xyz(0.0, y_offset, 0.0)
-        ~CollisionLayers::new(membership, [GameCollisionLayer::HitBox])
-    }
-}
-
-/// Default hurtbox centre relative to the character transform.
-const HURTBOX_OFFSET: f32 = -8.0;
-
 /// Bright white damage shader at home: linear channels far above 1.0 overexpose the sprite
 /// so a hit flashes it white.
 const DAMAGE_FLASH_COLOR: Color = Color::linear_rgba(255., 255., 255., 0.9);
+
+/// Credits the hits of this hitbox or projectile to `attacker`, for aggro and life steal. Without
+/// it, as for environmental damage, hits name no attacker.
+#[derive(Component, Clone, Copy, Debug)]
+#[relationship(relationship_target = CreditedAttacks)]
+pub struct CreditedAttackOf {
+    pub attacker: Entity,
+}
+
+/// The hitboxes and projectiles whose hits are credited to this character; see
+/// [`CreditedAttackOf`].
+#[derive(Component, Debug)]
+#[relationship_target(relationship = CreditedAttackOf)]
+pub struct CreditedAttacks(Vec<Entity>);
 
 #[derive(EntityEvent)]
 pub struct AttemptDamage {
@@ -141,7 +156,7 @@ pub(super) fn on_attempt_damage(
     hurt_box_query: Query<&ChildOf, With<HurtBox>>,
     mut damaged_query: Query<(&mut Health, Option<&mut IFrames>)>,
     source_query: Query<&Effects>,
-    #[cfg(feature = "dev_tools")] invincible_query: Query<(), With<Invincible>>,
+    #[cfg(feature = "dev_tools")] dev_modes: Query<&DevMode>,
 ) {
     // Damage can be applied to an entities hurtbox, or to the entity directly
     let damaged_entity = if let Ok(child_of) = hurt_box_query.get(attempt_damage.entity) {
@@ -153,7 +168,10 @@ pub(super) fn on_attempt_damage(
     };
 
     #[cfg(feature = "dev_tools")]
-    if invincible_query.contains(damaged_entity) {
+    if dev_modes
+        .get(damaged_entity)
+        .is_ok_and(|dev_mode| dev_mode.invincible)
+    {
         return;
     }
 
@@ -205,7 +223,7 @@ pub(super) fn on_attempt_damage(
 }
 
 #[derive(Component, Deref, DerefMut)]
-pub struct DamageFlash(Timer);
+pub(super) struct DamageFlash(Timer);
 
 impl Default for DamageFlash {
     fn default() -> Self {
@@ -247,21 +265,32 @@ pub(super) fn tick_and_remove_damage_flash(
         });
 }
 
-#[derive(Component, Default, Clone)]
+/// The impulse a weapon or projectile's hit deals: it shoves a character `impulse / mass` world
+/// units; see [`KnockedBack`].
+#[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Knockback(pub f32);
 
 pub(super) fn on_damage_dealt_knockback(
     damage_dealt: On<DamageDealt>,
-    knockback_query: Query<&Knockback>,
-    mut forces: Query<Forces>,
-) -> Result {
+    mut commands: Commands,
+    knockbacks: Query<&Knockback>,
+    masses: Query<&Mass, With<Kinematics>>,
+) {
     if let Some(source_item) = damage_dealt.source_item
-        && let Ok(knockback) = knockback_query.get(source_item)
+        && let Ok(knockback) = knockbacks.get(source_item)
         && let Some(damage_direction) = damage_dealt.direction
+        && let Ok(mass) = masses.get(damage_dealt.entity)
     {
-        forces
-            .get_mut(damage_dealt.entity)?
-            .apply_force(damage_direction * knockback.0 * 1_000_000.0);
+        commands
+            .entity(damage_dealt.entity)
+            .try_insert(KnockedBack::new(damage_direction, knockback.0 / mass.0));
     }
-    Ok(())
+}
+
+/// Dev-only rule changes on a character, for testing. An `invincible` character takes no damage
+/// from any source, even damage that ignores invulnerability.
+#[cfg(feature = "dev_tools")]
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct DevMode {
+    pub invincible: bool,
 }

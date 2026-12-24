@@ -39,6 +39,7 @@ struct Zone {
 /// Which Tracy zone names a [`Zone`] sums.
 enum ZoneNames {
     Exactly(String),
+    AnyOf(Vec<String>),
     BrainAppliers,
 }
 
@@ -86,13 +87,16 @@ fn zones() -> Vec<Zone> {
         Zone::per_frame("FixedMain (per frame)", schedule("FixedMain")),
         Zone::per_frame("physics", schedule("PhysicsSchedule")),
         Zone::per_frame("substeps", schedule("SubstepSchedule")),
-        Zone::per_frame("sight raycasts", system("avian2d::spatial_query::raycast")),
+        Zone::per_frame(
+            "sight raycasts",
+            systems(&[
+                "baba_yaga::character::perception::notice::update_watched_entity_sight",
+                "baba_yaga::character::perception::notice::update_hint_sight",
+            ]),
+        ),
         Zone::per_frame(
             "light buffers",
-            system(concat!(
-                "bevy_lit::light::render::prepare_light2d_buffers",
-                "<bevy_lit::light::point_light::PointLight2d>"
-            )),
+            system("bevy_firefly::buffers::prepare_lights"),
         ),
         Zone::per_frame(
             "transform propagation",
@@ -116,6 +120,10 @@ fn schedule(name: &str) -> ZoneNames {
 
 fn system(path: &str) -> ZoneNames {
     ZoneNames::Exactly(system_zone_name(path))
+}
+
+fn systems(paths: &[&str]) -> ZoneNames {
+    ZoneNames::AnyOf(paths.iter().map(|path| system_zone_name(path)).collect())
 }
 
 fn system_zone_name(path: &str) -> String {
@@ -167,16 +175,19 @@ impl ZoneNames {
     fn matches(&self, zone_name: &str) -> bool {
         match self {
             Self::Exactly(name) => zone_name == name,
+            Self::AnyOf(names) => names.iter().any(|name| name == zone_name),
             Self::BrainAppliers => is_brain_applier(zone_name),
         }
     }
 }
 
-/// The equipment use applier, or any `apply_*` system in a `brain::motion` module.
+/// The brain's motion or action issue system, or any `apply_*` system in a `motion` module.
 fn is_brain_applier(zone_name: &str) -> bool {
-    const EQUIPMENT_APPLIER: &str =
-        "baba_yaga::character::brain::action::equipment_use::apply_equipment_use_requests";
-    const MOTION_MODULES: &str = "baba_yaga::character::brain::motion::";
+    const BRAIN_ISSUE_SYSTEMS: [&str; 2] = [
+        "baba_yaga::character::brain::decide::issue_running_actions",
+        "baba_yaga::character::brain::decide::issue_running_motion",
+    ];
+    const MOTION_MODULES: &str = "baba_yaga::character::motion::";
 
     let Some(path) = zone_name
         .strip_prefix("system{name=\"")
@@ -184,7 +195,7 @@ fn is_brain_applier(zone_name: &str) -> bool {
     else {
         return false;
     };
-    if path == EQUIPMENT_APPLIER {
+    if BRAIN_ISSUE_SYSTEMS.contains(&path) {
         return true;
     }
 
