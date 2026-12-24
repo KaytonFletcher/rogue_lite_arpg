@@ -20,12 +20,13 @@ pub(super) fn plugin(app: &mut App) {
     YSort,
     DespawnOnExit::<AppState>(AppState::Playing)
 )]
-struct Portal;
+pub struct Portal;
 
-pub fn portal(sprites: &SpriteAssets, position: Vec2) -> impl Scene {
+pub(super) fn portal(sprites: &SpriteAssets, position: Vec2) -> impl Scene {
     let image = sprites.exit_door.clone();
     bsn! {
         Portal
+        Name::new("Portal")
         Sprite { image }
         Transform::from_translation({position.extend(ZLayer::OnGround.z())})
     }
@@ -47,9 +48,13 @@ fn enter_portal(
 ) -> Result {
     for portal_colliding_entities in &portal_query {
         if portal_colliding_entities.contains(&*player_collider) {
-            let request = map.next.clone().map_or(MapRequest::Weighted, |recipe| {
-                MapRequest::Named { recipe, seed: None }
-            });
+            let request =
+                map.next
+                    .clone()
+                    .map_or(MapRequest::Weighted, |recipe| MapRequest::Named {
+                        recipe,
+                        seed: None,
+                    });
             return next_map.set(request);
         }
     }

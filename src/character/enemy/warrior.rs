@@ -1,23 +1,31 @@
+use avian2d::prelude::Mass;
 use bevy::prelude::*;
 
 use super::{
-    Experience, enemy_children, enemy_wander, ground_sight_ray, spawn_enemy_with_equipment,
+    Experience, enemy_children, enemy_motion_sources, ground_sight_ray, spawn_enemy_with_equipment,
 };
 use crate::character::WeaponSheets;
-use crate::character::brain::considerations::{
-    ATTACK_FINISHED, HAS_TARGET, IN_MAINHAND_REACH, MAINHAND, NO_TARGET, RETURN_TO_HOME, WANDER,
-    consideration, flag, reach_fraction_threshold, target_within_distance,
-};
+use crate::character::ability::heal;
 use crate::character::brain::{
-    Ability, Action, Behavior, BrainDefinition, CommitPolicy, Consideration, ConsiderationInput,
-    Curve, Dash, Heal, Interval, Motion,
+    ATTACK_FINISHED, Action, Behavior, BrainDefinition, CommitPolicy, Consideration,
+    ConsiderationInput, Curve, HAS_TARGET, IN_MAINHAND_REACH, MAINHAND, NO_TARGET, RETURN_TO_HOME,
+    SEEK_LOST_TARGET, WANDER, consideration, flag, motion_held_for, reach_fraction_threshold,
+    target_within_distance,
 };
+use crate::character::motion::{Flee, Idle, MotionKey, MotionSources, kite};
+use crate::interval::Interval;
 use crate::prelude::*;
 
+const HEAL_KEY: ActionKey = ActionKey::Ability(Ability::Heal);
+const HEAL: Action = Action::Use(HEAL_KEY);
+
+/// Seconds a warrior must stand in melee reach before it swings, so a target that keeps moving can
+/// step back out of reach first.
+const WARRIOR_SWING_DELAY: f32 = 0.25;
 /// Distance from the target at which a wounded warrior may drink its potion.
 const HEAL_SAFE_DISTANCE: f32 = 200.0;
 
-/// Empty above half health, full just past it: warriors break at ~50% hp.
+/// Zero above half health, one just below it.
 const BADLY_HURT: Consideration = consideration(
     "badly hurt",
     ConsiderationInput::MissingHealth,
@@ -32,39 +40,44 @@ const NEEDS_POTION: Consideration = consideration(
     Interval::new(0.42, 0.82),
     Curve::Linear,
 );
-const NOT_DASHING: Consideration =
-    flag("dashing", ConsiderationInput::MotionRunning(Motion::Dash)).inverted("not dashing");
-const FLEEING: Consideration = flag("fleeing", ConsiderationInput::MotionRunning(Motion::Flee));
+const STOOD_STILL_IN_REACH: Consideration =
+    motion_held_for("stood still in reach", MotionKey::Idle, WARRIOR_SWING_DELAY);
+const FLEEING: Consideration = flag("fleeing", ConsiderationInput::MotionHeld(MotionKey::Flee));
 const FAR_FROM_TARGET: Consideration =
     target_within_distance("near target", HEAL_SAFE_DISTANCE).inverted("far from target");
+const HAS_POTION: Consideration = flag("has potion", ConsiderationInput::ActionUsable(HEAL_KEY));
+const CORNERED: Consideration = flag("cornered", ConsiderationInput::MovementBlocked);
 
 // Reach fractions, so a longer weapon stands the warrior farther back. Both
 // enter at `MELEE_ENTER_FRACTION` so one always applies; the wider exits let a
-// chase close a little deeper and a hold stay until out of reach.
+// chase close a little deeper and standing still last until out of reach.
 const MELEE_ENTER_FRACTION: f32 = 0.97;
 
 const OUTSIDE_MELEE_REACH: Consideration = reach_fraction_threshold(
     "outside melee reach",
-    ConsiderationInput::ActionReachFraction(MAINHAND),
+    ConsiderationInput::ActionReachFraction(ActionKey::MAINHAND),
     MELEE_ENTER_FRACTION,
     0.94,
 );
 const INSIDE_MELEE_REACH: Consideration = reach_fraction_threshold(
     "inside melee reach",
-    ConsiderationInput::ActionReachFraction(MAINHAND),
+    ConsiderationInput::ActionReachFraction(ActionKey::MAINHAND),
     MELEE_ENTER_FRACTION,
     1.0,
 );
 
+/// Breaks away to drink. A warrior with no potion left stays and fights.
 const FLEE: Behavior = Behavior::new(
-    Some(Motion::Flee),
+    "flee",
+    Some(MotionKey::Flee),
     None,
     CommitPolicy::ContinuouslyScored,
     7.0,
-    &[HAS_TARGET, BADLY_HURT],
+    &[HAS_TARGET, BADLY_HURT, HAS_POTION],
 );
 const CHASE_MELEE: Behavior = Behavior::new(
-    Some(Motion::Chase),
+    "chase to melee reach",
+    Some(MotionKey::Chase),
     None,
     CommitPolicy::ContinuouslyScored,
     4.0,
@@ -72,25 +85,40 @@ const CHASE_MELEE: Behavior = Behavior::new(
 );
 
 /// Stands still in melee reach instead of orbiting.
-const HOLD_IN_MELEE_REACH: Behavior = Behavior::new(
-    Some(Motion::Idle),
+const STAND_STILL_IN_MELEE_REACH: Behavior = Behavior::new(
+    "stand still in melee reach",
+    Some(MotionKey::Idle),
     None,
     CommitPolicy::ContinuouslyScored,
     5.0,
     &[INSIDE_MELEE_REACH],
 );
 
+/// Swings once it has stood still in reach for [`WARRIOR_SWING_DELAY`], standing still
+/// throughout.
+const WARRIOR_SWING: Behavior = Behavior::new(
+    "swing",
+    Some(MotionKey::Idle),
+    Some(MAINHAND),
+    CommitPolicy::UntilFinished { interrupt_tier: 1 },
+    6.5,
+    &[IN_MAINHAND_REACH, STOOD_STILL_IN_REACH],
+);
+
 /// Runs out the break rolled after a swing.
 const WARRIOR_KITE: Behavior = Behavior::new(
-    Some(Motion::Dash),
+    "kite",
+    Some(MotionKey::Kite),
     None,
     CommitPolicy::UntilFinished { interrupt_tier: 1 },
     10.0,
     &[ATTACK_FINISHED, HAS_TARGET],
-);
+)
+.with_start_chance(0.6, 0.0);
 
 /// Doing nothing on the action slot: the bar a heal must clear to fire.
 const WARRIOR_BASELINE_IDLE: Behavior = Behavior::new(
+    "idle action",
     None,
     Some(Action::Idle),
     CommitPolicy::ContinuouslyScored,
@@ -98,65 +126,71 @@ const WARRIOR_BASELINE_IDLE: Behavior = Behavior::new(
     &[],
 );
 
-/// A fleeing warrior stops swinging until the flee ends. Flee is read from the
-/// last decision, so the tick a flee starts can still swing.
-const HOLD_FIRE_WHILE_FLEEING: Behavior = Behavior::new(
-    None,
-    Some(Action::Idle),
-    CommitPolicy::ContinuouslyScored,
-    1.5,
-    &[FLEEING],
-);
-
-// Motion priority: kite (10), flee (7), return (6), hold melee (5), chase (4),
-// wander (1). Kite beats a running flee (7 x 1.25 = 8.75).
+// Motion priority: kite (10), flee (7), seek (7), swing (6.5), return (6),
+// stand still in melee reach (5), chase (4), wander (1).
+// - Kite beats a running flee (7 x 1.25 = 8.75).
+// - Seek beats a running stand still (6.25), so a warrior walks onto the spot it last saw its
+//   target instead of stopping a sword's length short of it.
+// - The swing beats the running stand still (6.25) it waits in, taking the action slot with it. It
+//   needs that idle motion, so a chasing, dashing or fleeing warrior never swings.
 //
-// Action priority: heal (5, scaled by need), hold fire (1.5), swing (1),
-// idle (0.5). Each beats the next even while that one holds the slot.
+// Action priority: swing (6.5, see above), heal (5, scaled by need), idle (0.5).
+// Each beats the next even while that one holds the slot. The swing and heals never compete,
+// since every heal needs distance, no target, or a flee.
 // - Heal pairs `NEEDS_POTION` with a yes/no input, so its score is the square root of the need. It
-//   beats idle from about 43% missing health and hold fire from about 48%, before the warrior
-//   starts fleeing at about 50% (health never recovers during a flee).
+//   beats idle from about 43% missing health, before the warrior starts fleeing at about 52%
+//   (health never recovers during a flee).
+// - The cornered heal has two yes/no inputs, so it scores the cube root of the need, which beats
+//   idle at any need a fleeing warrior has.
+// - Every heal is committed, so the action slot holds the drink until it ends.
 static WARRIOR_BEHAVIORS: &[Behavior] = &[
     WANDER,
     WARRIOR_BASELINE_IDLE,
     RETURN_TO_HOME,
     FLEE,
+    SEEK_LOST_TARGET,
     CHASE_MELEE,
-    HOLD_IN_MELEE_REACH,
+    STAND_STILL_IN_MELEE_REACH,
     WARRIOR_KITE,
-    HOLD_FIRE_WHILE_FLEEING,
+    WARRIOR_SWING,
+    // The three heals: drink at a safe distance, with no target, or when a flee hits a wall.
     Behavior::new(
+        "heal far from target",
         None,
-        Some(MAINHAND),
-        CommitPolicy::ContinuouslyScored,
-        1.0,
-        &[IN_MAINHAND_REACH, NOT_DASHING],
-    ),
-    // The two heals: drink only at a safe distance, or with no target.
-    Behavior::new(
-        None,
-        Some(Action::Ability(Ability::Heal)),
-        CommitPolicy::ContinuouslyScored,
+        Some(HEAL),
+        CommitPolicy::UntilFinished { interrupt_tier: 1 },
         5.0,
         &[NEEDS_POTION, FAR_FROM_TARGET],
     ),
     Behavior::new(
+        "heal with no target",
         None,
-        Some(Action::Ability(Ability::Heal)),
-        CommitPolicy::ContinuouslyScored,
+        Some(HEAL),
+        CommitPolicy::UntilFinished { interrupt_tier: 1 },
         5.0,
         &[NEEDS_POTION, NO_TARGET],
     ),
+    Behavior::new(
+        "heal while cornered",
+        None,
+        Some(HEAL),
+        CommitPolicy::UntilFinished { interrupt_tier: 1 },
+        5.0,
+        &[NEEDS_POTION, FLEEING, CORNERED],
+    ),
 ];
 
-/// Closes to melee reach, plants to swing, usually runs a break away after a
-/// swing, flees when badly hurt, and walks home once disengaged.
+/// Closes to melee reach, plants to swing, often runs a short break away after a
+/// swing, flees to drink its potion when badly hurt, and walks home once disengaged.
 pub(super) static WARRIOR: BrainDefinition = BrainDefinition {
     behaviors: WARRIOR_BEHAVIORS,
 };
 
 /// Seconds between potions, so a hurt warrior drinks one at a time.
 const HEAL_COOLDOWN: f32 = 1.0;
+/// Seconds a drink takes before the potion heals.
+const HEAL_WINDUP_SECONDS: f32 = 0.6;
+const HEAL_GLOW_COLOR: Color = Color::srgb(0.3, 1.0, 0.4);
 
 /// Spawns a sword-carrying warrior on top of the shared enemy `base` scene.
 pub(super) fn spawn_warrior(
@@ -195,13 +229,25 @@ fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl 
     bsn! {
         ~Kinematics::new(200.0)
         ~Health::new(40.0)
+        Mass(80.0)
         Experience(20.0)
         ground_sight_ray()
         YSort::from_offset(CHARACTER_FEET_POS_OFFSET)
-        // 80% of swings end in a 6-8 tile run inside a 90° cone away from the target.
-        ~Dash::kite(0.8, Interval::new(6.0 * TILE_SIZE as f32, 8.0 * TILE_SIZE as f32))
-        ~Heal::new(HEAL_COOLDOWN)
-        enemy_wander()
+        Abilities [
+            @heal()
+            ~Cooldown::new(HEAL_COOLDOWN)
+            ActionWindup { seconds: HEAL_WINDUP_SECONDS }
+            ActionGlow(HEAL_GLOW_COLOR)
+        ]
+        MotionSources [
+            {enemy_motion_sources()}
+            --
+            Idle
+            --
+            Flee
+            --
+            @kite(Interval::new(3.0 * TILE_SIZE as f32, 5.0 * TILE_SIZE as f32))
+        ]
         template(move |_| Ok(sprite.clone()))
         template(move |_| Ok(sheets.clone()))
         Items [

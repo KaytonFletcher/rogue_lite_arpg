@@ -186,7 +186,7 @@ pub(super) fn load_prop_catalog() -> Result<PropCatalog> {
         .map_err(|error| format!("failed to open assets/config/props.ron: {error}"))?;
     #[cfg(target_arch = "wasm32")]
     let text = include_str!("../../../../assets/config/props.ron");
-    let file: PropFile = super::recipe::recipe_options()
+    let file: PropFile = super::recipe_catalog::recipe_options()
         .from_str(&text)
         .map_err(|error| format!("failed to parse assets/config/props.ron: {error}"))?;
     let mut catalog = PropCatalog::default();

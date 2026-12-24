@@ -1,7 +1,6 @@
 use bevy::camera::ScalingMode;
-use bevy::color::palettes::tailwind::BLUE_300;
 #[cfg(feature = "dev")]
-use bevy::color::palettes::{basic::RED, css::BLUE, tailwind::PURPLE_700};
+use bevy::color::palettes::tailwind::{ROSE_400, SKY_400, SLATE_500};
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bevy_firefly::prelude::{Falloff, FireflyConfig, LightCore, LightmapSize, PointLight2d};
@@ -16,6 +15,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<IntegerScale>();
     app.init_resource::<CameraShake>();
     app.add_systems(Update, fit_integer_scale);
+    app.add_systems(OnExit(AppState::SpawnMap), light_zone);
 
     // avian recommendeds ordering camera following logic in PostUpdate after transform prop
     app.add_systems(
@@ -24,7 +24,25 @@ pub(super) fn plugin(app: &mut App) {
     );
 
     app.add_systems(FixedUpdate, ysort_transforms.in_set(MainSystems::InGame));
+
+    #[cfg(feature = "dev")]
+    app.insert_gizmo_config(
+        CameraGizmos,
+        GizmoConfig {
+            enabled: false,
+            ..default()
+        },
+    )
+    .add_systems(
+        Update,
+        draw_camera_debug_gizmos.in_set(InGameSystems::HudOverlay),
+    );
 }
+
+/// The gizmo group of the camera's debug drawing.
+#[cfg(feature = "dev")]
+#[derive(GizmoConfigGroup, Default, Reflect)]
+pub struct CameraGizmos;
 
 #[derive(Component, Clone)]
 pub struct YSort {
@@ -149,8 +167,9 @@ fn camera() -> impl Scene {
         Camera2d
         projection
         FireflyConfig {
-            ambient_color: Color::from(BLUE_300),
-            ambient_brightness: 0.5,
+            // `light_zone` sets the real ambient light when a map spawns.
+            ambient_color: Color::WHITE,
+            ambient_brightness: 1.0,
             // Half-resolution lightmap with linear filtering: cheaper, and softens light edges
             // the way bevy_lit's blur did.
             lightmap_size: LightmapSize::Scaled(0.5),
@@ -164,13 +183,15 @@ fn camera() -> impl Scene {
 
 /// Target vertical view size in world units. The shown height snaps to the
 /// nearest value that maps physical window pixels onto whole art texels.
-/// 720 shows ~40x22 tiles at 1x on a 720p window; smaller values zoom in.
-const VIEW_HEIGHT: f32 = 720.0;
+/// 360 shows 20x11 tiles at 2x on a 720p window; larger values zoom out.
+const VIEW_HEIGHT: f32 = 360.0;
 
 /// Screen pixels per world unit; one art texel spans this many screen pixels.
 #[derive(Resource, Clone, Copy)]
 struct IntegerScale {
     steps: u32,
+    /// World units the window shows.
+    view: Vec2,
     seen_width: u32,
     seen_height: u32,
 }
@@ -179,6 +200,7 @@ impl Default for IntegerScale {
     fn default() -> Self {
         Self {
             steps: 2,
+            view: Vec2::ZERO,
             seen_width: 0,
             seen_height: 0,
         }
@@ -202,6 +224,7 @@ fn fit_integer_scale(
     scale.steps = ((physical_height as f32 / VIEW_HEIGHT).round().max(1.0)) as u32;
     let shown_height = physical_height as f32 / scale.steps as f32;
     let aspect = physical_width as f32 / physical_height as f32;
+    scale.view = Vec2::new(shown_height * aspect, shown_height);
     if let Projection::Orthographic(ortho) = &mut **projection {
         ortho.scaling_mode = ScalingMode::Fixed {
             width: shown_height * aspect,
@@ -214,7 +237,11 @@ const DECAY_RATE: f32 = 2.3; // f32::ln(10.0);
 // 0.5 is middle of the two positions between the player and the aim position.
 const TARGET_BIAS: f32 = 0.35;
 // The camera will not go further than this distance from the player.
-const CAMERA_DISTANCE_CONSTRAINT: f32 = 120.0;
+const CAMERA_DISTANCE_CONSTRAINT: f32 = 72.0;
+// Farther than this and the camera cuts instead of gliding: the player just entered another map.
+const CUT_DISTANCE: f32 = 600.0;
+// The camera stops this far inside the map's edge, so a shake never shows what lies beyond.
+const EDGE_MARGIN: f32 = 6.0;
 
 /// Short camera jolt for impacts. It counts down in real time, so it still
 /// plays while a hit-stop has game time frozen.
@@ -260,22 +287,22 @@ fn follow_player_with_camera(
     time: Res<Time>,
     real_time: Res<Time<Real>>,
     scale: Res<IntegerScale>,
+    map: Res<TileToWorld>,
     mut shake: ResMut<CameraShake>,
     // Where the camera would be without shake, so a shake never drags the follow.
     mut rest: Local<Option<Vec3>>,
 ) {
-    let z = camera.translation.z;
-    let aim: Vec3 = player_aim.translation.with_z(z);
-    let player_position = player_transform.translation.with_z(z);
-    let target = player_position.lerp(aim + player_position, TARGET_BIAS);
-
-    // apply a distance constraint to the camera, this keeps it close to the player
-    // restore z from camera
-    let offset =
-        (target - player_position).clamp_length_max(CAMERA_DISTANCE_CONSTRAINT) + player_position;
-
     let mut base = rest.unwrap_or(camera.translation);
-    base.smooth_nudge(&offset, DECAY_RATE, time.delta_secs());
+    let target = find_camera_target(
+        player_transform.translation.xy(),
+        player_aim.translation.xy(),
+    )
+    .extend(base.z);
+    if base.distance(target) > CUT_DISTANCE {
+        base = target;
+    }
+    base.smooth_nudge(&target, DECAY_RATE, time.delta_secs());
+    base = keep_view_on_map(base.xy(), scale.view, &map).extend(base.z);
     // Snap to whole screen pixels so the tilemap never sits at a fractional
     // offset, which shimmers 1px lines while moving.
     let step = 1.0 / scale.steps as f32;
@@ -286,25 +313,68 @@ fn follow_player_with_camera(
     camera.translation = base + shake.offset(real_time.delta()).extend(0.0);
 }
 
+/// Moves a camera position so that the view stays on the map; a map smaller than the view is
+/// centered.
+fn keep_view_on_map(camera: Vec2, view: Vec2, map: &TileToWorld) -> Vec2 {
+    let map_size = map.map_size.as_vec2() * Vec2::from(map.tile_size);
+    let reach = ((map_size - view) / 2.0 - EDGE_MARGIN).max(Vec2::ZERO);
+    camera.clamp(-reach, reach)
+}
+
+/// The light of a zone's day, and how bright the player's own lantern is in it.
+fn zone_light(zone: Zone) -> (Color, f32, f32) {
+    match zone {
+        // Plain daylight: the art shows in the colors it was painted in.
+        Zone::Village | Zone::Moor => (Color::WHITE, 1.0, 0.0),
+    }
+}
+
+/// The light the player carries, which only shows in the dark.
+#[derive(Component, Default, Clone)]
+pub struct Lantern;
+
+/// Sets the ambient light and the player's lantern for the map that just spawned.
+fn light_zone(
+    map: Single<&MapBlueprint>,
+    mut camera: Single<&mut FireflyConfig>,
+    mut lantern: Single<&mut PointLight2d, With<Lantern>>,
+) {
+    let (ambient_color, ambient_brightness, lantern_intensity) = zone_light(map.zone);
+    camera.ambient_color = ambient_color;
+    camera.ambient_brightness = ambient_brightness;
+    lantern.intensity = lantern_intensity;
+}
+
+/// Where the camera heads: [`TARGET_BIAS`] of the way from the player along `aim`, kept within
+/// [`CAMERA_DISTANCE_CONSTRAINT`] of the player.
+fn find_camera_target(player_position: Vec2, aim: Vec2) -> Vec2 {
+    player_position + (aim * TARGET_BIAS).clamp_length_max(CAMERA_DISTANCE_CONSTRAINT)
+}
+
 /// Draws the camera target, its distance limit and the player's pull radius.
 #[cfg(feature = "dev")]
-pub fn draw_camera_debug_gizmos(
+fn draw_camera_debug_gizmos(
     player: Single<&Transform, (With<Player>, Without<PlayerAim>, Without<Camera>)>,
     player_aim: Single<&Transform, With<PlayerAim>>,
-    mut gizmos: Gizmos,
+    mut gizmos: Gizmos<CameraGizmos>,
 ) {
     let player_position = player.translation.xy();
-    let target = player_position.lerp(player_aim.translation.xy() + player_position, TARGET_BIAS);
+    let aim = player_aim.translation.xy();
+    let unconstrained_target = player_position + aim * TARGET_BIAS;
+    let target = find_camera_target(player_position, aim);
 
-    // apply a distance constraint to the camera, this keeps it close to the player
-    // restore z from camera
-    let offset =
-        (target - player_position).clamp_length_max(CAMERA_DISTANCE_CONSTRAINT) + player_position;
-
-    gizmos.circle_2d(target, 5.0, RED).resolution(64);
-    gizmos.circle_2d(offset.xy(), 10.0, BLUE).resolution(64);
     gizmos
-        .circle_2d(player_position, CAMERA_DISTANCE_CONSTRAINT, PURPLE_700)
+        .circle_2d(unconstrained_target, 5.0, ROSE_400.with_alpha(0.8))
+        .resolution(64);
+    gizmos
+        .circle_2d(target, 10.0, SKY_400.with_alpha(0.8))
+        .resolution(64);
+    gizmos
+        .circle_2d(
+            player_position,
+            CAMERA_DISTANCE_CONSTRAINT,
+            SLATE_500.with_alpha(0.4),
+        )
         .resolution(64);
 }
 

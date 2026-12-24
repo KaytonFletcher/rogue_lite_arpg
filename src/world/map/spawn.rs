@@ -6,12 +6,14 @@ use bevy_ecs_tilemap::prelude::*;
 
 use super::blueprint::{MapBlueprint, PlacementKind};
 use super::props::spawn_props;
-use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
-use super::tiling::{
+use super::tile_appearance::{
     HAZE_FRAMES, TerrainLayer, cell_piece, decor_piece, dual_size, haze_piece, mark_piece,
     terrain_piece, water_piece,
 };
+use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
 use crate::prelude::*;
+use crate::world::chest::SpawnChests;
+use crate::world::portal::{portal, way_out};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins(TilemapPlugin);
@@ -191,7 +193,7 @@ impl MapLayers<'_, '_, '_> {
 /// Collider marker for map geometry that is removed when gameplay ends.
 #[derive(Component, Default, Clone)]
 #[require(DespawnOnExit::<AppState>(AppState::Playing))]
-pub struct MapCollider;
+pub(super) struct MapCollider;
 
 fn spawn_colliders(
     mut commands: Commands,
@@ -346,7 +348,7 @@ fn spawn_placements(
 // ---------------------------------------------------------------------------
 
 /// Largest map width or height, in tiles, that recipe validation accepts.
-pub const MAX_MAP_TILES: u32 = 256;
+pub(super) const MAX_MAP_TILES: u32 = 256;
 /// Width and height of a square map tile, in world units.
 pub const TILE_SIZE: u32 = 32;
 

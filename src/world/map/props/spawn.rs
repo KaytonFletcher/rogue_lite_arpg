@@ -8,8 +8,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use super::life::{Flicker, Frames, Occluder, PlumeKind, plume};
 use super::{PropCatalog, PropLayer, PropPlacement, PropShadow, PropSpec, Solid};
 use crate::prelude::*;
-use crate::world::map::blueprint::{MapBlueprint, Zone};
-use crate::world::map::recipe::RecipeCatalog;
+use crate::world::map::recipe_catalog::RecipeCatalog;
 use crate::world::map::spawn::MapCollider;
 use crate::world::map::tiles::{TileGrid, TileKind};
 

@@ -1,4 +1,4 @@
-"""Renders a test map with the dual-grid atlas, following the same rules as tiling.rs.
+"""Renders a test map with the dual-grid atlas, following the same rules as tile_appearance.rs.
 
 python3 tools/tileset/preview.py [out.png]
 

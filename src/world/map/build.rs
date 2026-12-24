@@ -7,15 +7,12 @@ use super::blueprint::{MapBlueprint, MapError, Placement, PlacementKind};
 use super::moor::build_moor;
 use super::placement::{PlaceContext, place};
 use super::reach::standing_room;
-use super::recipe::{
-    MapLibrary, MapRecipe, RecipeCatalog, StructureKind, load_recipes, resolved_name,
-};
+use super::recipe::{MapRecipe, StructureKind, resolved_name};
+use super::recipe_catalog::{MapLibrary, RecipeCatalog, load_recipes};
 use super::structures::{
-    apply_structure, build_empty_square, build_haze, build_mark, build_pond,
-    build_rubble,
+    apply_structure, build_empty_square, build_haze, build_mark, build_pond, build_rubble,
 };
 use crate::prelude::*;
-use crate::world::MapRng;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Startup, load_recipes);
@@ -29,11 +26,8 @@ pub(super) fn plugin(app: &mut App) {
             rebuild_current_map.run_if(resource_exists::<RebuildCurrentMap>),
         )
             .chain()
-            .after(dev_map_keys)
             .in_set(InGameSystems::PlayerInput),
     );
-    #[cfg(feature = "dev")]
-    app.add_systems(Update, dev_map_keys.in_set(InGameSystems::PlayerInput));
 }
 
 /// System parameters for requesting the next map.
@@ -116,7 +110,7 @@ fn reload_recipe_catalog(
         return;
     }
     *observed = Some(modified);
-    match super::recipe::load_recipe_catalog() {
+    match super::recipe_catalog::load_recipe_catalog() {
         Ok(catalog) => {
             commands.insert_resource(catalog);
             commands.insert_resource(RebuildCurrentMap);
@@ -133,35 +127,9 @@ fn rebuild_current_map(
     mut next_map: NextMap,
 ) {
     commands.remove_resource::<RebuildCurrentMap>();
-    let request = MapRequest::Named {
-        recipe: blueprint.recipe.clone(),
-        seed: Some(blueprint.seed),
-    };
-    if let Err(error) = next_map.set(request) {
+    if let Err(error) = next_map.set(blueprint.rebuild_request()) {
         error!("Keeping the current map after reload: {error}");
     }
-}
-
-/// Arena that F1 opens in dev builds.
-#[cfg(feature = "dev")]
-const AI_TEST_ARENA: &str = "AiTestArena";
-
-/// Dev only: F1 opens the AI test arena; F6 steps through every recipe in file order.
-/// Both use a fresh seed.
-#[cfg(feature = "dev")]
-fn dev_map_keys(
-    keyboard_input: Res<ButtonInput<KeyCode>>,
-    blueprint: Single<&MapBlueprint>,
-    mut next_map: NextMap,
-) -> Result {
-    let recipe = if keyboard_input.just_pressed(KeyCode::F1) {
-        AI_TEST_ARENA.to_owned()
-    } else if keyboard_input.just_pressed(KeyCode::F6) {
-        next_map.catalog.recipe_after(&blueprint.recipe).to_owned()
-    } else {
-        return Ok(());
-    };
-    next_map.set(MapRequest::Named { recipe, seed: None })
 }
 
 /// Shorthand for fallible map generation results.
@@ -181,7 +149,7 @@ fn push_point(
 /// A build stage. Each stage draws from its own `ChaCha8` stream of the map seed, so adding or
 /// changing spawns never shifts the terrain, and changing one spawn kind leaves the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Stage {
+pub(super) enum Stage {
     Size,
     Structures,
     /// Spawns at fixed anchors, of any kind, in file order.
@@ -204,22 +172,34 @@ impl Stage {
         Self::Npcs,
     ];
 
-    /// This stage's generator: the map seed on the stage's own `ChaCha8` stream.
-    fn random_generator(self, seed: u64) -> ChaCha8Rng {
-        let mut random_generator = ChaCha8Rng::seed_from_u64(seed);
+    /// This stage's generator for `recipe`: the map seed mixed with the recipe's name on the
+    /// stage's own `ChaCha8` stream, so two recipes built from one seed don't share a layout.
+    /// Renaming a recipe changes every layout it builds.
+    fn random_generator(self, recipe: &MapRecipe, seed: u64) -> ChaCha8Rng {
+        let mut random_generator = ChaCha8Rng::seed_from_u64(seed ^ hash_recipe_name(&recipe.name));
         random_generator.set_stream(self as u64);
         random_generator
     }
 }
 
+/// An FNV-1a hash of `name`, which unlike `std`'s hashers stays the same across Rust versions, so
+/// a recipe and seed always build the same map.
+fn hash_recipe_name(name: &str) -> u64 {
+    const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    const FNV_PRIME: u64 = 0x0100_0000_01b3;
+    name.bytes().fold(FNV_OFFSET_BASIS, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(FNV_PRIME)
+    })
+}
+
 /// Generates a map blueprint from a recipe and deterministic seed.
-pub(crate) fn build_from_recipe(
+pub(super) fn build_from_recipe(
     recipe: &MapRecipe,
     seed: u64,
     library: &MapLibrary,
 ) -> std::result::Result<MapBlueprint, MapError> {
     let _span = info_span!("map::build_from_recipe").entered();
-    let mut size_generator = Stage::Size.random_generator(seed);
+    let mut size_generator = Stage::Size.random_generator(recipe, seed);
     let size_x = recipe.size_x_range.roll_size(&mut size_generator);
     let size_y = recipe.size_y_range.roll_size(&mut size_generator);
     let mut blueprint = MapBlueprint::new(
@@ -237,7 +217,7 @@ pub(crate) fn build_from_recipe(
         library,
         &mut blueprint,
         &mut placement_context,
-        &mut Stage::Structures.random_generator(seed),
+        &mut Stage::Structures.random_generator(recipe, seed),
     )?;
     for stage in Stage::SPAWNS {
         // Fixed spawns come first so a sampled player start can keep clear of fixed
@@ -284,7 +264,7 @@ fn place_spawns(
     blueprint: &mut MapBlueprint,
     placement_context: &mut PlaceContext,
 ) -> MapResult<()> {
-    let mut random_generator = stage.random_generator(seed);
+    let mut random_generator = stage.random_generator(recipe, seed);
     let entries = recipe.spawns.iter().filter(|spawn| {
         if spawn.at.is_fixed() {
             stage == Stage::Fixed
@@ -398,15 +378,21 @@ fn place_structures(
                     .get(kind)
                     .ok_or_else(|| format!("structure {kind:?} is missing from the catalog"))?;
                 let footprint = structure.tiles.size();
-                let placed_origin = place(
-                    &rule,
-                    footprint,
-                    &blueprint.tiles,
-                    placement_context,
-                    random_generator,
-                )?
-                .into_iter()
-                .next();
+                let placed_origin = if footprint == blueprint.map_size() {
+                    // A structure as large as the map is the map: it replaces the border too, and
+                    // leaves its open ground to spawns.
+                    Some(IVec2::ZERO)
+                } else {
+                    place(
+                        &rule,
+                        footprint,
+                        &blueprint.tiles,
+                        placement_context,
+                        random_generator,
+                    )?
+                    .into_iter()
+                    .next()
+                };
                 if let Some(origin) = placed_origin {
                     apply_structure(blueprint, structure, origin).map_err(|error| {
                         format!("failed to place structure {index} ({kind:?}): {error}")
