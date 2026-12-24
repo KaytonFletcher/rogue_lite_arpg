@@ -1,3 +1,4 @@
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy_asset_loader::prelude::*;
 
@@ -55,13 +56,61 @@ pub struct SpriteSheetLayouts {
     pub rallied_aura: Handle<TextureAtlasLayout>,
 }
 
-/// Holds the shared tile atlas used by the map renderer.
+/// Ground pictures of one zone by file name, without the extension.
+pub type GroundFiles = HashMap<AssetFileStem, Handle<Image>>;
+
+/// Holds the images used by the map renderer.
 #[derive(AssetCollection, Resource)]
 pub struct TileAssets {
-    /// The 16-column map atlas: dual-grid terrain, mark and haze pieces, wall pieces and
-    /// fills. Built by `tools/tileset/build_atlas.py`; `tile_appearance.rs` holds the layout.
+    /// The 16-column map atlas: mark and haze pieces, wall pieces and wood floors. Built by
+    /// `tools/tileset/build_atlas.py`; `tile_appearance.rs` holds the layout.
     #[asset(path = "tilesets/tile_atlas.png")]
     pub atlas: Handle<Image>,
+    /// The village's ground art by file name. Built by `tools/tileset/build_ground.py`;
+    /// `map/ground.rs` reads it and then frees the images.
+    #[asset(
+        paths(
+            "tilesets/ground/village/keys.png",
+            "tilesets/ground/village/dirt.png",
+            "tilesets/ground/village/grass.png",
+            "tilesets/ground/village/mud.png",
+            "tilesets/ground/village/stone.png",
+            "tilesets/ground/village/silt.png",
+            "tilesets/ground/village/water0.png",
+            "tilesets/ground/village/water1.png",
+            "tilesets/ground/village/water2.png",
+            "tilesets/ground/village/water3.png",
+            "tilesets/ground/village/depth_edge.png",
+            "tilesets/ground/village/shore_edge.png",
+            "tilesets/ground/village/grass_edge.png",
+            "tilesets/ground/village/stone_edge.png",
+            "tilesets/ground/village/mud_edge.png",
+        ),
+        collection(typed, mapped)
+    )]
+    pub village_ground: GroundFiles,
+    /// The moor's ground art, the same files in its own colours.
+    #[asset(
+        paths(
+            "tilesets/ground/moor/keys.png",
+            "tilesets/ground/moor/dirt.png",
+            "tilesets/ground/moor/grass.png",
+            "tilesets/ground/moor/mud.png",
+            "tilesets/ground/moor/stone.png",
+            "tilesets/ground/moor/silt.png",
+            "tilesets/ground/moor/water0.png",
+            "tilesets/ground/moor/water1.png",
+            "tilesets/ground/moor/water2.png",
+            "tilesets/ground/moor/water3.png",
+            "tilesets/ground/moor/depth_edge.png",
+            "tilesets/ground/moor/shore_edge.png",
+            "tilesets/ground/moor/grass_edge.png",
+            "tilesets/ground/moor/stone_edge.png",
+            "tilesets/ground/moor/mud_edge.png",
+        ),
+        collection(typed, mapped)
+    )]
+    pub moor_ground: GroundFiles,
 }
 
 #[derive(AssetCollection, Resource)]

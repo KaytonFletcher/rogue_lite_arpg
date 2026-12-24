@@ -5,10 +5,8 @@ use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 
 use super::blueprint::{MapBlueprint, PlacementKind};
-use super::tile_appearance::{
-    HAZE_FRAMES, TerrainLayer, cell_piece, decor_piece, dual_size, haze_piece, mark_piece,
-    terrain_piece, water_piece,
-};
+use super::ground::{GroundSheets, spawn_ground};
+use super::tile_appearance::{HAZE_FRAMES, cell_piece, dual_size, haze_piece, mark_piece};
 use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
 use crate::prelude::*;
 use crate::world::chest::SpawnChests;
@@ -46,8 +44,11 @@ fn populate_map_tiles(
     blueprint: Single<(&MapBlueprint, Entity)>,
     coordinates: Res<TileToWorld>,
     tiles: Res<TileAssets>,
+    ground: Res<GroundSheets>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let (blueprint, map) = blueprint.into_inner();
+    spawn_ground(&mut commands, map, blueprint, &ground, &mut images);
     spawn_tiles(&mut commands, map, blueprint, &tiles, &coordinates);
 }
 
@@ -68,22 +69,10 @@ fn spawn_tiles(
     let map_size = blueprint.map_size();
     let dual_size = dual_size(map_size);
     let seed = blueprint.seed;
-    let terrain = &blueprint.tiles;
 
-    // Dual-grid layers sit on cell corners, so their grid is one larger and, centred like the
-    // cell grid, lands half a tile down-left of it. Draw order rises with z.
-    layers.spawn("Water Layer", dual_size, 0.0, None, |corner| {
-        water_piece(terrain, seed, corner)
-    });
-    for (index, layer) in TerrainLayer::ALL.into_iter().enumerate() {
-        let z = 0.1 * (index + 1) as f32;
-        layers.spawn(layer.name(), dual_size, z, None, |corner| {
-            terrain_piece(terrain, seed, layer, corner)
-        });
-    }
-    layers.spawn("Decor Layer", map_size, 0.45, None, |tile| {
-        decor_piece(terrain, seed, tile)
-    });
+    // Everything here lies over the painted ground (`ground.rs`), which is at z 0. Dual-grid
+    // layers sit on cell corners, so their grid is one larger and, centred like the cell grid,
+    // lands half a tile down-left of it. Draw order rises with z.
     for (index, mark) in GroundMark::ALL.into_iter().enumerate() {
         let z = 0.5 + 0.05 * index as f32;
         layers.spawn("Mark Layer", dual_size, z, None, |corner| {
@@ -91,7 +80,7 @@ fn spawn_tiles(
         });
     }
     layers.spawn("Cell Layer", map_size, 0.7, None, |tile| {
-        cell_piece(terrain, seed, tile)
+        cell_piece(&blueprint.tiles, seed, tile)
     });
     let haze_animation = Some(HAZE_FRAMES);
     layers.spawn(

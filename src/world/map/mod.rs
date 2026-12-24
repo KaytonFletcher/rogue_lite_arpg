@@ -8,10 +8,11 @@
 //!   │ PlaceRule::{Fixed, Random, NearStructure, Edge}
 //!   │ + PlaceContext { reserved, structure_centers_by_name, points, keep_clear }
 //!   ▼ OnEnter(SpawnMap), chained:
-//!   populate_map_tiles ─▶ tilemap layer children (bevy_ecs_tilemap, one tile_atlas.png):
-//!   │                        dual-grid water, ground, grass, cobblestone and ground marks,
-//!   │                        the cell grid (walls, wood, void), then haze above characters
-//!   │                        (pieces picked in tile_appearance.rs from seed, corners, neighbours)
+//!   populate_map_tiles ─▶ spawn_ground: dirt, mud, stone, grass, shore and river painted into
+//!   │                        one sprite per 512px chunk (ground.rs, pieces picked in
+//!   │                        ground_pieces.rs), then tilemap layer children (bevy_ecs_tilemap,
+//!   │                        tile_atlas.png): ground marks, the cell grid (walls, wood, void)
+//!   │                        and haze above characters (picked in tile_appearance.rs)
 //!   spawn_colliders    ─▶ merged Static rects over blocking runs (Wall/Water/DeadZone)
 //!   spawn_placements   ─▶ player transform │ SpawnEnemies/Npcs/Chests │ portal Exit
 //!   TileToWorld: tile ◄──► world conversions (single source of truth)
@@ -38,6 +39,8 @@
 
 mod blueprint;
 mod build;
+mod ground;
+mod ground_pieces;
 mod placement;
 mod recipe;
 mod recipe_catalog;
@@ -58,5 +61,5 @@ pub use self::recipe_catalog::RecipeCatalog;
 pub use self::spawn::{TILE_SIZE, TileToWorld};
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((build::plugin, spawn::plugin));
+    app.add_plugins((build::plugin, ground::plugin, spawn::plugin));
 }
