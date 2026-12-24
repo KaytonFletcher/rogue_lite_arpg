@@ -230,12 +230,18 @@ pub enum TileKind {
     Water,
     Cobblestone,
     DeadZone, // Marker for DO NOT RENDER for empty space in the map
+    /// Wet churned earth. Drawn over the dirt; walks like ground.
+    Mud,
+    /// Walkable boards over water. The ground draws it as water; a dock sprite goes on top.
+    Deck,
+    /// Forest edge. The ground draws it as grass, but it blocks movement and spawns.
+    Thicket,
 }
 
 impl TileKind {
     /// Every tile kind. `from_glyph` searches this list, so a new kind must be added here
     /// as well as to `glyph`.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 10] = [
         Self::Wood,
         Self::Ground,
         Self::Grass,
@@ -243,6 +249,9 @@ impl TileKind {
         Self::Water,
         Self::Cobblestone,
         Self::DeadZone,
+        Self::Mud,
+        Self::Deck,
+        Self::Thicket,
     ];
 
     /// Returns the glyph used to encode this tile.
@@ -255,6 +264,9 @@ impl TileKind {
             Self::Water => '~',
             Self::Cobblestone => 'c',
             Self::DeadZone => '_',
+            Self::Mud => 'm',
+            Self::Deck => '=',
+            Self::Thicket => '%',
         }
     }
 
@@ -272,7 +284,10 @@ impl TileKind {
 
     /// Returns whether this tile blocks ground placement.
     pub fn blocks_ground(self) -> bool {
-        matches!(self, Self::Wall | Self::Water | Self::DeadZone)
+        matches!(
+            self,
+            Self::Wall | Self::Water | Self::DeadZone | Self::Thicket
+        )
     }
 
     /// Returns whether this tile should be rendered.

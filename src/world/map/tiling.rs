@@ -138,9 +138,13 @@ impl TerrainLayer {
 /// drawn under their cell-grid pieces and rims any water next to them.
 fn terrain_rank(tile_kind: TileKind) -> u8 {
     match tile_kind {
-        TileKind::Water => 0,
-        TileKind::Ground | TileKind::Wall | TileKind::Wood | TileKind::DeadZone => 1,
-        TileKind::Grass => 2,
+        TileKind::Water | TileKind::Deck => 0,
+        TileKind::Ground
+        | TileKind::Mud
+        | TileKind::Wall
+        | TileKind::Wood
+        | TileKind::DeadZone => 1,
+        TileKind::Grass | TileKind::Thicket => 2,
         TileKind::Cobblestone => 3,
     }
 }
@@ -297,7 +301,13 @@ pub(crate) fn cell_piece(tiles: &TileGrid<TileKind>, seed: u64, tile: IVec2) -> 
             Some(WOOD_FILLS + u32::from(tile_variant(seed, WOOD_SALT, tile, FILL_VARIANTS)))
         }
         TileKind::DeadZone => Some(VOID),
-        TileKind::Ground | TileKind::Grass | TileKind::Water | TileKind::Cobblestone => None,
+        TileKind::Ground
+        | TileKind::Mud
+        | TileKind::Grass
+        | TileKind::Thicket
+        | TileKind::Water
+        | TileKind::Deck
+        | TileKind::Cobblestone => None,
     }
 }
 
