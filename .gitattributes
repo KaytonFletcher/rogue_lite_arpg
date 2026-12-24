@@ -9,3 +9,8 @@ assets/player/knight_*.png -filter -diff -merge binary
 assets/enemies/warrior_enemy.png -filter -diff -merge binary
 assets/enemies/risen_warrior.png -filter -diff -merge binary
 tools/sprites/**/*.png -filter -diff -merge binary
+# 3/4 character sheets and effects packed by tools/sprites/sheet34.py; kept out of LFS likewise.
+assets/enemies/warrior_34.png -filter -diff -merge binary
+assets/enemies/risen_34.png -filter -diff -merge binary
+assets/vfx/sword_swing.png -filter -diff -merge binary
+assets/vfx/hit_sparks.png -filter -diff -merge binary
