@@ -13,8 +13,10 @@ pub mod prelude {
     pub use super::gold::DropGold;
     #[cfg(feature = "dev_tools")]
     pub(crate) use super::map::prelude::MapRecipe;
-    pub use super::map::prelude::{Anchor, MapRequest, NextMap, TILE_SIZE, TileToWorld, place};
-    pub use super::portal::portal;
+    pub use super::map::prelude::{
+        Anchor, MapBlueprint, MapRequest, NextMap, TILE_SIZE, TileToWorld, place,
+    };
+    pub use super::portal::{portal, way_out};
 }
 
 pub(super) fn plugin(app: &mut App) {

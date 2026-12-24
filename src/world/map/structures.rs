@@ -5,6 +5,8 @@ use serde::Deserialize;
 
 use super::blueprint::{MapBlueprint, MapError, Placement, PlacementKind};
 use super::placement::{PlaceContext, PlaceRule, place};
+use super::props::PropPlacement;
+use super::spawn::TILE_SIZE;
 use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
 
 /// Tile data and placement markers for a reusable map structure.
@@ -14,6 +16,8 @@ pub struct Structure {
     pub tiles: TileGrid<Option<TileKind>>,
     /// Placement markers stored in coordinates local to this structure.
     pub placements: Vec<Placement>,
+    /// Props with their feet in pixels from this structure's bottom-left corner.
+    pub props: Vec<PropPlacement>,
 }
 
 /// Parses top-to-bottom glyph rows into a bottom-left-origin tile and placement grid.
@@ -66,7 +70,11 @@ pub fn structure_from_glyphs(floor: TileKind, text: &str) -> Result<Structure, M
             }
         }
     }
-    Ok(Structure { tiles, placements })
+    Ok(Structure {
+        tiles,
+        placements,
+        props: Vec::new(),
+    })
 }
 
 /// Applies non-empty cells and placement markers at the supplied bottom-left origin.
@@ -94,6 +102,13 @@ pub fn apply_structure(
         .extend(structure.placements.iter().map(|placement| Placement {
             tile: structure_origin + placement.tile,
             kind: placement.kind,
+        }));
+    let pixel_origin = structure_origin * TILE_SIZE as i32;
+    blueprint
+        .props
+        .extend(structure.props.iter().map(|prop| PropPlacement {
+            foot: pixel_origin + prop.foot,
+            ..*prop
         }));
     Ok(())
 }

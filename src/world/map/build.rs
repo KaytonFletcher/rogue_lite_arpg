@@ -1,15 +1,17 @@
-use std::collections::BTreeMap;
-
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
 use super::blueprint::{MapBlueprint, MapError, Placement, PlacementKind};
+use super::moor::build_moor;
 use super::placement::{PlaceContext, place};
-use super::recipe::{MapRecipe, RecipeCatalog, StructureKind, load_recipes, resolved_name};
+use super::reach::standing_room;
+use super::recipe::{
+    MapLibrary, MapRecipe, RecipeCatalog, StructureKind, load_recipes, resolved_name,
+};
 use super::structures::{
-    Structure, apply_structure, build_empty_square, build_haze, build_mark, build_pond,
+    apply_structure, build_empty_square, build_haze, build_mark, build_pond,
     build_rubble,
 };
 use crate::prelude::*;
@@ -64,7 +66,7 @@ impl NextMap<'_, '_> {
         #[cfg(feature = "dev_tools")]
         let recipe = stressed_recipe.as_ref().unwrap_or(recipe);
         info!("Generating map {} with seed {seed}", recipe.name);
-        let blueprint = build_from_recipe(recipe, seed, &self.catalog.structures)
+        let blueprint = build_from_recipe(recipe, seed, &self.catalog.library)
             .map_err(|error| format!("map {} seed {seed}: {error}", recipe.name))?;
 
         // Despawn every map, so a stray duplicate cleans itself up instead of wedging `set`.
@@ -214,7 +216,7 @@ impl Stage {
 pub(crate) fn build_from_recipe(
     recipe: &MapRecipe,
     seed: u64,
-    structures: &BTreeMap<String, Structure>,
+    library: &MapLibrary,
 ) -> std::result::Result<MapBlueprint, MapError> {
     let _span = info_span!("map::build_from_recipe").entered();
     let mut size_generator = Stage::Size.random_generator(seed);
@@ -227,11 +229,12 @@ pub(crate) fn build_from_recipe(
         recipe.name.clone(),
         seed,
     );
+    blueprint.next.clone_from(&recipe.next);
     let mut placement_context = PlaceContext::new(blueprint.map_size());
     place_structures(
         recipe,
         seed,
-        structures,
+        library,
         &mut blueprint,
         &mut placement_context,
         &mut Stage::Structures.random_generator(seed),
@@ -342,7 +345,7 @@ fn check_start_clearance(
 fn place_structures(
     recipe: &MapRecipe,
     seed: u64,
-    structures: &BTreeMap<String, Structure>,
+    library: &MapLibrary,
     blueprint: &mut MapBlueprint,
     placement_context: &mut PlaceContext,
     random_generator: &mut ChaCha8Rng,
@@ -382,8 +385,16 @@ fn place_structures(
                 *shape,
                 random_generator,
             )?,
+            StructureKind::Moor { clearings } => Some(build_moor(
+                blueprint,
+                placement_context,
+                &library.props,
+                *clearings,
+                random_generator,
+            )?),
             StructureKind::Structure(kind) => {
-                let structure = structures
+                let structure = library
+                    .structures
                     .get(kind)
                     .ok_or_else(|| format!("structure {kind:?} is missing from the catalog"))?;
                 let footprint = structure.tiles.size();
@@ -423,5 +434,6 @@ fn place_structures(
             );
         }
     }
+    placement_context.occupied = standing_room(&blueprint.props, &library.props);
     Ok(())
 }

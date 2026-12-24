@@ -14,19 +14,29 @@ use serde::Deserialize;
 
 use super::blueprint::{PlacementKind, Zone};
 use super::build::{MapRequest, MapResult, Stage, build_from_recipe};
+use super::moor::clearing_name;
 use super::placement::{Anchor, CountRange, DecileRange, PlaceRule, Side};
-use super::spawn::MAX_MAP_TILES;
+use super::props::{PropCatalog, PropPlacement, load_prop_catalog};
+use super::reach::WalkGrid;
+use super::spawn::{MAX_MAP_TILES, TILE_SIZE};
 use super::structures::{FeatureShape, FeatureSize, Structure, structure_from_glyphs};
 use super::tiles::{GroundMark, TileKind};
 use crate::prelude::*;
 use crate::world::MapRng;
+
+/// What recipes build with: glyph structures by name and every prop.
+#[derive(Debug, Default)]
+pub struct MapLibrary {
+    pub(super) structures: BTreeMap<String, Structure>,
+    pub(super) props: PropCatalog,
+}
 
 /// Loaded map recipes and the structures available to place in them.
 #[derive(Resource, Debug)]
 pub struct RecipeCatalog {
     pub(super) hub: MapRecipe,
     pub(super) recipes: BTreeMap<String, MapRecipe>,
-    pub(super) structures: BTreeMap<String, Structure>,
+    pub(super) library: MapLibrary,
     pub(super) weighted_names: Vec<String>,
     /// Every recipe name in file order: hub, dungeons, then arenas.
     #[cfg_attr(not(feature = "dev"), expect(dead_code))]
@@ -114,6 +124,36 @@ pub(super) struct StructureDefinition {
     pub(super) floor: TileKind,
     /// One row per entry, top row first; joined with `'\n'` when the catalog loads.
     pub(super) glyphs: Vec<String>,
+    /// Props by name, each with the pixels its feet stand on, measured from the glyphs'
+    /// top-left corner: `{"hut": [(192, 306), (310, 404)]}`. Feet may lie outside the glyphs.
+    #[serde(default)]
+    pub(super) props: BTreeMap<String, Vec<(i32, i32)>>,
+    /// Like `props`, drawn mirrored.
+    #[serde(default)]
+    pub(super) props_flipped: BTreeMap<String, Vec<(i32, i32)>>,
+}
+
+impl StructureDefinition {
+    /// Parses the glyphs and looks up the props.
+    fn resolve(self, catalog: &PropCatalog) -> std::result::Result<Structure, String> {
+        let mut structure = structure_from_glyphs(self.floor, &self.glyphs.join("\n"))
+            .map_err(|error| format!("invalid structure glyphs: {error}"))?;
+        let height = (structure.tiles.size().y * TILE_SIZE) as i32;
+        for (props, flipped) in [(&self.props, false), (&self.props_flipped, true)] {
+            for (name, feet) in props {
+                let prop = catalog.id(name)?;
+                // A foot is the pixel row it stands on; that row's lower edge is one further.
+                structure
+                    .props
+                    .extend(feet.iter().map(|&(x, y)| PropPlacement {
+                        prop,
+                        foot: IVec2::new(x, height - 1 - y),
+                        flipped,
+                    }));
+            }
+        }
+        Ok(structure)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -138,6 +178,8 @@ pub(super) struct RecipeEntry {
     /// Region the map belongs to: `zone: Moor`. `Village` when left out.
     #[serde(default)]
     pub(super) zone: Zone,
+    /// Recipe that this map's exit leads to; without it the exit draws a dungeon by weight.
+    pub(super) next: Option<String>,
     /// Shorthand for a square map: `size: 60` sets both size ranges to `(60, 60)`.
     pub(super) size: Option<u32>,
     pub(super) size_x_range: Option<CountRange>,
@@ -157,6 +199,7 @@ pub(crate) struct MapRecipe {
     pub(super) name: String,
     pub(super) weight: u32,
     pub(super) zone: Zone,
+    pub(super) next: Option<String>,
     pub(super) size_x_range: CountRange,
     pub(super) size_y_range: CountRange,
     pub(super) floor: TileKind,
@@ -214,6 +257,7 @@ impl RecipeEntry {
             name,
             weight,
             zone: self.zone,
+            next: self.next,
             size_x_range: self
                 .size_x_range
                 .or(square)
@@ -308,6 +352,11 @@ pub(super) enum StructureKind {
         #[serde(default)]
         shape: FeatureShape,
     },
+    /// Fills the whole map with moorland, wherever `at` points: a river along the south, forest
+    /// to the north, and a road that joins this many fighting clearings on its way from a
+    /// landing in the west to a broken gate in the east. Records each clearing's center as
+    /// `Clearing_1` and so on: `Moor(clearings: 4)`.
+    Moor { clearings: u32 },
 }
 
 impl StructureKind {
@@ -320,12 +369,13 @@ impl StructureKind {
             Self::Rubble { .. } => "Rubble",
             Self::Mark { .. } => "Mark",
             Self::Haze { .. } => "Haze",
+            Self::Moor { .. } => "Moor",
         }
     }
 
     pub(super) fn feature_size(&self) -> Option<FeatureSize> {
         match self {
-            Self::Structure(_) => None,
+            Self::Structure(_) | Self::Moor { .. } => None,
             Self::EmptySquare { size }
             | Self::Pond { size, .. }
             | Self::Rubble { size }
@@ -521,15 +571,18 @@ pub(super) fn load_recipe_catalog() -> Result<RecipeCatalog> {
 
 /// Resolves, validates and smoke-builds every recipe in a parsed recipe file.
 pub(super) fn catalog_from_file(file: RecipeFile) -> Result<RecipeCatalog> {
+    let props = load_prop_catalog()?;
     let structures = file
         .structures
         .into_iter()
         .map(|(name, definition)| {
-            structure_from_glyphs(definition.floor, &definition.glyphs.join("\n"))
-                .map(|structure| (name, structure))
-                .map_err(|error| format!("invalid structure glyphs: {error:?}"))
+            definition
+                .resolve(&props)
+                .map(|structure| (name.clone(), structure))
+                .map_err(|error| format!("structure {name}: {error}"))
         })
         .collect::<std::result::Result<BTreeMap<_, _>, _>>()?;
+    let library = MapLibrary { structures, props };
     let mut names = std::collections::HashSet::new();
     let hub_name = file
         .hub
@@ -546,11 +599,8 @@ pub(super) fn catalog_from_file(file: RecipeFile) -> Result<RecipeCatalog> {
     let hub = file
         .hub
         .resolve(hub_name, 0, &defaults, &file.spawn_presets)?;
-    validate_recipe(&hub, &structures)?;
-    for seed in 0..=8 {
-        build_from_recipe(&hub, seed, &structures)
-            .map_err(|error| format!("map {} seed {seed}: {error}", hub.name))?;
-    }
+    validate_recipe(&hub, &library.structures)?;
+    smoke_build(&hub, &library)?;
     let mut recipes = BTreeMap::new();
     let mut weighted_names = Vec::new();
     let mut order = vec![hub.name.clone()];
@@ -576,24 +626,44 @@ pub(super) fn catalog_from_file(file: RecipeFile) -> Result<RecipeCatalog> {
             entry.weight.unwrap_or(0)
         };
         let recipe = entry.resolve(name.clone(), weight, &defaults, &file.spawn_presets)?;
-        validate_recipe(&recipe, &structures)?;
-        for seed in 0..=8 {
-            build_from_recipe(&recipe, seed, &structures)
-                .map_err(|error| format!("map {name} seed {seed}: {error}"))?;
-        }
+        validate_recipe(&recipe, &library.structures)?;
+        smoke_build(&recipe, &library)?;
         order.push(name.clone());
         recipes.insert(name, recipe);
     }
     if weighted_names.is_empty() {
         return Err("at least one dungeon recipe is required".into());
     }
+    for recipe in std::iter::once(&hub).chain(recipes.values()) {
+        if let Some(next) = &recipe.next
+            && !names.contains(next)
+        {
+            return Err(format!("recipe {} leads to unknown map {next}", recipe.name).into());
+        }
+    }
     Ok(RecipeCatalog {
         hub,
         recipes,
-        structures,
+        library,
         weighted_names,
         order,
     })
+}
+
+/// Builds a few seeds of a recipe, and walks each map that has props from start to exit.
+fn smoke_build(recipe: &MapRecipe, library: &MapLibrary) -> Result<()> {
+    for seed in 0..=8 {
+        let blueprint = build_from_recipe(recipe, seed, library)
+            .map_err(|error| format!("map {} seed {seed}: {error}", recipe.name))?;
+        if !blueprint.props.is_empty() && !WalkGrid::new(&blueprint, &library.props).has_way_out() {
+            return Err(format!(
+                "map {} seed {seed}: the player cannot walk to an exit",
+                recipe.name
+            )
+            .into());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -676,6 +746,12 @@ pub(super) fn validate_recipe(
                 )
                 .into());
             }
+        }
+        if let StructureKind::Moor { clearings } = structure.kind {
+            if !(1..=6).contains(&clearings) {
+                return Err(format!("recipe {} needs 1 to 6 clearings", recipe.name).into());
+            }
+            earlier_names.extend((1..=clearings).map(clearing_name));
         }
         let name = resolved_name(structure.kind.label(), index, &structure.name);
         if !earlier_names.insert(name.clone()) {
@@ -793,7 +869,8 @@ pub(super) fn structures_place(
             | StructureKind::Pond { .. }
             | StructureKind::Rubble { .. }
             | StructureKind::Mark { .. }
-            | StructureKind::Haze { .. } => None,
+            | StructureKind::Haze { .. }
+            | StructureKind::Moor { .. } => None,
         })
         .any(|structure| {
             structure

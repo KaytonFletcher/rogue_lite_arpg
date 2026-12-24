@@ -55,6 +55,12 @@ impl YSort {
             ..default()
         }
     }
+
+    /// How far a sprite standing at height `foot_y` moves back within its z layer, on a map
+    /// `map_height` world units tall. Things that never move sort by it once, at spawn.
+    pub fn sort_depth(foot_y: f32, map_height: f32) -> f32 {
+        foot_y / map_height
+    }
 }
 
 /// Sprites at exactly the same height would tie on z, and Bevy doesn't guarantee the draw order
@@ -71,10 +77,10 @@ fn ysort_transforms(
 ) {
     for (entity, mut transform, ysort) in &mut transform_query {
         let tiebreak = (entity.index_u32() % TIEBREAK_BUCKETS) as f32 * TIEBREAK_STEP;
-        let relative_height_on_map = (transform.translation.y + ysort.height_offset + tiebreak)
-            / (tile_to_world.map_size.y as f32 * tile_to_world.tile_size.y);
+        let foot_y = transform.translation.y + ysort.height_offset + tiebreak;
+        let map_height = tile_to_world.map_size.y as f32 * tile_to_world.tile_size.y;
 
-        transform.translation.z = ysort.z - relative_height_on_map;
+        transform.translation.z = ysort.z - YSort::sort_depth(foot_y, map_height);
     }
 }
 

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use bevy::prelude::*;
 use rand::RngExt;
@@ -127,6 +127,8 @@ pub struct PlaceContext {
     pub points: Vec<IVec2>,
     /// Circles that sampled and edge placements must stay outside of, as `(center, radius)`.
     pub keep_clear: Vec<(IVec2, u32)>,
+    /// Tiles that solid props stand on, which nothing else may use.
+    pub occupied: HashSet<IVec2>,
 }
 
 impl PlaceContext {
@@ -162,7 +164,9 @@ impl PlaceContext {
         tiles.contains_rect(&rect)
             && tiles
                 .rect_iter(&rect)
-                .is_some_and(|mut iter| iter.all(|(_, tile_kind)| tile_kind.can_spawn()))
+                .is_some_and(|mut iter| iter.all(|(tile, tile_kind)| {
+                    tile_kind.can_spawn() && !self.occupied.contains(&tile)
+                }))
             && !self
                 .reserved
                 .iter()

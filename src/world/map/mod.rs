@@ -13,6 +13,7 @@
 //!   │                        the cell grid (walls, wood, void), then haze above characters
 //!   │                        (pieces picked in tiling.rs from seed, corners and neighbours)
 //!   spawn_colliders    ─▶ merged Static rects over blocking runs (Wall/Water/DeadZone)
+//!   spawn_props        ─▶ prop sprites, baked shadow layer, colliders (props/)
 //!   spawn_placements   ─▶ player transform │ SpawnEnemies/Npcs/Chests │ portal Exit
 //!   TileToWorld: tile ◄──► world conversions (single source of truth)
 //! ```
@@ -30,6 +31,9 @@
 //! - Structures are glyph grids (: = transparent, letters = placements over floor); builtin
 //!   features (`EmptySquare`, `Pond`, ...) are picked by reserved kind name and share footprint
 //!   reservation. Portals sit one tile inside a solid wall border; no doorway is carved.
+//! - Props (trees, houses, clutter) come from structures' `props` lists and from landscapes such as
+//!   `Moor`; `props.ron` holds what each one looks like, blocks and casts. The border of a map with
+//!   a landscape is `Thicket` (forest) and `Water` instead of `Wall`.
 //! - `validate()` (single `PlayerStart`, at least one `Exit`, solid border, spawnable disjoint
 //!   placements) runs at generation time; startup additionally rebuilds seeds 0..=8 per recipe as a
 //!   smoke test.
@@ -38,7 +42,10 @@
 
 mod blueprint;
 mod build;
+mod moor;
 mod placement;
+mod props;
+mod reach;
 mod recipe;
 mod spawn;
 mod structures;
@@ -49,6 +56,7 @@ use ::bevy::prelude::*;
 
 /// Map exports other features use: map requests, placement anchors, and tile-to-world lookup.
 pub mod prelude {
+    pub use super::blueprint::MapBlueprint;
     pub use super::build::{MapRequest, NextMap};
     pub use super::placement::{Anchor, place};
     #[cfg(feature = "dev_tools")]
@@ -57,5 +65,5 @@ pub mod prelude {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((build::plugin, spawn::plugin));
+    app.add_plugins((build::plugin, spawn::plugin, props::plugin));
 }

@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 
 use super::blueprint::{MapBlueprint, PlacementKind};
+use super::props::spawn_props;
 use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
 use super::tiling::{
     HAZE_FRAMES, TerrainLayer, cell_piece, decor_piece, dual_size, haze_piece, mark_piece,
@@ -21,6 +22,7 @@ pub(super) fn plugin(app: &mut App) {
             set_tile_to_world_map_size,
             populate_map_tiles,
             spawn_colliders,
+            spawn_props,
             spawn_placements,
             transition_to_playing,
         )
@@ -317,7 +319,12 @@ fn spawn_placements(
             }
             PlacementKind::Chest => chests.push(world_spawn_position),
             PlacementKind::Exit => {
-                commands.spawn_scene(portal(&sprites, world_spawn_position));
+                // Maps dressed with props show their own way out: a dock, a broken gate.
+                if blueprint.props.is_empty() {
+                    commands.spawn_scene(portal(&sprites, world_spawn_position));
+                } else {
+                    commands.spawn_scene(way_out(world_spawn_position));
+                }
             }
         }
     }
