@@ -63,8 +63,8 @@ KEY = {
     "stone": role("stone", 3),
     "silt": role("silt", 6),
     "water0": role("water", 8),
-    "water1": role("water", 6),
-    "water2": role("water", 4),
+    "water1": role("water", 5),
+    "water2": role("water", 3),
     "water3": role("water", 1),
 }
 
@@ -285,8 +285,11 @@ def stone_fill(rng, size=256):
 def silt_fill(rng, size=256):
     s = ramp_roles(("silt", 0, 9))
     tone = fractal(rng, size, 6, 3, 0.55)
-    picture = despeckle(bands(mosaic(rng, tone, 7), s[5:8], 0.95), 5)
-    for y, x in drift_points(rng, size, 900, 9, 0.0):  # grit in drifts
+    picture = despeckle(bands(mosaic(rng, tone, 7), s[[4, 5, 6, 6, 7, 7]], 0.98), 5)
+    for y, x in drift_points(rng, size, 260, 10, 0.1):  # raked hollows, lit on the far lip
+        length = int(rng.integers(3, 8))
+        stamp(picture, y, x, [(0, i, s[3]) for i in range(length)] + [(1, i + 1, s[8]) for i in range(length - 2)])
+    for y, x in drift_points(rng, size, 1100, 9, 0.05):  # grit in drifts
         stamp(picture, y, x, [[(0, 0, s[8]), (0, 1, s[8]), (1, 0, s[4])], [(0, 0, s[9]), (1, 1, s[4])],
                               [(0, 0, s[4]), (0, 1, s[4])], [(0, 0, s[8])]][rng.integers(4)])
     for y, x in drift_points(rng, size, 170, 9, -0.3):  # twigs and cracks
@@ -676,7 +679,7 @@ def shore_piece(rng, crossings, inside_points):
     canvas[water & (depth < 2.6)] = role("shallow", 2)
     lap = own_noise(rng, 8)
     ring = np.abs(-d_water - (4.6 + SHARED_SOFT * 1.5 + lap * WINDOW * 3)) < 0.55
-    canvas[water & ring & (own_noise(rng, 5) * WINDOW > 0.12)] = role("foam", 0)
+    canvas[water & ring & (own_noise(rng, 5) * WINDOW > 0.03)] = role("foam", 0)
     canvas[water & (-d_water <= 1.05)] = role("foam", 1)
     return canvas
 
@@ -785,9 +788,9 @@ def roles():
         "stone": stone_fill(rng(104)),
         "silt": silt_fill(rng(105)),
         "water0": water_fill(rng(106), 7, 8),
-        "water1": water_fill(rng(107), 5, 6),
-        "water2": water_fill(rng(108), 3, 4),
-        "water3": water_fill(rng(109), 0, 2),
+        "water1": water_fill(rng(107), 4, 6),
+        "water2": water_fill(rng(108), 2, 3),
+        "water3": water_fill(rng(109), 0, 1),
     }
     for name in PAINTERS:
         pictures[name] = edge_sheet(name)
