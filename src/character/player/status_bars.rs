@@ -113,7 +113,7 @@ const HEARTBEAT_SECONDS: f32 = 1.3;
 /// When the two bright beats of a heartbeat start, and how long each lasts.
 const BEAT_STARTS: [f32; 2] = [0.0, 0.26];
 const BEAT_SECONDS: f32 = 0.14;
-const LOW_HEALTH_SHADE_COLOR: Color = Color::srgba_u32(0x16_0A05_80);
+const LOW_HEALTH_SHADE_COLOR: Color = Color::srgba_u32(0x160A_0580);
 
 // Sizes in `assets/ui/`, in art pixels, from `tools/ui/build_ui.py`.
 /// What an attribute bar's frame takes up left and right of the hollow.

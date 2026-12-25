@@ -43,9 +43,9 @@ struct ErrorFlash;
 const SLOT_PIXELS: f32 = 26.0;
 const SLOT_BORDER_PIXELS: f32 = 3.0;
 /// Shade over an item on cooldown, and the lit line along the shade's lower edge.
-const COOLDOWN_SHADE_COLOR: Color = Color::srgba_u32(0x0C_0A0E_B8);
+const COOLDOWN_SHADE_COLOR: Color = Color::srgba_u32(0x0C0A_0EB8);
 const COOLDOWN_LINE_COLOR: Color = Color::srgb_u32(0xB3_9D81);
-const ERROR_FLASH_COLOR: Color = Color::srgba_u32(0xA6_0011_80);
+const ERROR_FLASH_COLOR: Color = Color::srgba_u32(0xA600_1180);
 
 pub(super) fn action_bar() -> impl Scene {
     bsn! {
