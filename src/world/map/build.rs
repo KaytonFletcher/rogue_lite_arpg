@@ -10,7 +10,7 @@ use super::reach::standing_room;
 use super::recipe::{MapRecipe, StructureKind, resolved_name};
 use super::recipe_catalog::{MapLibrary, RecipeCatalog, load_recipes};
 use super::structures::{
-    apply_structure, build_empty_square, build_haze, build_mark, build_pond, build_rubble,
+    apply_structure, build_empty_square, build_pond, build_rubble, build_visual,
 };
 use crate::prelude::*;
 
@@ -348,22 +348,23 @@ fn place_structures(
             StructureKind::Rubble { size } => {
                 build_rubble(blueprint, placement_context, &rule, *size, random_generator)?
             }
-            StructureKind::Mark { mark, size, shape } => build_mark(
+            StructureKind::Mark { mark, size, shape } => build_visual(
                 blueprint,
                 placement_context,
                 &rule,
-                *mark,
                 *size,
                 *shape,
                 random_generator,
+                |blueprint, cell| _ = blueprint.marks.set(cell, Some(*mark)),
             )?,
-            StructureKind::Haze { size, shape } => build_haze(
+            StructureKind::Haze { size, shape } => build_visual(
                 blueprint,
                 placement_context,
                 &rule,
                 *size,
                 *shape,
                 random_generator,
+                |blueprint, cell| _ = blueprint.haze.set(cell, true),
             )?,
             StructureKind::Moor { clearings } => Some(build_moor(
                 blueprint,

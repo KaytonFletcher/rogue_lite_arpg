@@ -33,11 +33,11 @@ use super::ground_pieces::{Cover, GroundCells, Piece, Surface};
 use super::spawn::TILE_SIZE;
 use super::tile_appearance::tile_variant;
 use super::tiles::TileGrid;
+use super::water::RiverLight;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(OnExit(AppState::AssetLoading), read_ground_sheets);
-    app.add_systems(Update, animate_glints.in_set(InGameSystems::Vfx));
 }
 
 /// Width and height of a painted ground sprite, in map pixels.
@@ -395,6 +395,14 @@ struct GroundPainter<'a> {
     drift_columns: u32,
 }
 
+/// What one map pixel shows before ash settles on it.
+struct Pixel {
+    color: [u8; 4],
+    /// How ash takes it.
+    ash: AshTakes,
+    is_water: bool,
+}
+
 impl<'a> GroundPainter<'a> {
     fn new(sheets: &'a GroundSheets, blueprint: &'a MapBlueprint, cells: &GroundCells) -> Self {
         let seed = blueprint.seed;
@@ -446,19 +454,14 @@ impl<'a> GroundPainter<'a> {
 
     /// Colour of one map pixel.
     fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
-        // Dual tiles sit half a tile off the cells, and the map's rim reaches into them.
-        let edge = self.size + UVec2::splat(TILE_SIZE - 1);
-        let at = UVec2::new(x, y) + TILE_SIZE / 2;
-        let at = (at.as_ivec2() + self.drift_at(x, y)).clamp(IVec2::ZERO, edge.as_ivec2());
-        let at = at.as_uvec2();
-
-        let (clean, takes) = self.pixel_from(self.zone, UVec2::new(x, y), at);
+        let at = self.edge_pixel(x, y);
+        let clean = self.pixel_from(self.zone, UVec2::new(x, y), at);
         let ash = self.ash_at(x, y);
         if ash <= 0.0 {
-            return clean;
+            return clean.color;
         }
         let rank = (f32::from(self.sheets.ash_spread.wrapped(x, y)) + 0.5) / 256.0;
-        let share = match takes {
+        let share = match clean.ash {
             AshTakes::InSplotches => f32::from(u8::from(rank < ash)),
             AshTakes::Slowly => {
                 // Rough in the middle, clean at both ends.
@@ -467,21 +470,36 @@ impl<'a> GroundPainter<'a> {
             }
         };
         if share <= 0.0 {
-            return clean;
+            return clean.color;
         }
-        let (ashen, _) = self.pixel_from(&self.sheets.ash, UVec2::new(x, y), at);
+        let ashen = self.pixel_from(&self.sheets.ash, UVec2::new(x, y), at).color;
         if share >= 1.0 {
             return ashen;
         }
         std::array::from_fn(|channel| {
-            let (clean, ashen) = (f32::from(clean[channel]), f32::from(ashen[channel]));
+            let (clean, ashen) = (f32::from(clean.color[channel]), f32::from(ashen[channel]));
             (clean + (ashen - clean) * share).round() as u8
         })
     }
 
+    /// Where among the edge pieces a map pixel looks.
+    fn edge_pixel(&self, x: u32, y: u32) -> UVec2 {
+        // Dual tiles sit half a tile off the cells, and the map's rim reaches into them.
+        let edge = self.size + UVec2::splat(TILE_SIZE - 1);
+        let at = UVec2::new(x, y) + TILE_SIZE / 2;
+        let at = (at.as_ivec2() + self.drift_at(x, y)).clamp(IVec2::ZERO, edge.as_ivec2());
+        at.as_uvec2()
+    }
+
+    /// Whether a map pixel shows open water.
+    fn is_wet(&self, at: UVec2) -> bool {
+        let edge = self.edge_pixel(at.x, at.y);
+        self.pixel_from(self.zone, at, edge).is_water
+    }
+
     /// One pixel painted from `art`: the topmost layer that has something there. `map` is its
     /// place on the map, which the fills go by, and `at` its place among the edge pieces.
-    fn pixel_from(&self, art: &ZoneSheets, map: UVec2, at: UVec2) -> ([u8; 4], AshTakes) {
+    fn pixel_from(&self, art: &ZoneSheets, map: UVec2, at: UVec2) -> Pixel {
         let fill = |fill: Fill| art.fills[fill as usize].wrapped(map.x, map.y);
         let color = |index: u8| art.colors[usize::from(index)];
         let (tile, inside) = (at / TILE_SIZE, at % TILE_SIZE);
@@ -500,7 +518,13 @@ impl<'a> GroundPainter<'a> {
                     }
                     match art.keys[usize::from(index)] {
                         Some(key) => Some(layer.shows.unwrap_or(key)),
-                        None => return (color(index), layer.ash),
+                        None => {
+                            return Pixel {
+                                color: color(index),
+                                ash: layer.ash,
+                                is_water: false,
+                            };
+                        }
                     }
                 }
             };
@@ -508,13 +532,25 @@ impl<'a> GroundPainter<'a> {
                 && let index = fill(whole)
                 && index != CLEAR
             {
-                return (color(index), layer.ash);
+                return Pixel {
+                    color: color(index),
+                    ash: layer.ash,
+                    is_water: matches!(
+                        whole,
+                        Fill::Shallows | Fill::River | Fill::DeepRiver | Fill::Channel
+                    ),
+                };
             }
         }
-        if self.ruts.contains(map.x, map.y) {
-            return (art.rut, AshTakes::Slowly);
+        Pixel {
+            color: if self.ruts.contains(map.x, map.y) {
+                art.rut
+            } else {
+                color(fill(Fill::Dirt))
+            },
+            ash: AshTakes::Slowly,
+            is_water: false,
         }
-        (color(fill(Fill::Dirt)), AshTakes::Slowly)
     }
 
     /// Share of ash at a map pixel, 0 to 1, blended between the middles of the cells.
@@ -549,7 +585,7 @@ impl<'a> GroundPainter<'a> {
     }
 }
 
-/// Spawns the map's painted ground and the glints on its river as children of `map`.
+/// Spawns the map's painted ground as children of `map`, and lights its river.
 pub(super) fn spawn_ground(
     commands: &mut Commands,
     map: Entity,
@@ -602,88 +638,15 @@ pub(super) fn spawn_ground(
             DespawnOnExit::<AppState>(AppState::Playing),
         ));
     }
-    spawn_glints(commands, map, &cells, blueprint.seed, painter.zone.glint);
-}
-
-// ---------------------------------------------------------------------------
-// River glints
-// ---------------------------------------------------------------------------
-
-/// Draw height of the glints, just over the ground.
-const GLINT_Z: f32 = 0.1;
-const GLINT_SALT: u32 = 93;
-/// One water cell in this many gets a glint.
-const GLINT_EVERY: u16 = 3;
-/// Glint cycles per second. A glint shows for the first [`GLINT_SHOWN`] of its cycle.
-const GLINT_RATE: f32 = 0.15;
-const GLINT_SHOWN: f32 = 1.0 / 3.0;
-/// How far a glint slides downstream while it shows, in pixels.
-const GLINT_SLIDE: f32 = 9.0;
-
-/// A short light on the river that opens, slides downstream and closes.
-#[derive(Component)]
-struct RiverGlint {
-    /// West end at the start of the cycle, in map pixels.
-    start: Vec2,
-    /// Cycle offset, so the glints don't blink together.
-    phase: f32,
-    /// Width while open, in pixels.
-    width: f32,
-}
-
-fn spawn_glints(
-    commands: &mut Commands,
-    map: Entity,
-    cells: &GroundCells,
-    seed: u64,
-    color: Color,
-) {
-    let size = cells.size();
-    let south_west = size.as_vec2() * TILE_SIZE as f32 * -0.5;
-    let roll = |salt: u32, cell: IVec2, count: u16| {
-        f32::from(tile_variant(seed, GLINT_SALT + salt, cell, count))
-    };
-    for y in 0..size.y as i32 {
-        for x in 0..size.x as i32 {
-            let cell = IVec2::new(x, y);
-            if cells.depth(cell) < 2 || tile_variant(seed, GLINT_SALT, cell, GLINT_EVERY) != 0 {
-                continue;
-            }
-            let inside = Vec2::new(roll(1, cell, 32), roll(2, cell, 32));
-            commands.spawn((
-                Name::new("River Glint"),
-                RiverGlint {
-                    start: south_west + cell.as_vec2() * TILE_SIZE as f32 + inside,
-                    phase: roll(3, cell, 1000) / 1000.0,
-                    width: 4.0 + roll(4, cell, 3),
-                },
-                Sprite::from_color(color, Vec2::ONE),
-                Transform::from_xyz(0.0, 0.0, GLINT_Z),
-                Visibility::Hidden,
-                ChildOf(map),
-                DespawnOnExit::<AppState>(AppState::Playing),
-            ));
-        }
-    }
-}
-
-fn animate_glints(
-    time: Res<Time>,
-    mut glints: Query<(&RiverGlint, &mut Sprite, &mut Transform, &mut Visibility)>,
-) {
-    let cycles = time.elapsed_secs() * GLINT_RATE;
-    for (glint, mut sprite, mut transform, mut visibility) in &mut glints {
-        let shown = (cycles + glint.phase).fract() / GLINT_SHOWN;
-        if shown >= 1.0 {
-            visibility.set_if_neq(Visibility::Hidden);
-            continue;
-        }
-        visibility.set_if_neq(Visibility::Inherited);
-        let open = (0.25..0.75).contains(&shown);
-        let width = if open { glint.width } else { 2.0 };
-        let west = glint.start.x + (shown * GLINT_SLIDE).round();
-        sprite.custom_size = Some(Vec2::new(width, 1.0));
-        transform.translation.x = west + width / 2.0;
-        transform.translation.y = glint.start.y + 0.5;
-    }
+    let from_south = |at: IVec2| UVec2::new(at.x as u32, map_pixels.y - 1 - at.y as u32);
+    commands.entity(map).insert(RiverLight::new(
+        cells.size(),
+        blueprint.seed,
+        |cell| cells.depth(cell),
+        |at| painter.is_wet(from_south(at)),
+        |cell| match blueprint.ash.get(cell) {
+            Some(ash) if ash > 127 => sheets.ash.glint,
+            _ => painter.zone.glint,
+        },
+    ));
 }

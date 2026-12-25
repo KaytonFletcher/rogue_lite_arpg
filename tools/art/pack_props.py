@@ -25,6 +25,8 @@ import os
 import numpy as np
 from PIL import Image
 
+import critters
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SOURCE = os.path.join(HERE, "props")
@@ -55,6 +57,8 @@ SOURCE_BLADES = {
 #   layer: stand (sorted by foot), flat (on the ground), deck (boards over the shadows)
 #   smoke = height above the foot where hearth smoke leaves the roof
 #   npc = the shop or trade a villager runs; stroll = (reach, speed, hops per second)
+#   smolder = the same for a burnt thing on ash ground
+#   sway: a second frame leans with the wind. sheds: drops leaves. bob: floats
 #   light = (height above the foot, radius); fps = frames per second of `name~0..n`
 PROPS = {
     # Buildings
@@ -68,10 +72,10 @@ PROPS = {
     "dock_short": ("dock1", "deck", dict(layer="deck")),
     # Trees
     "pine": ("pine", "tree", dict(high=(18, 10), tall=1)),
-    "oak": ("oak", "tree", dict(high=(48, 14), tall=1)),
-    "slim_tree": ("slim", "tree", dict(high=(18, 9), tall=1)),
+    "oak": ("oak", "tree", dict(high=(48, 14), tall=1, sheds=1)),
+    "slim_tree": ("slim", "tree", dict(high=(18, 9), tall=1, sheds=1)),
     "dead_tree": ("large/10", "tree", dict(high=(18, 9), tall=1)),
-    "ember_tree": ("large/11", "tree", dict(high=(22, 9), tall=1, light=(24, 28))),
+    "ember_tree": ("large/11", "tree", dict(high=(22, 9), tall=1, light=(24, 28), smolder=40)),
     "thicket": ("thicket", "push", dict(high=(92, 26), tall=1, grass=1)),
     # Rock and wood
     "boulders": ("large/13", "push", dict(high=(66, 24), tall=1, grass=1)),
@@ -91,7 +95,7 @@ PROPS = {
     "chopping_block": ("choppingblock", "push", dict(low=(20, 9), grass=1)),
     "log_pile": ("village/10", "push", dict(low=(52, 16), grass=1)),
     "reed_stack": ("reedstack", "push", dict(low=(46, 18), grass=1)),
-    "ash_heap": ("battlefield/13", "push", dict()),
+    "ash_heap": ("battlefield/13", "push", dict(smolder=20)),
     # Fences and frames
     "wattle": ("wattle", "lay", dict(low=(56, 8), grass=1)),
     "wattle_low": ("village/7", "lay", dict(low=(56, 8), grass=1)),
@@ -123,7 +127,7 @@ PROPS = {
     "bench": ("bench", "push", dict(low=(50, 8))),
     "cart": ("cart", "push", dict(low=(46, 16), grass=1)),
     "cart_broken": ("cart_broken", "push", dict(low=(48, 18), grass=1)),
-    "canoe": ("large/0", "push", dict(layer="deck")),
+    "canoe": ("large/0", "push", dict(layer="deck", bob=1)),
     "bucket": ("bucket", "push", dict()),
     "sack": ("sack", "push", dict()),
     "chest_shut": ("chest", "push", dict(low=(22, 9))),
@@ -155,19 +159,19 @@ PROPS = {
     "bush_dry": ("bush_dry", "push", dict()),
     "bush_burnt": ("bush_burnt", "push", dict()),
     "shrub_flower": ("wild/3", "push", dict(low=(44, 14), grass=1)),
-    "reeds": ("village/13", "none", dict()),
-    "cattail": ("cattail", "none", dict()),
-    "flowers_blue": ("fl_blue", "push", dict()),
-    "flowers_yellow": ("fl_yellow", "push", dict()),
-    "flowers_white": ("items2/17", "none", dict()),
-    "grass_green": ("grass_green", "none", dict()),
-    "grass_dry": ("grass_dry", "none", dict()),
-    "grass_dead": ("grass_dead", "none", dict()),
-    "grass_tall": ("items2/16", "none", dict()),
-    "grass_brown": ("items2/15", "none", dict()),
-    "fern": ("items2/18", "none", dict()),
+    "reeds": ("village/13", "none", dict(sway=1)),
+    "cattail": ("cattail", "none", dict(sway=1)),
+    "flowers_blue": ("fl_blue", "push", dict(sway=1)),
+    "flowers_yellow": ("fl_yellow", "push", dict(sway=1)),
+    "flowers_white": ("items2/17", "none", dict(sway=1)),
+    "grass_green": ("grass_green", "none", dict(sway=1)),
+    "grass_dry": ("grass_dry", "none", dict(sway=1)),
+    "grass_dead": ("grass_dead", "none", dict(sway=1)),
+    "grass_tall": ("items2/16", "none", dict(sway=1)),
+    "grass_brown": ("items2/15", "none", dict(sway=1)),
+    "fern": ("items2/18", "none", dict(sway=1)),
     "ground_leaf": ("items2/23", "none", dict(layer="flat")),
-    "lily": ("items2/25", "none", dict(layer="deck")),
+    "lily": ("items2/25", "none", dict(layer="deck", bob=1)),
     "mushrooms": ("items2/19", "push", dict()),
     "crop_sparse": ("patch0", "none", dict(layer="flat")),
     "crop_thin": ("patch1", "none", dict(layer="flat")),
@@ -188,7 +192,6 @@ PROPS = {
     "fallen": ("fallen", "lying", dict(grass=1)),
     "old_remains": ("oldremains", "lying", dict(grass=1)),
     "bones": ("battlefield/15", "lying", dict()),
-    "crow": ("crow", "lying", dict()),
 }
 # The villagers, by what they are doing: (source, options). A standing one breathes in two
 # frames: the upper half sinks by a pixel. The walkers bob as they stroll, as in the mock.
@@ -504,9 +507,20 @@ def drawn_blades(skirt, height, width, colours):
     return index_map
 
 
+def lean(sprite):
+    """A plant in a gust: all but its lower part moves a pixel to the right."""
+    bent = sprite.copy()
+    top = round(sprite.shape[0] * 0.6)
+    bent[:top, 1:] = sprite[:top, :-1]
+    bent[:top, 0] = 0
+    return bent
+
+
 def home_look(looks, page, layout, sources, index, name, source, rule, options):
     keys = [f"{source}~{i}" for i in range(4) if f"{source}~{i}" in layout] or [source]
     frames = {style: [cut(image, layout[key]) for key in keys] for style, image in sources.items()}
+    if options.get("sway"):
+        frames = {style: [*images, lean(images[0])] for style, images in frames.items()}
     blades = None
     if options.get("grass"):
         height, width = frames["home"][0].shape[:2]
@@ -523,6 +537,8 @@ def home_look(looks, page, layout, sources, index, name, source, rule, options):
 def war_look(looks, page, layout, image, index, name, source, rule, options):
     keys = [f"{source}~{i}" for i in range(4) if f"{source}~{i}" in layout] or [source]
     frames = [cut(image, layout[key]) for key in keys]
+    if options.get("sway"):
+        frames.append(lean(frames[0]))
     blades = None
     if options.get("grass"):
         height, width = frames[0].shape[:2]
@@ -575,6 +591,16 @@ def build():
     look = looks.look(home, "bat", {"home": [wings[0], flat]}, None, "person", None)
     entries.append(("bat", look, None, dict(fps=9, flutter=36)))
 
+    crow = critters.crow(cut(sources["home"], layout["crow"]))
+    faded_crow = critters.crow(cut(sources["faded"], layout["crow"]))
+    war_crow = critters.crow(cut(war_source, war_layout["crow"]))
+    look = looks.look(home, "crow", {"home": crow, "faded": faded_crow}, None, "none", None)
+    redraw = looks.look(war, "crow@war", {"war": war_crow}, None, "none", None)
+    entries.append(("crow", look, redraw, dict(critter="Crow")))
+    for name in critters.HEN_COLOURS:
+        look = looks.look(home, name, {"home": critters.hen(name)}, None, "none", None)
+        entries.append((name, look, None, dict(critter="Hen")))
+
     out = os.path.join(ROOT, "assets", "props")
     os.makedirs(out, exist_ok=True)
     heights = [home.save(out), war.save(out), looks.shadows.save(out)]
@@ -624,6 +650,15 @@ def write_ron(entries, shade_rects):
             fields.append(f"light: (height: {float(height)}, radius: {float(radius)})")
         if "smoke" in options:
             fields.append(f"smoke: {float(options['smoke'])}")
+        if "smolder" in options:
+            fields.append(f"smolder: {float(options['smolder'])}")
+        for option, field in (("sway", "sways"), ("sheds", "sheds")):
+            if options.get(option):
+                fields.append(f"{field}: true")
+        if "critter" in options:
+            fields.append(f"critter: {options['critter']}")
+        if options.get("bob"):
+            fields.append("motion: Bob")
         if "npc" in options:
             fields.append(f"npc: {options['npc']}")
         if "stroll" in options:

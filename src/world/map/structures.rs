@@ -7,7 +7,7 @@ use super::blueprint::{MapBlueprint, MapError, Placement, PlacementKind};
 use super::placement::{PlaceContext, PlaceRule, place};
 use super::props::PropPlacement;
 use super::spawn::TILE_SIZE;
-use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
+use super::tiles::{TileGrid, TileKind, TileRect};
 
 /// Tile data and placement markers for a reusable map structure.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -194,7 +194,7 @@ pub(super) fn build_empty_square(
     size: Option<FeatureSize>,
     random_generator: &mut ChaCha8Rng,
 ) -> Result<Option<IVec2>, MapError> {
-    let Some(square_rect) = claim_feature_footprint(
+    let Some(square) = claim_feature_footprint(
         blueprint,
         context,
         rule,
@@ -207,31 +207,20 @@ pub(super) fn build_empty_square(
     else {
         return Ok(None);
     };
-    let square_origin = square_rect.min;
-    if !blueprint.tiles.fill_rect(&square_rect, TileKind::DeadZone) {
-        return Err("dead-zone bounds out of map".into());
+    let last = square.max_exclusive() - IVec2::ONE;
+    for tile in rect_cells(square) {
+        let on_rim = tile.x == square.min.x
+            || tile.y == square.min.y
+            || tile.x == last.x
+            || tile.y == last.y;
+        let kind = if on_rim {
+            TileKind::Wall
+        } else {
+            TileKind::DeadZone
+        };
+        blueprint.tiles.set(tile, kind);
     }
-
-    let square_maximum = square_rect.max_exclusive() - IVec2::ONE;
-    for x in square_origin.x..=square_maximum.x {
-        blueprint
-            .tiles
-            .set(IVec2::new(x, square_origin.y), TileKind::Wall);
-        blueprint
-            .tiles
-            .set(IVec2::new(x, square_maximum.y), TileKind::Wall);
-    }
-
-    for y in square_origin.y..=square_maximum.y {
-        blueprint
-            .tiles
-            .set(IVec2::new(square_origin.x, y), TileKind::Wall);
-        blueprint
-            .tiles
-            .set(IVec2::new(square_maximum.x, y), TileKind::Wall);
-    }
-
-    Ok(Some(square_rect.center_tile()))
+    Ok(Some(square.center_tile()))
 }
 
 /// Paints a 3–8 tile water feature with no walls: a rendered hazard that blocks
@@ -246,7 +235,7 @@ pub(super) fn build_pond(
     shape: FeatureShape,
     random_generator: &mut ChaCha8Rng,
 ) -> Result<Option<IVec2>, MapError> {
-    let Some(pond_rect) = claim_feature_footprint(
+    let Some(pond) = claim_feature_footprint(
         blueprint,
         context,
         rule,
@@ -259,23 +248,10 @@ pub(super) fn build_pond(
     else {
         return Ok(None);
     };
-    match shape {
-        FeatureShape::Square => {
-            if !blueprint.tiles.fill_rect(&pond_rect, TileKind::Water) {
-                return Err("pond bounds out of map".into());
-            }
-        }
-        FeatureShape::Blob => {
-            paint_blob(
-                &mut blueprint.tiles,
-                pond_rect,
-                random_generator,
-                TileKind::Water,
-            );
-        }
+    for cell in shape_cells(pond, shape, random_generator) {
+        blueprint.tiles.set(cell, TileKind::Water);
     }
-
-    Ok(Some(pond_rect.center_tile()))
+    Ok(Some(pond.center_tile()))
 }
 
 /// Scatters wall rubble via the entry's rule: use the entry's `count` for scattered
@@ -288,7 +264,7 @@ pub(super) fn build_rubble(
     size: Option<FeatureSize>,
     random_generator: &mut ChaCha8Rng,
 ) -> Result<Option<IVec2>, MapError> {
-    let Some(rubble_rect) = claim_feature_footprint(
+    let Some(rubble) = claim_feature_footprint(
         blueprint,
         context,
         rule,
@@ -301,134 +277,72 @@ pub(super) fn build_rubble(
     else {
         return Ok(None);
     };
-    if !blueprint.tiles.fill_rect(&rubble_rect, TileKind::Wall) {
-        return Err("rubble bounds out of map".into());
+    for cell in rect_cells(rubble) {
+        blueprint.tiles.set(cell, TileKind::Wall);
     }
-    Ok(Some(rubble_rect.center_tile()))
+    Ok(Some(rubble.center_tile()))
 }
 
-/// Paints an organic blob inside `rect`: tiles whose normalized elliptical
-/// distance from the center are within one, plus shoreline jitter.
-fn paint_blob(
-    tiles: &mut TileGrid,
-    rect: TileRect,
-    random_generator: &mut ChaCha8Rng,
-    tile: TileKind,
-) {
-    for cell in blob_cells(rect, random_generator) {
-        tiles.set(cell, tile);
-    }
-}
-
-/// Cells of an organic blob inside `rect`, rolled in a fixed order so a seed always
-/// paints the same shape.
-fn blob_cells(rect: TileRect, random_generator: &mut ChaCha8Rng) -> Vec<IVec2> {
-    let half_extents = rect.size.as_vec2() / 2.0;
-    let center = rect.min.as_vec2() + half_extents;
+/// Every cell of `rect`, column by column.
+fn rect_cells(rect: TileRect) -> impl Iterator<Item = IVec2> {
     let maximum = rect.max_exclusive();
-    let mut cells = Vec::new();
-    for x in rect.min.x..maximum.x {
-        for y in rect.min.y..maximum.y {
-            let tile_center = IVec2::new(x, y).as_vec2() + Vec2::splat(0.5) - center;
-            let normalized = tile_center / (half_extents + Vec2::splat(0.5));
-            let shoreline = random_generator.random_range(-0.25..0.25);
-            if normalized.length_squared() <= 1.0 + shoreline {
-                cells.push(IVec2::new(x, y));
-            }
-        }
-    }
-    cells
+    (rect.min.x..maximum.x).flat_map(move |x| (rect.min.y..maximum.y).map(move |y| IVec2::new(x, y)))
 }
 
-/// Cells covered by a visual-only feature's shape inside `rect`.
+/// Cells a feature's `shape` covers inside `rect`, rolled in a fixed order so a seed always
+/// paints the same shape. A blob keeps the tiles whose normalized elliptical distance from the
+/// center is within one, plus shoreline jitter.
 fn shape_cells(
     rect: TileRect,
     shape: FeatureShape,
     random_generator: &mut ChaCha8Rng,
 ) -> Vec<IVec2> {
-    match shape {
-        FeatureShape::Square => {
-            let maximum = rect.max_exclusive();
-            (rect.min.x..maximum.x)
-                .flat_map(|x| (rect.min.y..maximum.y).map(move |y| IVec2::new(x, y)))
-                .collect()
-        }
-        FeatureShape::Blob => blob_cells(rect, random_generator),
-    }
+    let half_extents = rect.size.as_vec2() / 2.0;
+    let center = rect.min.as_vec2() + half_extents;
+    rect_cells(rect)
+        .filter(|cell| {
+            shape == FeatureShape::Square || {
+                let from_center = cell.as_vec2() + Vec2::splat(0.5) - center;
+                let normalized = from_center / (half_extents + Vec2::splat(0.5));
+                let shoreline = random_generator.random_range(-0.25..0.25);
+                normalized.length_squared() <= 1.0 + shoreline
+            }
+        })
+        .collect()
 }
 
-/// Claims a footprint for a visual-only feature, then releases it: marks and haze paint
-/// over whatever is there, so they never stop later structures or spawns.
-fn claim_visual_footprint(
-    blueprint: &MapBlueprint,
+/// Paints a look that changes nothing else, 2–6 tiles by default: calls `paint` on every cell
+/// it covers. Its footprint is claimed like any other feature's and then released, so it never
+/// stops later structures or spawns.
+/// Returns its center tile, or `None` when placement failed.
+pub(super) fn build_visual(
+    blueprint: &mut MapBlueprint,
     context: &mut PlaceContext,
     rule: &PlaceRule,
-    random_generator: &mut ChaCha8Rng,
-    feature_name: &str,
     size: Option<FeatureSize>,
-) -> Result<Option<TileRect>, MapError> {
-    let rect = claim_feature_footprint(
+    shape: FeatureShape,
+    random_generator: &mut ChaCha8Rng,
+    paint: impl Fn(&mut MapBlueprint, IVec2),
+) -> Result<Option<IVec2>, MapError> {
+    let Some(rect) = claim_feature_footprint(
         blueprint,
         context,
         rule,
         random_generator,
-        feature_name,
+        "visual",
         size,
         2,
         6,
-    )?;
-    if let Some(rect) = rect
-        && let Some(index) = context
-            .reserved
-            .iter()
-            .rposition(|reserved| *reserved == rect)
-    {
-        context.reserved.remove(index);
-    }
-    Ok(rect)
-}
-
-/// Paints a ground mark (a fissure or a scorch), 2–6 tiles by default. Marks are drawn on
-/// their own layer over the terrain and leave movement and spawning alone.
-/// Returns the mark's center tile, or `None` when placement failed.
-pub(super) fn build_mark(
-    blueprint: &mut MapBlueprint,
-    context: &mut PlaceContext,
-    rule: &PlaceRule,
-    mark: GroundMark,
-    size: Option<FeatureSize>,
-    shape: FeatureShape,
-    random_generator: &mut ChaCha8Rng,
-) -> Result<Option<IVec2>, MapError> {
-    let Some(rect) =
-        claim_visual_footprint(blueprint, context, rule, random_generator, "mark", size)?
+    )?
     else {
         return Ok(None);
     };
-    for cell in shape_cells(rect, shape, random_generator) {
-        blueprint.marks.set(cell, Some(mark));
+    let claim = context.reserved.iter().rposition(|taken| *taken == rect);
+    if let Some(claim) = claim {
+        context.reserved.remove(claim);
     }
-    Ok(Some(rect.center_tile()))
-}
-
-/// Paints low haze, 2–6 tiles by default. Haze is drawn above characters and leaves
-/// movement and spawning alone.
-/// Returns the haze's center tile, or `None` when placement failed.
-pub(super) fn build_haze(
-    blueprint: &mut MapBlueprint,
-    context: &mut PlaceContext,
-    rule: &PlaceRule,
-    size: Option<FeatureSize>,
-    shape: FeatureShape,
-    random_generator: &mut ChaCha8Rng,
-) -> Result<Option<IVec2>, MapError> {
-    let Some(rect) =
-        claim_visual_footprint(blueprint, context, rule, random_generator, "haze", size)?
-    else {
-        return Ok(None);
-    };
     for cell in shape_cells(rect, shape, random_generator) {
-        blueprint.haze.set(cell, true);
+        paint(blueprint, cell);
     }
     Ok(Some(rect.center_tile()))
 }

@@ -5,11 +5,12 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use super::life::{
-    Frames, Glow, Moving, Occluder, PlumeKind, fall_ash, glow_image, glow_sprite, plume,
-};
+use super::critters::Critter;
+use super::life::{Frames, Glow, Moving, Occluder, Sway, glow_image, glow_sprite};
+use super::plume::{Plume, PlumeKind};
 use super::{PropArt, PropCatalog, PropLayer, PropPlacement, PropShadow, PropSpec, Solid};
 use crate::prelude::*;
+use crate::world::map::air::Shedding;
 use crate::world::map::blueprint::PlacementKind;
 use crate::world::map::recipe_catalog::RecipeCatalog;
 use crate::world::map::spawn::MapCollider;
@@ -21,6 +22,9 @@ const SHADOW_Z: f32 = 1.1;
 const DECK_Z: f32 = 1.2;
 /// Firelight lies over everything that stands on the ground.
 const GLOW_Z: f32 = 7.0;
+
+/// Smoke and embers are drawn this far in front of their prop.
+const MOTE_Z: f32 = 0.002;
 
 /// Side of one baked shadow image, in pixels.
 const SHADOW_CHUNK: i32 = 512;
@@ -90,7 +94,6 @@ pub(in crate::world::map) fn spawn_props(
     for placement in &blueprint.props {
         stage.spawn(placement);
     }
-    fall_ash(&mut commands, map, &blueprint.ash, origin);
     Ok(())
 }
 
@@ -154,17 +157,33 @@ impl PropStage<'_, '_, '_> {
             // Like the ground: game over clears the props so its screen shows no half-empty map.
             DespawnOnExit::<AppState>(AppState::Playing),
         ));
+        let cover = Rect::from_corners(bottom_left, bottom_left + size);
         if spec.tall {
-            prop.insert(Occluder {
-                foot,
-                cover: Rect::from_corners(bottom_left, bottom_left + size),
+            prop.insert(Occluder { foot, cover });
+        }
+        if spec.sheds && placement.art != PropArt::War {
+            let crown = Vec2::new(0.6, 0.35) * size;
+            prop.insert(Shedding {
+                crown: Rect::from_center_size(center + Vec2::Y * size.y * 0.2, crown),
+                foot: foot.y,
             });
         }
         // Neighbouring fires and villagers must not move in step.
         let phase = placement.foot.x as f32;
-        if look.frames.len() > 1 {
+        let mut regions = look.frames.iter().map(|frame| frame.region());
+        if let Some(kind) = spec.critter {
+            prop.insert(Critter::new(kind, regions.collect(), foot, placement.flipped));
+        } else if spec.sways
+            && let (Some(upright), Some(leaning)) = (regions.next(), regions.next())
+        {
+            prop.insert(Sway {
+                upright,
+                leaning,
+                foot,
+            });
+        } else if look.frames.len() > 1 {
             prop.insert(Frames {
-                regions: look.frames.iter().map(|frame| frame.region()).collect(),
+                regions: regions.collect(),
                 per_second: spec.fps,
                 phase: phase * 0.13,
             });
@@ -176,8 +195,14 @@ impl PropStage<'_, '_, '_> {
                 motion,
                 rest: center.extend(z),
                 phase,
+                flipped: placement.flipped,
             });
-            if let Some(shadow) = look.shadow {
+            let shadow = if placement.flipped {
+                look.shadow_flipped
+            } else {
+                look.shadow
+            };
+            if let Some(shadow) = shadow {
                 let offset = Vec2::new(shadow.offset.0 as f32, -shadow.offset.1 as f32 + 1.0);
                 let size = shadow.rect.size.as_vec2();
                 let middle = offset + size * Vec2::new(0.5, -0.5);
@@ -201,12 +226,21 @@ impl PropStage<'_, '_, '_> {
                 Transform::from_translation(position.extend(GLOW_Z - z)),
                 ChildOf(prop),
             ));
-            if look.frames.len() > 1 {
-                plume(self.commands, prop, PlumeKind::Fire, position);
-            }
+        }
+        let plume = |kind, height: f32| Plume {
+            kind,
+            origin: (foot + Vec2::Y * height).round(),
+            z: z + MOTE_Z,
+        };
+        let mut prop = self.commands.entity(prop);
+        if let Some(light) = spec.light.filter(|_| look.frames.len() > 1) {
+            prop.insert(plume(PlumeKind::Fire, light.height));
         }
         if let Some(height) = spec.smoke {
-            plume(self.commands, prop, PlumeKind::Hearth, from_center(height));
+            prop.insert(plume(PlumeKind::Hearth, height));
+        }
+        if let Some(height) = spec.smolder.filter(|_| placement.art == PropArt::War) {
+            prop.insert(plume(PlumeKind::Smolder, height));
         }
     }
 
@@ -291,7 +325,7 @@ fn bake_shadows(
     let mut chunks = BTreeMap::<(i32, i32), Vec<u8>>::new();
     for placement in props {
         let spec = catalog.spec(placement.prop);
-        if spec.motion.is_some() {
+        if spec.is_mobile() {
             continue; // It carries its shadow along.
         }
         let look = spec.look(placement.art);
