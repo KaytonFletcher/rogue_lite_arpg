@@ -19,11 +19,11 @@ const ATLAS_COLUMNS: u32 = 16;
 /// Fill variants per dual layer, stored on the row after its 16 transition pieces.
 const FILL_VARIANTS: u16 = 8;
 /// First of the wood floor variants.
-const WOOD_FILLS: u32 = 112;
+const WOOD_FILLS: u32 = 0;
 /// Opaque tile drawn over dead-zone cells.
-const VOID: u32 = 127;
+const VOID: u32 = 15;
 /// First wall piece; the offsets below index from here.
-const WALL_FIRST: u32 = 128;
+const WALL_FIRST: u32 = 16;
 /// Wall caps for vertical runs, keyed by flank mask (bit0 exposed west, bit1 exposed east):
 /// blank, west cap, east cap, both caps.
 const WALL_TOP_MID: [u32; 4] = [13, 11, 10, 12];
@@ -35,7 +35,7 @@ const WALL_FACE_ENDS: [u32; 3] = [19, 18, 17];
 /// Straight face variants with an outlined bottom row.
 const WALL_FACE_STRAIGHTS: [u32; 3] = [14, 15, 16];
 /// First haze piece. Piece `mask` holds [`HAZE_FRAMES`] consecutive animation frames.
-const HAZE_FIRST: u32 = 224;
+const HAZE_FIRST: u32 = 112;
 /// Animation frames per haze piece.
 pub(super) const HAZE_FRAMES: u32 = 4;
 /// Corner mask with all four cells covered: a fill tile rather than a transition piece.
@@ -57,8 +57,8 @@ const CORNERS: [(IVec2, u8); 4] = [
 /// First atlas slot of a ground mark's 16 transition pieces.
 fn mark_first(mark: GroundMark) -> u32 {
     match mark {
-        GroundMark::Fissure => 160,
-        GroundMark::Scorch => 192,
+        GroundMark::Fissure => 48,
+        GroundMark::Scorch => 80,
     }
 }
 

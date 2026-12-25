@@ -140,7 +140,7 @@ impl Layer {
 }
 
 /// Every layer over the dirt, top to bottom.
-const LAYERS: [Layer; 8] = [
+const LAYERS: [Layer; 9] = [
     Layer {
         cover: Cover::Pit,
         sheet: EdgeSheet::Pit,
@@ -165,6 +165,15 @@ const LAYERS: [Layer; 8] = [
     // Stone over grass: its picture has clear gaps, and the turf shows between the slabs.
     Layer::land(Surface::Stone, EdgeSheet::Stone, Fill::Stone),
     Layer::land(Surface::Grass, EdgeSheet::Grass, Fill::Grass),
+    // Wide beaches run on under the grass, whose blades lie over them.
+    Layer {
+        cover: Cover::Beach,
+        sheet: EdgeSheet::Mud,
+        full: Some(Fill::Silt),
+        empty: None,
+        shows: Some(Fill::Silt),
+        ash: AshTakes::Slowly,
+    },
     Layer::land(Surface::Mud, EdgeSheet::Mud, Fill::Mud),
 ];
 
@@ -375,6 +384,10 @@ const DRIFT_Y_SALT: u32 = 92;
 
 /// Flat steps in which earth and water gray over.
 const ASH_STEPS: f32 = 6.0;
+/// Earth and water keep their colours up to this much ash.
+const ASH_SPARES: f32 = 0.4;
+/// How gray grass turns that the ash all around has not covered.
+const ASH_DRAINS: f32 = 0.3;
 /// How far the spread mask roughens those steps, as a share of ash.
 const ASH_ROUGHNESS: f32 = 1.4;
 
@@ -462,9 +475,12 @@ impl<'a> GroundPainter<'a> {
         }
         let rank = (f32::from(self.sheets.ash_spread.wrapped(x, y)) + 0.5) / 256.0;
         let share = match clean.ash {
-            AshTakes::InSplotches => f32::from(u8::from(rank < ash)),
+            AshTakes::InSplotches if rank < ash => 1.0,
+            // What it hasn't covered yet has lost some of its green.
+            AshTakes::InSplotches => (ash * ASH_STEPS).ceil() / ASH_STEPS * ASH_DRAINS,
             AshTakes::Slowly => {
                 // Rough in the middle, clean at both ends.
+                let ash = ((ash - ASH_SPARES) / (1.0 - ASH_SPARES)).max(0.0);
                 let rough = (rank - 0.5) * ASH_ROUGHNESS * ash * (1.0 - ash);
                 ((ash + rough).clamp(0.0, 1.0) * ASH_STEPS).round() / ASH_STEPS
             }
@@ -472,7 +488,9 @@ impl<'a> GroundPainter<'a> {
         if share <= 0.0 {
             return clean.color;
         }
-        let ashen = self.pixel_from(&self.sheets.ash, UVec2::new(x, y), at).color;
+        let ashen = self
+            .pixel_from(&self.sheets.ash, UVec2::new(x, y), at)
+            .color;
         if share >= 1.0 {
             return ashen;
         }

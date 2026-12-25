@@ -9,8 +9,9 @@ Python 3 with `numpy` and `pillow`.
 | `palette.py` | The palette by ramp, `c("earth", 3)` lookups, and sRGB to OKLab. |
 | `audit.py` | Checks art. Hard rules fail the run (palette, alpha, upscaling); soft metrics are reported (speckle, clusters, dither). `--silhouettes out.png` draws every frame as a solid shape. |
 | `clean.py` | Turns outside art into on-style art: removes a flat background, makes alpha binary, finds and undoes upscaling, snaps to the palette (optionally only some ramps), removes speckle, and can add the selective outline. |
-| `../tileset/build_atlas.py` | Builds `assets/tilesets/tile_atlas.png`, the dual-grid terrain, mark and haze atlas. `preview.py` renders a test map with it. |
-| `../sprites/people.py` | Draws the People from flat palette shapes with ramp lighting. |
+| `../tileset/build_atlas.py` | Builds `assets/tilesets/tile_atlas.png`, walls, wood floors and the dual-grid mark and haze pieces. |
+| `../tileset/build_ground.py` | Builds the painted ground sheets under `assets/tilesets/ground`. |
+| `pack_props.py`, `critters.py` | Pack the mock world's props, villagers and small animals into `assets/props` and `props.ron`. |
 
 CI runs `audit.py` on the generated atlas, so off-palette or soft-edged pixels can't land.
 
@@ -31,7 +32,7 @@ CI runs `audit.py` on the generated atlas, so off-palette or soft-edged pixels c
    Each role should read from its silhouette alone.
 4. **Hand pass** in Aseprite (indexed mode, `palette.gpl`): faces, hands, anything the
    cleanup simplified.
-5. **Terrain is different**: generate only fill textures, then let `build_atlas.py` cut the
+5. **Terrain is different**: generate only fill textures, then let `build_ground.py` cut the
    edges. Generated Wang tilesets use their own layout, which won't match `tile_appearance.rs`.
 
 ## PixelLab from Claude
@@ -44,12 +45,9 @@ the project doc `art/art_direction_state.md`. The rules are in `art/style_guide_
 
 | Script | What it does |
 |---|---|
-| `recompose.py` | Swaps refined props into a scene: finds each old prop by its ramp+step pattern and draws the new one with the same per-pixel lighting offset. |
-| `refined/`, `scenes/` | PixelLab-refined props (cleaned) and the two recomposed 640x360 scenes. |
 | `../sprites/lpc_sheet.py` | PixelLab animation strips (`../sprites/pixellab/<name>/`) to the 13x21 LPC sheet `AnimationSheet::default()` reads, cleaned onto the palette. |
 | | The knight has one sheet per weapon family (`assets/player/knight_{unarmed,sword,axe,staff}.png`); the game swaps them on equip. Rebuild each with `lpc_sheet.py tools/sprites/pixellab/knight_<family> assets/player/knight_<family>.png --ramps steel,ash,earth,flesh,cedar,rust,banner,reed --neutral-ramps ash,steel --idle-frames 0,1,2,3 --death-direction east --death-frames 0,1,2,3,4,5,6`. |
 | `../sprites/sheet_preview.py` | A GIF of every state of an LPC sheet in four directions (`--knight` for the knight's 4-frame idle and 7-frame death). |
-| `../tileset/decor/` | The 64 decor sprites (PixelLab, cleaned) placed by the decor layer. |
 
 Generated PNGs under `tools/art`, `tools/tileset`, `tools/sprites`, the tile atlas and the
 three character sheets are kept out of Git LFS (`.gitattributes`), because cloud sessions

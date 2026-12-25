@@ -59,7 +59,8 @@ fn sway_plants(time: Res<Time>, mut plants: Query<(&Sway, &mut Sprite, &ViewVisi
             continue;
         }
         // Gusts blow to the right. Neighbours answer a moment apart, and spring back twice.
-        let lag = (plant.foot.x + plant.foot.y * 0.4) / GUST_SPEED + (plant.foot.x * 0.71).sin() * 0.2;
+        let lag =
+            (plant.foot.x + plant.foot.y * 0.4) / GUST_SPEED + (plant.foot.x * 0.71).sin() * 0.2;
         let since = (seconds - lag).rem_euclid(GUST_EVERY);
         let leans = since < 0.55 || (0.85..1.2).contains(&since) || (1.6..1.75).contains(&since);
         let region = Some(if leans { plant.leaning } else { plant.upright });
@@ -77,7 +78,7 @@ pub(super) struct Glow {
 }
 
 /// Opacity of a glow at its center.
-const GLOW_STRENGTH: f32 = 0.20;
+const GLOW_STRENGTH: f32 = 0.11;
 
 /// A soft round falloff, shared by every glow of a map.
 pub(super) fn glow_image() -> Image {

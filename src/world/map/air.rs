@@ -80,7 +80,8 @@ const LEAVES_PER_SECOND: f32 = 0.8;
 /// Fall speed in pixels per second, and how long a leaf lies before it is gone.
 const LEAF_FALL: f32 = 17.0;
 const LEAF_LIES: f32 = 2.5;
-const LEAF_COLORS: [(u8, u8, u8); 4] = [(99, 100, 56), (136, 128, 79), (141, 80, 45), (155, 104, 48)];
+const LEAF_COLORS: [(u8, u8, u8); 4] =
+    [(99, 100, 56), (136, 128, 79), (141, 80, 45), (155, 104, 48)];
 
 fn drop_leaves(
     time: Res<Time>,
@@ -91,7 +92,8 @@ fn drop_leaves(
 ) {
     let mut random = rand::rng();
     let seen = specks.seen();
-    if leaves.len() < MOST_LEAVES && random.random::<f32>() < LEAVES_PER_SECOND * time.delta_secs() {
+    if leaves.len() < MOST_LEAVES && random.random::<f32>() < LEAVES_PER_SECOND * time.delta_secs()
+    {
         let near: Vec<_> = trees
             .iter()
             .filter(|tree| !tree.crown.intersect(seen).is_empty())

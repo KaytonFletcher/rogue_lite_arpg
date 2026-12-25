@@ -37,10 +37,20 @@ pub(super) struct Critter {
 
 #[derive(Clone, Copy)]
 enum Doing {
-    Rest { until: f32 },
-    Peck { until: f32 },
-    Hop { from: Vec2, to: Vec2, lasts: f32 },
-    Fly { velocity: Vec2 },
+    Rest {
+        until: f32,
+    },
+    Peck {
+        until: f32,
+    },
+    Hop {
+        from: Vec2,
+        to: Vec2,
+        lasts: f32,
+    },
+    Fly {
+        velocity: Vec2,
+    },
     /// Out of sight until the player has gone.
     Away,
 }
@@ -89,7 +99,10 @@ impl Critter {
             CritterKind::Hen => (18.0, 34.0, 0.9),
         };
         let mut to = self.foot
-            + Vec2::new(random.random_range(-1.0..1.0), random.random_range(-0.5..0.5)) * step;
+            + Vec2::new(
+                random.random_range(-1.0..1.0),
+                random.random_range(-0.5..0.5),
+            ) * step;
         if to.distance(self.home) > roams {
             to = self.foot.move_towards(self.home, step);
         }
@@ -228,8 +241,18 @@ fn move_critters(
             let shade = Color::srgba_u8(6, 10, 18, 77).with_alpha(0.3 / (1.0 + height / 30.0));
             let away = Vec2::new((height * 0.8).round(), -(height * 0.1).round());
             let corner = critter.foot + away;
-            specks.draw(corner - Vec2::new(4.0, 1.0), Vec2::new(10.0, 2.0), SHADOW_Z, shade);
-            specks.draw(corner - Vec2::new(2.0, 2.0), Vec2::new(9.0, 1.0), SHADOW_Z, shade);
+            specks.draw(
+                corner - Vec2::new(4.0, 1.0),
+                Vec2::new(10.0, 2.0),
+                SHADOW_Z,
+                shade,
+            );
+            specks.draw(
+                corner - Vec2::new(2.0, 2.0),
+                Vec2::new(9.0, 1.0),
+                SHADOW_Z,
+                shade,
+            );
         }
     }
 }

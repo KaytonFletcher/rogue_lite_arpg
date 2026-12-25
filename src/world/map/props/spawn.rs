@@ -172,7 +172,12 @@ impl PropStage<'_, '_, '_> {
         let phase = placement.foot.x as f32;
         let mut regions = look.frames.iter().map(|frame| frame.region());
         if let Some(kind) = spec.critter {
-            prop.insert(Critter::new(kind, regions.collect(), foot, placement.flipped));
+            prop.insert(Critter::new(
+                kind,
+                regions.collect(),
+                foot,
+                placement.flipped,
+            ));
         } else if spec.sways
             && let (Some(upright), Some(leaning)) = (regions.next(), regions.next())
         {

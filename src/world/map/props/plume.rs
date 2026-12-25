@@ -47,11 +47,27 @@ fn draw_plumes(time: Res<Time>, plumes: Query<&Plume>, mut specks: ResMut<Specks
             PlumeKind::Fire => draw_fire(plume, seconds + phase * 4.5, &mut specks),
             PlumeKind::Hearth => {
                 let gray = Color::srgb_u8(200, 204, 200);
-                draw_smoke(plume, seconds * 0.1 + phase, 6, gray, 0.34, 46.0, &mut specks);
+                draw_smoke(
+                    plume,
+                    seconds * 0.1 + phase,
+                    6,
+                    gray,
+                    0.34,
+                    46.0,
+                    &mut specks,
+                );
             }
             PlumeKind::Smolder => {
                 let gray = Color::srgb_u8(46, 48, 52);
-                draw_smoke(plume, seconds * 0.07 + phase, 11, gray, 0.42, 112.0, &mut specks);
+                draw_smoke(
+                    plume,
+                    seconds * 0.07 + phase,
+                    11,
+                    gray,
+                    0.42,
+                    112.0,
+                    &mut specks,
+                );
             }
         }
     }
@@ -69,7 +85,7 @@ fn draw_smoke(
 ) {
     for index in 0..motes {
         let index = f32::from(index);
-        let age = (time + index / f32::from(motes)).fract();
+        let age = (time + index / f32::from(motes)).rem_euclid(1.0);
         let sway = (age * 8.0 + index).sin() * 3.0;
         let side = if age < 0.3 {
             2.0
@@ -91,7 +107,7 @@ fn draw_smoke(
 fn draw_fire(plume: &Plume, seconds: f32, specks: &mut Specks) {
     const MOTES: u8 = 9;
     for index in 0..MOTES {
-        let age = (seconds * 0.22 + f32::from(index) / f32::from(MOTES)).fract();
+        let age = (seconds * 0.22 + f32::from(index) / f32::from(MOTES)).rem_euclid(1.0);
         let sway = (age * 7.0 + f32::from(index) * 2.0).sin() * 5.0 * age;
         let place = plume.origin + Vec2::new(sway + age * 9.0, age * 62.0);
         if index % 3 == 1 {

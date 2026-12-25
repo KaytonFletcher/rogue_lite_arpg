@@ -195,7 +195,9 @@ fn paint_ground(
                 earth,
             );
         }
-        painter.patch(center, Vec2::new(5.0, 3.5), 3.5, TileKind::Mud, earth);
+        if *theme == Theme::Farm {
+            painter.patch(center, Vec2::new(4.0, 3.0), 3.0, TileKind::Mud, earth);
+        }
         if *theme == Theme::Camp {
             // The ground has torn open beside the floor, clear of the road.
             for side in [-1.0, 1.0] {
@@ -207,8 +209,6 @@ fn paint_ground(
         }
     }
     for _ in 0..=land.clearings.len() {
-        let on_road = land.road[painter.random_generator.random_range(0..land.road.len())];
-        painter.patch(on_road, Vec2::new(2.0, 1.5), 3.3, TileKind::Mud, earth);
         let x = painter
             .random_generator
             .random_range(14.0..land.size.x - 12.0);

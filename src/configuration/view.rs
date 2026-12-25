@@ -1,4 +1,7 @@
+use std::any::TypeId;
+
 use bevy::camera::ScalingMode;
+use bevy::camera::visibility::{VisibilitySystems, VisibleEntities};
 #[cfg(feature = "dev")]
 use bevy::color::palettes::tailwind::{ROSE_400, SKY_400, SLATE_500};
 use bevy::prelude::*;
@@ -21,6 +24,13 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         PostUpdate,
         follow_player_with_camera.before(TransformSystems::Propagate),
+    );
+
+    app.add_systems(
+        PostUpdate,
+        list_visible_lights
+            .after(VisibilitySystems::CheckVisibility)
+            .before(VisibilitySystems::MarkNewlyHiddenEntitiesInvisible),
     );
 
     app.add_systems(FixedUpdate, ysort_transforms.in_set(MainSystems::InGame));
@@ -181,6 +191,25 @@ fn camera() -> impl Scene {
     }
 }
 
+/// Lists the lights in view for the renderer again. Firefly adds them to [`VisibleEntities`] in no
+/// set order with Bevy's own culling, which empties that list first; whenever Firefly happened to
+/// run before it, the frame had no lights.
+fn list_visible_lights(
+    lights: Query<(Entity, &ViewVisibility), With<PointLight2d>>,
+    mut camera: Single<&mut VisibleEntities, With<FireflyConfig>>,
+) {
+    let listed = camera.get_mut(TypeId::of::<PointLight2d>());
+    listed.clear();
+    listed.extend(
+        lights
+            .iter()
+            .filter(|(_, visibility)| visibility.get())
+            .map(|(light, _)| light),
+    );
+    // Bevy compares the list with the last frame's in order.
+    listed.sort_unstable();
+}
+
 /// Target vertical view size in world units. The shown height snaps to the
 /// nearest value that maps physical window pixels onto whole art texels.
 /// 360 shows 20x11 tiles at 2x on a 720p window; larger values zoom out.
@@ -303,14 +332,26 @@ fn follow_player_with_camera(
     }
     base.smooth_nudge(&target, DECAY_RATE, time.delta_secs());
     base = keep_view_on_map(base.xy(), scale.view, &map).extend(base.z);
-    // Snap to whole screen pixels so the tilemap never sits at a fractional
-    // offset, which shimmers 1px lines while moving.
-    let step = 1.0 / scale.steps as f32;
-    base.x = (base.x / step).round() * step;
-    base.y = (base.y / step).round() * step;
-    *rest = Some(base);
+    let moved = rest.replace(base).map_or(Vec3::ZERO, |last| base - last);
 
-    camera.translation = base + shake.offset(real_time.delta()).extend(0.0);
+    // Whole screen pixels only, or 1px lines shimmer. While the camera follows, its distance to
+    // the player is what is rounded, so the two don't take turns stepping and he doesn't shake.
+    let steps = scale.steps as f32;
+    let snap = |place: f32| (place * steps).round() / steps;
+    let follow = |base: f32, player: f32, moved: f32| {
+        if moved == 0.0 {
+            snap(base)
+        } else {
+            snap(player) + snap(base - player)
+        }
+    };
+    let player = player_transform.translation;
+    let shown = Vec3::new(
+        follow(base.x, player.x, moved.x),
+        follow(base.y, player.y, moved.y),
+        base.z,
+    );
+    camera.translation = shown + shake.offset(real_time.delta()).extend(0.0);
 }
 
 /// Moves a camera position so that the view stays on the map; a map smaller than the view is

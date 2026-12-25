@@ -286,7 +286,8 @@ pub(super) fn build_rubble(
 /// Every cell of `rect`, column by column.
 fn rect_cells(rect: TileRect) -> impl Iterator<Item = IVec2> {
     let maximum = rect.max_exclusive();
-    (rect.min.x..maximum.x).flat_map(move |x| (rect.min.y..maximum.y).map(move |y| IVec2::new(x, y)))
+    (rect.min.x..maximum.x)
+        .flat_map(move |x| (rect.min.y..maximum.y).map(move |y| IVec2::new(x, y)))
 }
 
 /// Cells a feature's `shape` covers inside `rect`, rolled in a fixed order so a seed always
