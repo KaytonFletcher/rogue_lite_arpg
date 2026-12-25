@@ -33,13 +33,17 @@ pub mod prelude {
     pub use super::status_effects::{
         ApplyEffects, Effects, Frozen, Rallied, Stat, StatMultipliers, stat_modifier,
     };
-    pub use super::swing::{FightingStyle, Impact, Lunge, Swing, SwingSpec};
+    pub use super::swing::{Combo, FightingStyle, Impact, Lunge, Swing, SwingSpec};
 }
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((projectile::plugin, status_effects::plugin));
     app.init_resource::<impact::HitStop>()
-        .add_systems(First, impact::tick_hit_stop.after(TimeSystems));
+        .add_systems(First, 
+            (impact::tick_hit_stop, impact::slow_time)
+                .chain()
+                .after(TimeSystems),
+        );
     #[cfg(feature = "dev_tools")]
     app.add_plugins(diagnostics::plugin);
 

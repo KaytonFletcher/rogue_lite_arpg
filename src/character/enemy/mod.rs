@@ -1,7 +1,6 @@
 use bevy::prelude::*;
 
 mod bat;
-mod fallen;
 mod mage;
 mod pack;
 mod risen;
@@ -25,10 +24,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(pack::on_hurt_cut_rest_short)
         .add_systems(
             Update,
-            (
-                pack::hand_out_turns.in_set(SimulationSystems::Upkeep),
-                fallen::show_fallen_bodies.in_set(VfxSystems::Animate),
-            ),
+            pack::hand_out_turns.in_set(SimulationSystems::Upkeep),
         );
 }
 

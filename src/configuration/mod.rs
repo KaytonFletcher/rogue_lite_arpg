@@ -24,7 +24,7 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::view::CameraGizmos;
     pub use super::view::{
-        CHARACTER_FEET_POS_OFFSET, CameraShake, YSort, ZLayer, point_light, shadow,
+        CHARACTER_FEET_POS_OFFSET, CameraShake, GroundShadow, YSort, ZLayer, point_light, shadow,
     };
 }
 

@@ -58,6 +58,7 @@ pub(super) fn plugin(app: &mut App) {
     // Double the mass of npcs/enemies so the player can push them around more
     Mass(100.0),
     IFrames,
+    Combo,
     Purse
 )]
 pub struct Player {

@@ -100,6 +100,40 @@ static MUD_CLODS: Burst = Burst {
     colors: &[Color::srgb_u32(0x3B_3237), Color::srgb_u32(0x2F_1D14)],
     ..FLICKED
 };
+/// What the heels of someone knocked back plough up.
+static PLOUGHED: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Puff2, Shape::Puff3, Shape::Wisp1, Shape::Wisp2],
+    seconds: Interval::new(0.25, 0.45),
+    speed: Interval::new(5.0, 35.0),
+    spread: 50.0,
+    rise: Interval::new(4.0, 16.0),
+    scatter: 4.0,
+    drag: 4.0,
+    ..Burst::NONE
+};
+/// Slower than this, a shove leaves no trace; faster, one puff for every so many units.
+const PLOUGHING_SPEED: f32 = 45.0;
+const PLOUGH_SPACING: f32 = 5.0;
+
+/// Trails dust from the feet of everyone a blow sends skidding.
+pub(super) fn skid_from_blows(
+    time: Res<Time>,
+    mut particles: ResMut<Particles>,
+    ground: Ground,
+    shoved: Query<(&KnockedBack, &Transform)>,
+) {
+    for (shove, transform) in &shoved {
+        let velocity = shove.velocity();
+        let share = velocity.length() * time.delta_secs() / PLOUGH_SPACING;
+        if velocity.length() > PLOUGHING_SPEED && rand::random::<f32>() < share {
+            let feet = transform.translation.xy() + Vec2::new(0.0, SOLES);
+            let colors = dust_colors(ground.at(feet));
+            particles.throw_colored(&PLOUGHED, colors, feet, 0.0, velocity);
+        }
+    }
+}
+
 /// Kicks up dust behind a fighter as it pushes off into a lunge.
 pub(super) fn kick_up_dust(
     mut particles: ResMut<Particles>,

@@ -83,6 +83,11 @@ impl YSort {
         }
     }
 
+    /// Moves it `depth` further back than things standing at the same height.
+    pub fn sink(&mut self, depth: f32) {
+        self.z -= depth;
+    }
+
     /// How far a sprite standing at height `foot_y` moves back within its z layer, on a map
     /// `map_height` world units tall. Things that never move sort by it once, at spawn.
     pub fn sort_depth(foot_y: f32, map_height: f32) -> f32 {
@@ -272,7 +277,7 @@ const CAMERA_DISTANCE_CONSTRAINT: f32 = 72.0;
 // Farther than this and the camera cuts instead of gliding: the player just entered another map.
 const CUT_DISTANCE: f32 = 600.0;
 // The camera stops this far inside the map's edge, so a shake never shows what lies beyond.
-const EDGE_MARGIN: f32 = 6.0;
+const EDGE_MARGIN: f32 = 10.0;
 
 /// Short camera jolt for impacts. It counts down in real time, so it still
 /// plays while a hit-stop has game time frozen.
@@ -281,7 +286,13 @@ pub struct CameraShake {
     timer: Option<Timer>,
     /// Peak offset in world units (one art pixel each).
     strength: f32,
+    kick: Vec2,
+    kick_timer: Option<Timer>,
 }
+
+/// Where a kicked camera is over the time of a kick: held out for a moment, then back past its
+/// place and still.
+const KICK_SWING: [f32; 10] = [1.0, 1.0, 0.8, 0.55, 0.3, 0.1, -0.15, -0.2, -0.1, 0.0];
 
 impl CameraShake {
     /// Starts a shake that fades out over `seconds`; a stronger shake
@@ -294,8 +305,39 @@ impl CameraShake {
         self.timer = Some(Timer::from_seconds(seconds, TimerMode::Once));
     }
 
-    /// Ticks the shake and returns this frame's offset, in whole art pixels.
+    /// Throws the camera along `kick`, in world units, and lets it swing back over `seconds`; a
+    /// stronger kick replaces a weaker one still running.
+    pub fn kick(&mut self, kick: Vec2, seconds: f32) {
+        if self.kick_timer.is_some() && kick.length() < self.kick.length() {
+            return;
+        }
+        self.kick = kick;
+        self.kick_timer = Some(Timer::from_seconds(seconds, TimerMode::Once));
+    }
+
+    /// Ticks shake and kick and returns this frame's offset, in whole art pixels and never past
+    /// the map's edge.
     fn offset(&mut self, real_delta: std::time::Duration) -> Vec2 {
+        let kick = self.kick_offset(real_delta);
+        (self.jitter(real_delta) + kick).clamp(
+            Vec2::splat(-EDGE_MARGIN),
+            Vec2::splat(EDGE_MARGIN),
+        )
+    }
+
+    fn kick_offset(&mut self, real_delta: std::time::Duration) -> Vec2 {
+        let Some(timer) = self.kick_timer.as_mut() else {
+            return Vec2::ZERO;
+        };
+        // Shown from its first moment on.
+        let step = (timer.fraction() * KICK_SWING.len() as f32) as usize;
+        if timer.tick(real_delta).is_finished() {
+            self.kick_timer = None;
+        }
+        (self.kick * KICK_SWING[step.min(KICK_SWING.len() - 1)]).round()
+    }
+
+    fn jitter(&mut self, real_delta: std::time::Duration) -> Vec2 {
         let Some(timer) = self.timer.as_mut() else {
             return Vec2::ZERO;
         };
@@ -313,7 +355,8 @@ impl CameraShake {
 
 fn follow_player_with_camera(
     player_transform: Single<&Transform, (With<Player>, Without<PlayerAim>, Without<Camera>)>,
-    player_aim: Single<&Transform, With<PlayerAim>>,
+    // Gone once the player is dying.
+    player_aim: Option<Single<&Transform, With<PlayerAim>>>,
     mut camera: Single<&mut Transform, (With<Camera>, Without<PlayerAim>, Without<Player>)>,
     time: Res<Time>,
     real_time: Res<Time<Real>>,
@@ -326,7 +369,7 @@ fn follow_player_with_camera(
     let mut base = rest.unwrap_or(camera.translation);
     let target = find_camera_target(
         player_transform.translation.xy(),
-        player_aim.translation.xy(),
+        player_aim.map_or(Vec2::ZERO, |aim| aim.translation.xy()),
     )
     .extend(base.z);
     if base.distance(target) > CUT_DISTANCE {
@@ -396,11 +439,16 @@ fn draw_camera_debug_gizmos(
         .resolution(64);
 }
 
+/// The shadow under a character. Unlike its other parts it stays with the body.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct GroundShadow;
+
 /// The [`FootShadow`] of a character whose feet are `feet_height` over its center.
 pub fn shadow(shadows: &Shadows, feet_height: f32) -> impl Scene {
     let image = shadows.character.handle.clone();
     let from_feet = FootShadow::SIZE.as_vec2() / 2.0 - FootShadow::FEET;
     bsn! {
+        GroundShadow
         Sprite { image }
         Transform::from_xyz(
             from_feet.x,

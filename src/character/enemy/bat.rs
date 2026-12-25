@@ -2,6 +2,7 @@ use avian2d::prelude::{Collider, CollisionLayers, Mass, SpatialQueryFilter};
 use bevy::prelude::*;
 
 use super::{Experience, enemy_motion_sources};
+use crate::character::BodyCollider;
 use crate::character::ability::{Bite, bite, breath};
 use crate::character::animation::AnimationSheet;
 use crate::character::brain::{
@@ -290,6 +291,7 @@ fn bat_children(shadows: &Shadows) -> impl Scene {
         Children [
             @shadow(shadows, BAT_FEET_POS_OFFSET - BAT_SHADOW_DROP)
             --
+            BodyCollider
             Transform::from_xyz(0.0, BAT_BODY_OFFSET, 0.0)
             ~Collider::circle(8.0)
             ~CollisionLayers::new([GameCollisionLayer::InAir], [GameCollisionLayer::HighObstacle])

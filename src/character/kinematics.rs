@@ -4,12 +4,13 @@ use avian2d::prelude::*;
 use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 
+use super::corpse::BodyCollider;
 use crate::prelude::*;
 
 /// Fraction of its intended speed below which a character counts as blocked.
 const BLOCKED_SPEED_FRACTION: f32 = 0.3;
-/// Seconds a knockback shove lasts, its speed fading linearly to zero.
-const KNOCKBACK_SECONDS: f32 = 0.2;
+/// Seconds a knockback shove lasts: a snap back that skids to a halt.
+const KNOCKBACK_SECONDS: f32 = 0.24;
 
 /// A shove from a hit, which also staggers the character for its first moments: a staggered
 /// character can't walk and is interrupted; see [`InterruptionState`].
@@ -24,8 +25,9 @@ impl KnockedBack {
     /// Shoves `distance` world units along `direction` over [`KNOCKBACK_SECONDS`], and staggers for
     /// `stagger` seconds.
     pub fn new(direction: Vec2, distance: f32, stagger: f32) -> Self {
-        // A linear fade covers half of the starting speed times the duration.
-        let initial_speed = 2.0 * distance / KNOCKBACK_SECONDS;
+        // Fading with the square of the time left covers a third of the starting speed times the
+        // duration.
+        let initial_speed = 3.0 * distance / KNOCKBACK_SECONDS;
         Self {
             initial_velocity: direction.normalize_or_zero() * initial_speed,
             timer: Timer::from_seconds(KNOCKBACK_SECONDS, TimerMode::Once),
@@ -46,7 +48,12 @@ impl KnockedBack {
         if self.timer.is_finished() && !self.is_staggered() {
             return None;
         }
-        Some(self.initial_velocity * self.timer.fraction_remaining())
+        Some(self.velocity())
+    }
+
+    /// How fast the shove still goes, and where to.
+    pub fn velocity(&self) -> Vec2 {
+        self.initial_velocity * self.timer.fraction_remaining().powi(2)
     }
 }
 
@@ -260,6 +267,7 @@ impl Default for Vision {
 /// Circle collider at the character's feet that collides with the ground and obstacles.
 pub(super) fn physical_collider() -> impl Scene {
     bsn! {
+        BodyCollider
         Transform::from_xyz(0.0, CHARACTER_FEET_POS_OFFSET, 0.0)
         ~Collider::circle(10.0)
         ~CollisionLayers::new(

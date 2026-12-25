@@ -9,7 +9,10 @@ use bevy::prelude::*;
 
 use super::hitbox::HurtBox;
 use crate::prelude::*;
-use crate::tuning::HIT_SHAKE_SECONDS;
+use crate::tuning::{
+    COMBO_GAP, FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE, HIT_SHAKE_SECONDS,
+    HURT_JOLT, KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT, MOST_KICK,
+};
 
 /// What a landed blow does besides damage.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -22,6 +25,40 @@ pub struct Impact {
     pub hit_stop: f32,
     /// Peak camera shake in art pixels, with the freeze.
     pub shake: f32,
+    /// The last of a row of blows, or as hard as one.
+    pub is_heavy: bool,
+}
+
+impl Impact {
+    /// The same blow as the last of a row.
+    fn heavier(self) -> Self {
+        Self {
+            knockback: self.knockback * HEAVY_SHOVE,
+            hit_stop: self.hit_stop.max(HEAVY_HIT_STOP),
+            is_heavy: true,
+            ..self
+        }
+    }
+}
+
+/// Counts swings in a row, for a fighter whose every [`HEAVY_EVERY`]th lands harder.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Combo {
+    swings: u32,
+    /// Game time until which another swing is still in the row.
+    open_until: f32,
+}
+
+impl Combo {
+    /// Counts a swing of `spec` starting at `now`; true if it is a heavy one.
+    pub fn next_is_heavy(&mut self, spec: &SwingSpec, now: f32) -> bool {
+        if now > self.open_until {
+            self.swings = 0;
+        }
+        self.swings += 1;
+        self.open_until = now + spec.cooldown() + COMBO_GAP;
+        self.swings.is_multiple_of(HEAVY_EVERY)
+    }
 }
 
 /// The step a fighter takes into a swing.
@@ -116,6 +153,8 @@ pub struct Swing {
     pub item: Entity,
     /// Locked when the swing starts; the sprite and the blade both follow it.
     pub facing: FacingDirection,
+    /// See [`Combo`].
+    pub is_heavy: bool,
     /// The attacker's damage multiplier when the swing started.
     damage_scale: f32,
     /// Hurtboxes already hit; one swing hurts each once.
@@ -138,6 +177,7 @@ impl Swing {
             spec,
             item,
             facing,
+            is_heavy: false,
             damage_scale,
             damaged: Vec::new(),
             aim: aim.normalize_or(facing.to_vec2()),
@@ -145,6 +185,10 @@ impl Swing {
             previous: 0.0,
             stepped: 0.0,
         }
+    }
+
+    pub fn heavy(self, is_heavy: bool) -> Self {
+        Self { is_heavy, ..self }
     }
 
     fn tick(&mut self, delta_secs: f32) {
@@ -281,36 +325,75 @@ pub(super) fn strike_with_swings(
                 continue;
             }
             swing.damaged.push(hurtbox);
+            let impact = swing.spec.impact;
             commands.trigger(AttemptDamage {
                 entity: hurtbox,
                 damage: swing.spec.damage.scaled(swing.damage_scale),
                 source_item: Some(swing.item),
                 attacker: Some(attacker),
                 direction: Some((center - chest).normalize_or(facing)),
-                impact: Some(swing.spec.impact),
+                impact: Some(if swing.is_heavy {
+                    impact.heavier()
+                } else {
+                    impact
+                }),
                 ..default()
             });
         }
     }
 }
 
-/// A landed blow the player deals or takes gets weight: a brief hit-stop and a small camera
-/// jolt, both sized by the weapon. Fights the player only watches stay plain.
+/// A landed blow the player deals or takes gets weight: a brief hit-stop, a jolt of the camera and
+/// a kick along the blow, all sized by weapon and wound, and more for a kill. The last kill of a
+/// fight also slows time for a moment. Fights the player only watches stay plain.
 pub(super) fn on_blow_landed_give_weight(
     hit: On<DamageDealt>,
-    players: Query<(), With<Player>>,
+    players: Query<&Transform, With<Player>>,
+    fighters: Query<(&Health, &Transform, &CombatSide)>,
     mut hit_stop: ResMut<HitStop>,
     mut shake: ResMut<CameraShake>,
 ) {
-    let involves_player = players.contains(hit.entity)
-        || hit
-            .attacker
-            .is_some_and(|attacker| players.contains(attacker));
-    if let Some(impact) = hit.impact
-        && involves_player
-    {
-        hit_stop.request(impact.hit_stop);
-        shake.start(impact.shake, HIT_SHAKE_SECONDS);
+    let Some(impact) = hit.impact else {
+        return;
+    };
+    let hurt_player = players.get(hit.entity).ok();
+    let striking_player = hit.attacker.and_then(|attacker| players.get(attacker).ok());
+    let Some(player) = hurt_player.or(striking_player) else {
+        return;
+    };
+
+    let kills = fighters
+        .get(hit.entity)
+        .is_ok_and(|(health, ..)| health.is_dead());
+    let jolt = if hurt_player.is_some() {
+        HURT_JOLT
+    } else if kills {
+        KILL_JOLT
+    } else if impact.is_heavy {
+        HEAVY_JOLT
+    } else {
+        1.0
+    };
+    let kick = ((KICK + hit.damage * KICK_PER_DAMAGE) * jolt).min(MOST_KICK);
+    shake.start(impact.shake * jolt, HIT_SHAKE_SECONDS);
+    shake.kick(hit.direction.unwrap_or_default() * kick, KICK_SECONDS);
+    hit_stop.request(if kills {
+        KILL_HIT_STOP
+    } else {
+        impact.hit_stop
+    });
+
+    let fight_goes_on = fighters.iter().any(|(health, transform, side)| {
+        *side == CombatSide::Enemy
+            && !health.is_dead()
+            && transform
+                .translation
+                .xy()
+                .distance(player.translation.xy())
+                < FIGHT_RANGE
+    });
+    if kills && !fight_goes_on {
+        hit_stop.slow_down_after();
     }
 }
 
@@ -406,6 +489,17 @@ mod tests {
             }
             assert!(spec.chain <= spec.frames.len(), "chain frame exists");
         }
+    }
+
+    #[test]
+    fn every_third_swing_in_a_row_is_heavy() {
+        let mut combo = Combo::default();
+        let blows: Vec<_> = (0..6)
+            .map(|swing| combo.next_is_heavy(&KNIGHT_SWORD, swing as f32 * 0.45))
+            .collect();
+        assert_eq!(blows, [false, false, true, false, false, true], "in a row");
+        assert!(!combo.next_is_heavy(&KNIGHT_SWORD, 9.0), "a pause breaks it");
+        assert!(!combo.next_is_heavy(&KNIGHT_SWORD, 9.4), "second again");
     }
 
     #[test]

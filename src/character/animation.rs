@@ -6,10 +6,13 @@
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
+use super::corpse::{Corpse, Fall};
 use super::perception::KnownTargets;
 use crate::interval::Interval;
 use crate::prelude::*;
-use crate::tuning::{RISEN_STRIDE, WARRIOR_STRIDE};
+use crate::tuning::{
+    BAT_FALL, KNIGHT_FALL, LPC_FALL, RISEN_FALL, RISEN_STRIDE, WARRIOR_FALL, WARRIOR_STRIDE,
+};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
@@ -171,6 +174,11 @@ struct Clip {
     /// Seconds rolled on top of the first frame every time the clip starts over, so a group
     /// never moves in step.
     opening_hold: Option<Interval>,
+    /// Seconds of each frame, for a clip whose frames don't all take `frame_seconds`. The last one
+    /// holds.
+    pace: &'static [f32],
+    /// Plays its columns from the last to the first.
+    backwards: bool,
     /// Walking speed the frames are drawn for. A faster or slower walk plays to match, so the
     /// feet don't slide.
     stride: Option<f32>,
@@ -187,7 +195,24 @@ impl Clip {
             frame_count,
             frame_seconds,
             opening_hold: None,
+            pace: &[],
+            backwards: false,
             stride: None,
+        }
+    }
+
+    /// A clip of one frame for each time in `pace` and a last one that holds.
+    const fn paced(pace: &'static [f32]) -> Self {
+        Self {
+            pace,
+            ..Self::new(pace.len() + 1, 0.1)
+        }
+    }
+
+    const fn backwards(self) -> Self {
+        Self {
+            backwards: true,
+            ..self
         }
     }
 
@@ -217,6 +242,20 @@ impl Clip {
         rows.map(|row| Self { row, ..self })
     }
 
+    fn seconds_of(&self, frame: usize) -> f32 {
+        self.pace.get(frame).copied().unwrap_or(self.frame_seconds)
+    }
+
+    /// The sheet column of `frame`.
+    fn column(&self, frame: usize) -> usize {
+        let step = if self.backwards {
+            self.frame_count - 1 - frame
+        } else {
+            frame
+        };
+        self.first_column + step
+    }
+
     /// Playback speed for a character walking at `speed`.
     fn rate(&self, speed: f32) -> f32 {
         self.stride.map_or(1.0, |stride| {
@@ -232,6 +271,8 @@ struct SwingEffect {
     first_frame: usize,
     /// First of its four rows, one per direction, in the effect sheet.
     first_row: usize,
+    /// The same for a heavy blow.
+    heavy_row: usize,
 }
 
 /// Columns of the swing effect sheet.
@@ -249,7 +290,13 @@ impl SwingEffect {
 #[derive(Component, Clone, Debug)]
 pub(in crate::character) struct AnimationSheet {
     columns: usize,
+    /// Width and height of a cell.
+    cell: f32,
     clips: [[Clip; 4]; 4],
+    /// Where the trunk lies on the last frame of the death, from the middle of the cell.
+    trunk: Vec2,
+    /// How far a flier drops as it dies.
+    drop: f32,
     preserve_phase: bool,
     swing_effect: Option<SwingEffect>,
 }
@@ -258,14 +305,17 @@ impl Default for AnimationSheet {
     fn default() -> Self {
         Self {
             columns: 13,
+            cell: 64.0,
             clips: [
                 Clip::new(3, 0.5).in_rows([14, 15, 12, 13]),
                 // Column 0 of a walk row is the standing pose; the loop is columns 1-8.
                 // Including it puts a stand-still hitch in every stride.
                 Clip::new(8, 0.1).starting_at(1).in_rows([10, 11, 8, 9]),
                 Clip::new(9, 0.1).in_rows([18, 19, 16, 17]),
-                Clip::new(5, 0.4).in_rows([20; 4]),
+                Clip::paced(&LPC_FALL).in_rows([20; 4]),
             ],
+            trunk: Vec2::new(2.0, -14.0),
+            drop: 0.0,
             preserve_phase: false,
             swing_effect: None,
         }
@@ -279,7 +329,7 @@ impl AnimationSheet {
         let mut sheet = Self::default();
         sheet.clips[CharacterAnimationState::Idle.index()] =
             Clip::new(4, 0.3).in_rows([14, 15, 12, 13]);
-        sheet.clips[CharacterAnimationState::Dying.index()] = Clip::new(7, 0.22).in_rows([20; 4]);
+        sheet.clips[CharacterAnimationState::Dying.index()] = Clip::paced(&KNIGHT_FALL).in_rows([20; 4]);
         sheet
     }
 
@@ -288,7 +338,15 @@ impl AnimationSheet {
         let flap = Clip::new(4, 0.12).in_rows([0, 1, 2, 3]);
         Self {
             columns: 4,
-            clips: [flap, flap, flap, Clip::new(1, 0.12).in_rows([0; 4])],
+            cell: 32.0,
+            clips: [
+                flap,
+                flap,
+                flap,
+                Clip::paced(&BAT_FALL).backwards().in_rows([0, 1, 2, 3]),
+            ],
+            trunk: Vec2::new(0.0, -16.0),
+            drop: 7.0,
             preserve_phase: true,
             swing_effect: None,
         }
@@ -297,15 +355,24 @@ impl AnimationSheet {
     /// The 3/4 sheets `tools/sprites/sheet34.py` packs: 96px cells, 10 columns, rows for idle,
     /// walk and attack (down, right, up, left each), then one death. An attack takes its frame
     /// from its [`Swing`].
-    fn three_quarter(idle: Clip, walk: Clip, attack_frames: usize, death_seconds: f32) -> Self {
+    fn three_quarter(
+        idle: Clip,
+        walk: Clip,
+        attack_frames: usize,
+        pace: &'static [f32],
+        trunk: Vec2,
+    ) -> Self {
         Self {
             columns: 10,
+            cell: 96.0,
             clips: [
                 idle.in_rows([0, 1, 2, 3]),
                 walk.in_rows([4, 5, 6, 7]),
                 Clip::new(attack_frames, 0.1).in_rows([8, 9, 10, 11]),
-                Clip::new(7, death_seconds).in_rows([12; 4]),
+                Clip::paced(pace).in_rows([12; 4]),
             ],
+            trunk,
+            drop: 0.0,
             preserve_phase: false,
             swing_effect: None,
         }
@@ -313,10 +380,17 @@ impl AnimationSheet {
 
     /// The knight with his sword.
     pub(super) fn knight_sword() -> Self {
-        let mut sheet = Self::three_quarter(Clip::new(4, 0.3), Clip::new(8, 0.1), 8, 0.2);
+        let mut sheet = Self::three_quarter(
+            Clip::new(4, 0.3),
+            Clip::new(8, 0.1),
+            8,
+            &KNIGHT_FALL,
+            Vec2::new(-5.0, -24.0),
+        );
         sheet.swing_effect = Some(SwingEffect {
             first_frame: 3,
             first_row: 0,
+            heavy_row: 12,
         });
         sheet
     }
@@ -324,10 +398,17 @@ impl AnimationSheet {
     /// The Kingdom warrior (Game Bible, Art pipeline 8).
     pub(super) fn warrior() -> Self {
         let walk = Clip::new(8, 0.1).with_stride(WARRIOR_STRIDE);
-        let mut sheet = Self::three_quarter(Clip::new(4, 0.3), walk, 10, 0.15);
+        let mut sheet = Self::three_quarter(
+            Clip::new(4, 0.3),
+            walk,
+            10,
+            &WARRIOR_FALL,
+            Vec2::new(-6.0, -24.0),
+        );
         sheet.swing_effect = Some(SwingEffect {
             first_frame: 2,
             first_row: 4,
+            heavy_row: 4,
         });
         sheet
     }
@@ -336,12 +417,22 @@ impl AnimationSheet {
     pub(super) fn risen() -> Self {
         let idle = Clip::new(8, 0.15).with_opening_hold(Interval::new(0.3, 1.5));
         let walk = Clip::new(8, 0.15).with_stride(RISEN_STRIDE);
-        let mut sheet = Self::three_quarter(idle, walk, 8, 0.15);
+        let mut sheet = Self::three_quarter(idle, walk, 8, &RISEN_FALL, Vec2::new(12.0, -23.0));
         sheet.swing_effect = Some(SwingEffect {
             first_frame: 4,
             first_row: 8,
+            heavy_row: 8,
         });
         sheet
+    }
+
+    /// How its death is drawn, for [`Corpse`].
+    pub(super) fn fall(&self) -> Fall {
+        Fall {
+            lands: self.clips[CharacterAnimationState::Dying.index()][0].pace.iter().sum(),
+            trunk: self.trunk,
+            drop: self.drop,
+        }
     }
 
     fn get(&self, state: CharacterAnimationState, direction: FacingDirection) -> &Clip {
@@ -475,7 +566,7 @@ impl FrameCursor {
         self.shown += delta_secs;
         loop {
             let hold = if self.frame == 0 { self.hold } else { 0.0 };
-            let due = clip.frame_seconds + hold;
+            let due = clip.seconds_of(self.frame) + hold;
             if self.shown < due || due <= 0.0 {
                 return;
             }
@@ -501,6 +592,7 @@ fn play_animations(
         &Kinematics,
         &StatMultipliers,
         Option<&Swing>,
+        Option<&Corpse>,
         &mut FrameCursor,
         &mut Sprite,
         &mut Anchor,
@@ -514,6 +606,7 @@ fn play_animations(
         kinematics,
         stat_multipliers,
         swing,
+        corpse,
         mut cursor,
         mut sprite,
         mut anchor,
@@ -527,7 +620,7 @@ fn play_animations(
         }
 
         cursor.select(*state, *facing, &clip, sheet.preserve_phase, roll);
-        let mut sprite_offset = Vec2::ZERO;
+        let mut sprite_offset = corpse.map_or(Vec2::ZERO, Corpse::sprite_offset);
         if is_attacking && let Some(swing) = swing {
             cursor.frame = swing.frame().min(clip.frame_count - 1);
             sprite_offset = swing.sprite_offset();
@@ -541,7 +634,7 @@ fn play_animations(
             );
         }
 
-        let index = clip.row * sheet.columns + clip.first_column + cursor.frame;
+        let index = clip.row * sheet.columns + clip.column(cursor.frame);
         let shown_index = sprite.texture_atlas.as_ref().map(|atlas| atlas.index);
         if shown_index != Some(index)
             && let Some(atlas) = &mut sprite.texture_atlas
@@ -549,12 +642,9 @@ fn play_animations(
             atlas.index = index;
         }
         // The anchor is the point of the picture that sits on the character.
-        anchor.set_if_neq(Anchor(-sprite_offset / THREE_QUARTER_CELL));
+        anchor.set_if_neq(Anchor(-sprite_offset / sheet.cell));
     }
 }
-
-/// Cell size of the 3/4 sheets, the only ones whose swings offset the sprite.
-const THREE_QUARTER_CELL: f32 = 96.0;
 
 /// Makes this sprite the swing effect of `fighter`. It is the fighter's child, so it sorts by
 /// height with it: someone standing lower on screen is drawn over the effect.
@@ -625,7 +715,12 @@ fn show_swing_effects(
             continue;
         };
         let picture = sheet.swing_effect.and_then(|effect| {
-            let row = effect.first_row + swing.facing.index();
+            let first_row = if swing.is_heavy {
+                effect.heavy_row
+            } else {
+                effect.first_row
+            };
+            let row = first_row + swing.facing.index();
             Some(row * SWING_EFFECT_COLUMNS + effect.column(swing.frame())?)
         });
         let Some(picture) = picture else {

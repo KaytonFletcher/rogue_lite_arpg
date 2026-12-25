@@ -1,17 +1,16 @@
-use avian2d::prelude::{RigidBody, SpatialQueryFilter};
+use avian2d::prelude::SpatialQueryFilter;
 use bevy::prelude::*;
 use rand::{RngExt, rng};
 use serde::Deserialize;
 
-use super::fallen::fallen_soldier;
 use super::{Enemy, bat, mage, risen, warrior};
 use crate::character::brain::{Brain, BrainDefinition, CAST_HYSTERESIS, CAST_MAX_RANGE};
-use crate::character::motion::{Chase, Home, HomeArea, MotionCommands, ReturnToHome, Wander};
+use crate::character::motion::{Chase, CrowdSense, Home, HomeArea, MotionCommands, ReturnToHome, Wander};
 use crate::character::perception::{Camp, SightRay, Watching, group_into_camps};
 use crate::character::physical_collider;
 use crate::interval::Interval;
 use crate::prelude::*;
-use crate::tuning::{CAMP_LINK_DISTANCE, DEATH_SECONDS, ENEMY_SIGHT_RANGE, FALLEN_BODY_SECONDS};
+use crate::tuning::{CAMP_LINK_DISTANCE, ENEMY_SIGHT_RANGE};
 
 #[derive(Event, Debug)]
 pub struct SpawnEnemies(pub Vec<EnemySpawn>);
@@ -215,7 +214,6 @@ fn on_enemy_defeated(
     mut commands: Commands,
     mut defeated_enemy_query: Query<
         (
-            &EnemyKind,
             Option<&Experience>,
             &Transform,
             Option<&Items>,
@@ -226,11 +224,10 @@ fn on_enemy_defeated(
     player_query: Single<(&PlayerAttributes, &mut Player)>,
     item_query: Query<&Item>,
     mut motions: MotionCommands,
-    sprites: Res<SpriteAssets>,
 ) {
     let mut rng = rng();
 
-    if let Ok((kind, experience_to_gain, transform, items, purse)) =
+    if let Ok((experience_to_gain, transform, items, purse)) =
         defeated_enemy_query.get_mut(defeated.entity)
     {
         let (player_attributes, mut player) = player_query.into_inner();
@@ -261,22 +258,10 @@ fn on_enemy_defeated(
             }
         }
 
-        // A warrior leaves its body; a Risen lies where its death ends; mages and bats fade.
-        let lies_for = match kind {
-            EnemyKind::Warrior => {
-                commands.spawn(fallen_soldier(&sprites, transform.translation.xy()));
-                DEATH_SECONDS
-            }
-            EnemyKind::Risen => FALLEN_BODY_SECONDS,
-            EnemyKind::IceMage | EnemyKind::FireMage | EnemyKind::Bat => 2.0,
-        };
-
         // Interruption ends action uses and finite motions only; see `InterruptionState`.
         motions.stop(defeated.entity);
         commands
             .entity(defeated.entity)
-            .insert(Lifespan::new(lies_for))
-            .remove::<(RigidBody, Brain)>()
-            .despawn_related::<Children>();
+            .remove::<(Brain, Watching, CrowdSense)>();
     }
 }

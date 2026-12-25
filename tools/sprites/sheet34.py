@@ -4,8 +4,7 @@ reads. Their blade smears are drawn by draw_fx.py.
 python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
 
 pixellab34/ holds the PixelLab strips exactly as its read-only tools returned them: `join --as
-rows` sheets for the bodies (an 18px label header, frames on flat slate). fallen_warrior.png is the
-mock world's dead soldier, cut from its battlefield atlas. Nothing is recoloured.
+rows` sheets for the bodies (an 18px label header, frames on flat slate). Nothing is recoloured.
 
 Every body frame goes into a 96x96 cell, centred: PixelLab draws south on 96px and the other
 directions on 80px, and the feet only line up when the canvases share a centre (Game Bible, Art
@@ -98,8 +97,6 @@ def main():
                                                                           RISEN_BLOW]
     for who, frames in bodies.items():
         save(pack(frames), os.path.join(args.assets, OUTPUTS[who]))
-    save(np.array(Image.open(os.path.join(args.source, "fx/fallen_warrior.png"))),
-         os.path.join(args.assets, "enemies/fallen_warrior.png"))
 
 
 if __name__ == "__main__":

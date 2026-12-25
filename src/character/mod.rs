@@ -1,6 +1,7 @@
 mod ability;
 mod animation;
 mod brain;
+mod corpse;
 mod enemy;
 mod kinematics;
 mod motion;
@@ -14,6 +15,7 @@ use bevy::prelude::*;
 pub(in crate::character) use self::ability::Allies;
 use self::animation::{AnimationSheet, CharacterAnimationState, FrameCursor, HeldWeapon};
 pub(in crate::character) use self::animation::{CharacterSheet, FacesTarget, WeaponSheets};
+pub(in crate::character) use self::corpse::BodyCollider;
 pub(in crate::character) use self::kinematics::{BlockedState, physical_collider};
 use crate::prelude::*;
 
@@ -23,6 +25,7 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::brain::{BehaviorScoreExplanation, ClearBrain, FreezeBrain, StepBrain};
     pub use super::brain::{Brain, ScoreTrace};
+    pub use super::corpse::Corpse;
     pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, SpawnEnemies};
     pub use super::kinematics::{
         FacingDirection, InterruptionState, Kinematics, KnockedBack, Vision,
@@ -55,7 +58,9 @@ pub(super) fn plugin(app: &mut App) {
         perception::plugin,
     ));
 
-    app.add_observer(ability::on_ability_added);
+    app.add_observer(ability::on_ability_added)
+        .add_observer(corpse::on_defeated_fall)
+        .add_systems(Update, corpse::fall_and_lie.in_set(SimulationSystems::Derive));
 
     app.add_systems(
         FixedUpdate,
