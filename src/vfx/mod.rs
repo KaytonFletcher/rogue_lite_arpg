@@ -3,9 +3,9 @@
 //! ```text
 //! DamageDealt ─▶ blows.rs (sparks, flecks) ─┐
 //! steps, lunges, falls ─▶ dust.rs           ├─▶ Particles::throw ─▶ particles.rs ─┐
-//! spells ─▶ spells.rs (trail, impact)       │                                    ├─▶ specks.rs
-//! Emitter on any entity ────────────────────┘                                    │   (sprites)
-//! water, ash, leaves, smoke, critters (world/map) ─▶ Specks::draw ───────────────┘
+//! spells ─▶ spells.rs (trail, impact)       │                                     ├─▶ specks.rs
+//! Emitter on any entity ────────────────────┘                                     │   (sprites)
+//! water, ash, leaves, smoke, critters (world/map) ─▶ Specks::draw ────────────────┘
 //! DamageDealt, Healed ─▶ numbers.rs    drops ─▶ toss.rs
 //! ```
 //!
