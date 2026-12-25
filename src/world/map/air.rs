@@ -1,6 +1,6 @@
 //! Ash falling over burnt ground, in depths: fine flakes low over the land, bigger ones nearer to
-//! the eye that pass by faster, and scraps of soot and live embers streaming between them. The deeper into the
-//! ashland, the thicker it falls.
+//! the eye that pass by faster, and scraps of soot and live embers streaming between them. The
+//! deeper into the ashland, the thicker it falls.
 
 use bevy::prelude::*;
 
@@ -152,14 +152,14 @@ fn drop_ash(
             *place = seen.min + (*place - seen.min).rem_euclid(size);
             // Each flake shows from its own share of burnt land on.
             if burnt.at(*place, &coordinates) * count as f32 > index as f32 {
-                let side = (seconds * 5.0 + turn * 3.0) as usize % depth.sizes.len();
+                let turned = (seconds * 5.0 + turn * 3.0) as usize % depth.sizes.len();
                 let flicker = if depth.glows {
                     (seconds * 7.0 + turn * 2.3) as usize
                 } else {
                     0
                 };
                 let color = depth.colors[(index + flicker) % depth.colors.len()];
-                specks.draw(*place, depth.sizes[side], ASH_Z, color);
+                specks.draw(*place, depth.sizes[turned], ASH_Z, color);
             }
         }
     }

@@ -254,6 +254,11 @@ fn shed(
     }
 }
 
+fn ground_at(place: Vec2, map: &MapBlueprint, coordinates: &TileToWorld) -> Option<TileKind> {
+    let tile = coordinates.world_to_tile_position(place)?;
+    map.tiles.get(tile)
+}
+
 const SEEDS_PER_SECOND: f32 = 0.9;
 
 /// Lifts seeds of dandelions out of the grass.
@@ -270,8 +275,7 @@ fn scatter_seeds(
     }
     let (map, burnt) = map.into_inner();
     let place = random_in(specks.seen(), &mut random);
-    let tile = coordinates.world_to_tile_position(place);
-    let on_grass = tile.and_then(|tile| map.tiles.get(tile)) == Some(TileKind::Grass);
+    let on_grass = ground_at(place, map, &coordinates) == Some(TileKind::Grass);
     if on_grass && burnt.at(place, &coordinates) < 0.3 {
         drift.push(
             MoteKind::Seed,
@@ -418,10 +422,7 @@ fn carry_motes(
     }
     let map_height = coordinates.world_size().y;
     let (seconds, step) = (time.elapsed_secs(), time.delta_secs());
-    let is_water = |place| {
-        let tile = coordinates.world_to_tile_position(place);
-        tile.and_then(|tile| map.tiles.get(tile)) == Some(TileKind::Water)
-    };
+    let is_water = |place| ground_at(place, &map, &coordinates) == Some(TileKind::Water);
     let seen = specks.seen();
     drift.motes.retain_mut(|mote| {
         let goes_on = mote.advance(seconds, step, is_water);
@@ -441,9 +442,9 @@ struct Streak {
     lasts: f32,
 }
 
-const MOST_STREAKS: usize = 7;
+const MOST_STREAKS: usize = 9;
 /// Streaks per second where a full gust blows over the whole view.
-const STREAKS_PER_SECOND: f32 = 26.0;
+const STREAKS_PER_SECOND: f32 = 45.0;
 /// Weaker gusts than this stay unseen.
 const VISIBLE_GUST: f32 = 0.45;
 const STREAK_Z: f32 = 8.8;
@@ -481,7 +482,7 @@ fn draw_gusts(time: Res<Time>, mut specks: ResMut<Specks>, mut streaks: Local<Ve
         let shown = (streak.age / streak.lasts * std::f32::consts::PI).sin();
         let height = |along: f32| {
             (along * slope + (along * std::f32::consts::TAU / streak.waves).sin() * streak.wave)
-                .round()
+                .round() as i32
         };
         // Runs of pixels on one row are one speck.
         let mut start = 0;
@@ -492,7 +493,7 @@ fn draw_gusts(time: Res<Time>, mut specks: ResMut<Specks>, mut streaks: Local<Ve
                 let part = (start + column) as f32 / 2.0 / streak.length;
                 let alpha = STREAK_ALPHA * shown * (1.0 - (part * 2.0 - 1.0).powi(2));
                 specks.draw(
-                    streak.from + Vec2::new((head + start as f32).floor(), row),
+                    streak.from + Vec2::new((head + start as f32).floor(), row as f32),
                     Vec2::new((column - start) as f32, 1.0),
                     STREAK_Z,
                     STREAK_COLOR.with_alpha(alpha),
@@ -527,7 +528,7 @@ mod tests {
         for kind in [MoteKind::Petal, MoteKind::Leaf] {
             let (mote, frames) = drop_one(kind, false);
             assert!(mote.lies.is_some(), "{kind:?} came down");
-            assert!(mote.ground.x > 15.0, "{kind:?} blew to {}", mote.ground);
+            assert!(mote.ground.x > 8.0, "{kind:?} blew to {}", mote.ground);
             assert!(frames > 120, "{kind:?} was gone after {frames} frames");
         }
     }

@@ -58,7 +58,7 @@ fn weather_of(zone: Zone) -> Weather {
             shade: LinearRgba::rgb(0.54, 0.57, 0.62),
             wisp: LinearRgba::rgb(1.18, 1.18, 1.17),
             smoke: LinearRgba::rgb(0.68, 0.67, 0.68),
-            clear_below: 0.53,
+            clear_below: 0.57,
         },
     }
 }
@@ -136,7 +136,8 @@ const BURNT_REACH: i32 = 9;
 impl BurntLand {
     pub(super) fn new(ash: &TileGrid<u8>) -> Self {
         let last = ash.size().as_ivec2() - IVec2::ONE;
-        // A square average is a row average of column averages. Land past the edge is like the edge.
+        // A square average is a row average of column averages. Past the edge it is like at the
+        // edge.
         let blur = |from: &TileGrid<u8>, along: IVec2| {
             let mut to = from.clone();
             for (tile, _) in from.iter() {
