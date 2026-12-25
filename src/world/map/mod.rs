@@ -14,6 +14,7 @@
 //!   │                        tile_atlas.png): ground marks, the cell grid (walls, wood, void)
 //!   │                        and haze above characters (picked in tile_appearance.rs)
 //!   spawn_colliders    ─▶ merged Static rects over blocking runs (Wall/Water/DeadZone)
+//!   spawn_props        ─▶ prop sprites, baked shadow layer, colliders (props/)
 //!   spawn_placements   ─▶ player transform │ SpawnEnemies/Npcs/Chests │ portal Exit
 //!   TileToWorld: tile ◄──► world conversions (single source of truth)
 //! ```
@@ -31,6 +32,9 @@
 //! - Structures are glyph grids (: = transparent, letters = placements over floor); builtin
 //!   features (`EmptySquare`, `Pond`, ...) are picked by reserved kind name and share footprint
 //!   reservation. Portals sit one tile inside a solid wall border; no doorway is carved.
+//! - Props (trees, houses, clutter) come from structures' `props` lists and from landscapes such as
+//!   `Moor`; `props.ron` holds what each one looks like, blocks and casts. The border of a map with
+//!   a landscape is `Thicket` (forest) and `Water` instead of `Wall`.
 //! - `validate()` (single `PlayerStart`, at least one `Exit`, solid border, spawnable disjoint
 //!   placements) runs at generation time; startup additionally rebuilds seeds 0..=8 per recipe as a
 //!   smoke test.
@@ -42,7 +46,10 @@ mod build;
 mod cart_ruts;
 mod ground;
 mod ground_pieces;
+mod moor;
 mod placement;
+mod props;
+mod reach;
 mod recipe;
 mod recipe_catalog;
 mod spawn;
@@ -52,8 +59,7 @@ mod tiles;
 
 use ::bevy::prelude::*;
 
-#[cfg(feature = "dev")]
-pub use self::blueprint::MapBlueprint;
+pub use self::blueprint::{MapBlueprint, Zone};
 pub use self::build::{MapRequest, NextMap};
 #[cfg(feature = "dev_tools")]
 pub use self::recipe::MapRecipe;
@@ -62,5 +68,5 @@ pub use self::recipe_catalog::RecipeCatalog;
 pub use self::spawn::{TILE_SIZE, TileToWorld};
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((build::plugin, ground::plugin, spawn::plugin));
+    app.add_plugins((build::plugin, ground::plugin, props::plugin, spawn::plugin));
 }

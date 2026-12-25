@@ -5,6 +5,8 @@ assets/tilesets/tile_atlas.png -filter -diff -merge binary
 # Ground sheets built by tools/tileset/build_ground.py, one folder per zone.
 assets/tilesets/ground/**/*.png -filter -diff -merge binary
 tools/tileset/**/*.png -filter -diff -merge binary
+# Prop sheets built by tools/art/pack_props.py.
+assets/props/*.png -filter -diff -merge binary
 tools/art/**/*.png -filter -diff -merge binary
 # Character sheets built by tools/sprites/lpc_sheet.py; kept out of LFS so cloud sessions can push them.
 assets/player/knight_*.png -filter -diff -merge binary

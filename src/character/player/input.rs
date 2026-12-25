@@ -1,4 +1,3 @@
-use bevy::color::palettes::css::WHITE;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowFocused};
 use bevy_enhanced_input::prelude::*;
@@ -160,16 +159,16 @@ fn on_use_offhand_complete(use_offhand: On<Complete<UseOffhand>>, mut actions: A
 #[derive(Component, Default, Clone)]
 pub struct PlayerAim;
 
-/// The reticle the player aims with, a white ring offset from the player.
+/// The reticle the player aims with, a thin bone ring offset from the player.
 pub(super) fn player_aim() -> impl Scene {
     let mut reticle = GizmoAsset::default();
-    reticle.circle_2d(Vec2::ZERO, 6., WHITE);
+    reticle.circle_2d(Vec2::ZERO, 4., Color::srgba_u8(205, 194, 184, 170));
 
     bsn! {
         PlayerAim
         Gizmo {
             handle: asset_value(reticle),
-            line_config: GizmoLineConfig { width: 4.0 },
+            line_config: GizmoLineConfig { width: 2.0 },
         }
     }
 }

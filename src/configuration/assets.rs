@@ -11,6 +11,7 @@ pub(super) fn plugin(app: &mut App) {
             .load_collection::<SpriteAssets>()
             .load_collection::<SpriteSheetLayouts>()
             .load_collection::<TileAssets>()
+            .load_collection::<PropAssets>()
             .load_collection::<Shadows>()
             .load_collection::<GameIcons>(),
     );
@@ -144,6 +145,23 @@ pub struct TileAssets {
     pub ash_spread: Handle<Image>,
 }
 
+/// Prop sheets built by `tools/art/pack_props.py`; `config/props.ron` holds their layout.
+#[derive(AssetCollection, Resource)]
+pub struct PropAssets {
+    /// The village's muted colors, and the villagers.
+    #[asset(path = "props/home.png")]
+    pub home: Handle<Image>,
+    /// The same drawings half drained of color.
+    #[asset(path = "props/faded.png")]
+    pub faded: Handle<Image>,
+    /// Gothic redraws for ash ground.
+    #[asset(path = "props/war.png")]
+    pub war: Handle<Image>,
+    /// Ground shadows of every prop, read on the CPU to bake one shadow layer per map.
+    #[asset(path = "props/shadows.png")]
+    pub shadows: Handle<Image>,
+}
+
 #[derive(AssetCollection, Resource)]
 pub struct SpriteAssets {
     #[asset(path = "coin.png")]
@@ -200,12 +218,6 @@ pub struct SpriteAssets {
     pub fire_mage_enemy_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/bat.png")]
     pub bat_enemy_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/shop_keeper.png")]
-    pub shop_keeper_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/game_guide.png")]
-    pub game_guide_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/stat_trainer.png")]
-    pub stat_trainer_sprite_sheet: Handle<Image>,
 }
 
 #[derive(AssetCollection, Resource)]

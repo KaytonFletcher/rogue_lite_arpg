@@ -6,11 +6,12 @@ use bevy_ecs_tilemap::prelude::*;
 
 use super::blueprint::{MapBlueprint, PlacementKind};
 use super::ground::{GroundSheets, spawn_ground};
+use super::props::spawn_props;
 use super::tile_appearance::{HAZE_FRAMES, cell_piece, dual_size, haze_piece, mark_piece};
 use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
 use crate::prelude::*;
 use crate::world::chest::SpawnChests;
-use crate::world::portal::portal;
+use crate::world::portal::{portal, way_out};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins(TilemapPlugin);
@@ -21,6 +22,7 @@ pub(super) fn plugin(app: &mut App) {
             set_tile_to_world_map_size,
             populate_map_tiles,
             spawn_colliders,
+            spawn_props,
             spawn_placements,
             transition_to_playing,
         )
@@ -180,13 +182,14 @@ impl MapLayers<'_, '_, '_> {
 /// Collider marker for map geometry that is removed when gameplay ends.
 #[derive(Component, Default, Clone)]
 #[require(DespawnOnExit::<AppState>(AppState::Playing))]
-struct MapCollider;
+pub(super) struct MapCollider;
 
 fn spawn_colliders(
     mut commands: Commands,
     blueprint: Single<&MapBlueprint>,
     coordinates: Res<TileToWorld>,
 ) {
+    fence_map(&mut commands, coordinates.map_size);
     for rect in derive_collider_rects(&blueprint.tiles) {
         let (position, size) = coordinates.tile_rectangle_to_world_rectangle(rect);
 
@@ -200,6 +203,30 @@ fn spawn_colliders(
                 GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
             )
         });
+    }
+}
+
+/// Walls just past the map's edges, so roads and rivers can run right up to them.
+fn fence_map(commands: &mut Commands, map_size: UVec2) {
+    let map = (map_size * TILE_SIZE).as_vec2();
+    let thickness = TILE_SIZE as f32;
+    let reach = (map + thickness) / 2.0;
+    for (position, size) in [
+        (Vec2::new(-reach.x, 0.0), Vec2::new(thickness, map.y)),
+        (Vec2::new(reach.x, 0.0), Vec2::new(thickness, map.y)),
+        (Vec2::new(0.0, -reach.y), Vec2::new(map.x, thickness)),
+        (Vec2::new(0.0, reach.y), Vec2::new(map.x, thickness)),
+    ] {
+        commands.spawn((
+            MapCollider,
+            RigidBody::Static,
+            Collider::rectangle(size.x, size.y),
+            Transform::from_translation(position.extend(ZLayer::OnGround.z())),
+            CollisionLayers::new(
+                GameCollisionLayer::HighObstacle,
+                GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
+            ),
+        ));
     }
 }
 
@@ -283,7 +310,6 @@ fn spawn_placements(
 ) -> Result {
     let mut player_transform = player.single_mut()?;
     let mut enemies = Vec::new();
-    let mut npcs = Vec::new();
     let mut chests = Vec::new();
 
     for placement in &blueprint.placements {
@@ -300,24 +326,22 @@ fn spawn_placements(
                     kind: *enemy_kind,
                 });
             }
-            PlacementKind::Npc(npc_kind) => {
-                npcs.push(NpcSpawn {
-                    position: world_spawn_position,
-                    kind: *npc_kind,
-                });
-            }
+            // `spawn_props` puts the villager who does this work here.
+            PlacementKind::Npc(_) => {}
             PlacementKind::Chest => chests.push(world_spawn_position),
             PlacementKind::Exit => {
-                commands.spawn_scene(portal(&sprites, world_spawn_position));
+                // Maps dressed with props show their own way out: a dock, a broken gate.
+                if blueprint.props.is_empty() {
+                    commands.spawn_scene(portal(&sprites, world_spawn_position));
+                } else {
+                    commands.spawn_scene(way_out(world_spawn_position));
+                }
             }
         }
     }
 
     if !enemies.is_empty() {
         commands.trigger(SpawnEnemies(enemies));
-    }
-    if !npcs.is_empty() {
-        commands.trigger(SpawnNpcs(npcs));
     }
     if !chests.is_empty() {
         commands.trigger(SpawnChests(chests));

@@ -30,7 +30,7 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::motion::MotionSources;
     pub use super::motion::{MotionKey, RunningMotion, Wander, WanderProgress};
-    pub use super::npc::{Npc, NpcKind, NpcSpawn, SpawnNpcs};
+    pub use super::npc::{EmployNpc, Npc, NpcKind};
     #[cfg(feature = "dev")]
     pub use super::perception::{KnownTargets, TargetInfo};
     #[cfg(feature = "dev_tools")]

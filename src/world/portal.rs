@@ -32,14 +32,30 @@ pub(super) fn portal(sprites: &SpriteAssets, position: Vec2) -> impl Scene {
     }
 }
 
+/// A portal with no door of its own, for exits that the map's props already show.
+pub fn way_out(position: Vec2) -> impl Scene {
+    bsn! {
+        Portal
+        Transform::from_translation({position.extend(ZLayer::OnGround.z())})
+    }
+}
+
 fn enter_portal(
     portal_query: Query<&CollidingEntities, With<Portal>>,
     player_collider: Single<Entity, With<PlayerInteractionRadius>>,
+    map: Single<&MapBlueprint>,
     mut next_map: NextMap,
 ) -> Result {
     for portal_colliding_entities in &portal_query {
         if portal_colliding_entities.contains(&*player_collider) {
-            return next_map.set(MapRequest::Weighted);
+            let request =
+                map.next
+                    .clone()
+                    .map_or(MapRequest::Weighted, |recipe| MapRequest::Named {
+                        recipe,
+                        seed: None,
+                    });
+            return next_map.set(request);
         }
     }
 
