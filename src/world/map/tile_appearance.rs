@@ -141,6 +141,7 @@ pub(super) fn cell_piece(tiles: &TileGrid<TileKind>, seed: u64, tile: IVec2) -> 
         | TileKind::Thicket
         | TileKind::Water
         | TileKind::Deck
+        | TileKind::Pit
         | TileKind::Cobblestone => None,
     }
 }

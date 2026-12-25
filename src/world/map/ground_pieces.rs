@@ -64,6 +64,7 @@ impl Surface {
             TileKind::Grass | TileKind::Thicket => Some(Self::Grass),
             TileKind::Water
             | TileKind::Deck
+            | TileKind::Pit
             | TileKind::Wall
             | TileKind::Wood
             | TileKind::DeadZone => None,

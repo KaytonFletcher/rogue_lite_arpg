@@ -30,6 +30,10 @@ pub struct MapBlueprint {
     pub tiles: TileGrid,
     /// Ground marks (fissures, scorch) drawn over the terrain. Purely visual.
     pub marks: TileGrid<Option<GroundMark>>,
+    /// How far ash has covered the ground, 0 (none) to 255 (all of it). Purely visual.
+    /// Neighbouring tiles should differ little: the ground blends between them and breaks the
+    /// middle values into splotches.
+    pub ash: TileGrid<u8>,
     /// Cells under low haze, drawn above characters. Purely visual.
     pub haze: TileGrid<bool>,
     /// Entity placements associated with this map.
@@ -52,6 +56,7 @@ impl MapBlueprint {
             zone,
             tiles,
             marks: TileGrid::new(map_size, None),
+            ash: TileGrid::new(map_size, 0),
             haze: TileGrid::new(map_size, false),
             placements: Vec::new(),
             recipe,

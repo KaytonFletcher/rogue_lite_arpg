@@ -225,12 +225,14 @@ pub enum TileKind {
     Deck,
     /// Forest edge. The ground draws it as grass, but it blocks movement and spawns.
     Thicket,
+    /// Torn hole in the war ground, black all the way down. Blocks movement and spawns.
+    Pit,
 }
 
 impl TileKind {
     /// Every tile kind. `from_glyph` searches this list, so a new kind must be added here
     /// as well as to `glyph`.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Wood,
         Self::Ground,
         Self::Grass,
@@ -241,6 +243,7 @@ impl TileKind {
         Self::Mud,
         Self::Deck,
         Self::Thicket,
+        Self::Pit,
     ];
 
     /// Returns the glyph used to encode this tile.
@@ -256,6 +259,7 @@ impl TileKind {
             Self::Mud => 'm',
             Self::Deck => '=',
             Self::Thicket => '%',
+            Self::Pit => 'o',
         }
     }
 
@@ -275,7 +279,7 @@ impl TileKind {
     pub fn blocks_ground(self) -> bool {
         matches!(
             self,
-            Self::Wall | Self::Water | Self::DeadZone | Self::Thicket
+            Self::Wall | Self::Water | Self::DeadZone | Self::Thicket | Self::Pit
         )
     }
 
