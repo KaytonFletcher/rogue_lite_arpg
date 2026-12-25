@@ -1,4 +1,5 @@
 mod action_bar;
+mod hud_fade;
 mod input;
 mod interact;
 mod progression;
@@ -24,6 +25,7 @@ const PLAYER_LEVEL_REQUIREMENT_MULTIPLIER: f32 = 2.0;
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
         action_bar::plugin,
+        hud_fade::plugin,
         input::plugin,
         interact::plugin,
         progression::plugin,

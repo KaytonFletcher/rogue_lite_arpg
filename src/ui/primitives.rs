@@ -3,16 +3,15 @@ use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::Button;
 
+use super::art::{OUTLINE_COLOR, pixel_font, repeated_art};
 use crate::prelude::*;
 
-use super::art::{OUTLINE_COLOR, pixel_font, repeated_art};
-
 /// Dims the game behind a menu.
-pub const BACKGROUND_COLOR: Color = Color::srgba_u32(0x0C_0A0E_B3);
+pub const BACKGROUND_COLOR: Color = Color::srgba_u32(0x0C0A_0EB3);
 /// Translucent fill behind rows inside a panel.
-pub const ROW_COLOR: Color = Color::srgba_u32(0x49_3326_66);
+pub const ROW_COLOR: Color = Color::srgba_u32(0x4933_2666);
 /// A row under the cursor.
-pub const ROW_HOVER_COLOR: Color = Color::srgba_u32(0x7E_654F_80);
+pub const ROW_HOVER_COLOR: Color = Color::srgba_u32(0x7E65_4F80);
 /// The river at night, behind screens that show no world.
 pub(super) const NIGHT_COLOR: Color = Color::srgb_u32(0x03_0C15);
 

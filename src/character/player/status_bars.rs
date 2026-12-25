@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use super::action_bar::{self, action_bar};
+use super::hud_fade::FadesOverPlayer;
 use crate::interval::fraction_of_max;
 use crate::prelude::*;
 
@@ -81,13 +82,15 @@ impl AttributeBar {
     }
 }
 
-/// The part of a bar that is still full.
-#[derive(Component, Default, Clone)]
-struct BarFill;
-
-/// The amount just lost, behind the fill.
-#[derive(Component, Default, Clone)]
-struct BarTail;
+/// The two strips in an [`AttributeBar`].
+#[derive(Component, Default, Clone, Copy, PartialEq, Eq)]
+enum BarStrip {
+    /// What is left of the attribute.
+    #[default]
+    Fill,
+    /// The amount just lost, behind the fill.
+    Tail,
+}
 
 /// Darkens the health bar between heartbeats when health is low.
 #[derive(Component, Default, Clone)]
@@ -110,46 +113,27 @@ const HEARTBEAT_SECONDS: f32 = 1.3;
 /// When the two bright beats of a heartbeat start, and how long each lasts.
 const BEAT_STARTS: [f32; 2] = [0.0, 0.26];
 const BEAT_SECONDS: f32 = 0.14;
-const LOW_HEALTH_SHADE_COLOR: Color = Color::srgba_u32(0x16_0A05_80);
+const LOW_HEALTH_SHADE_COLOR: Color = Color::srgba_u32(0x160A_0580);
 
-/// How one attribute's bar looks: its frame, and its fills in `ui/fills.png`. In art pixels,
-/// from `tools/ui/build_ui.py`.
-#[derive(Clone, Copy)]
-struct BarLook {
-    frame: &'static str,
-    frame_height: f32,
-    /// The hollow in the frame the fill runs in.
-    hollow_top: f32,
-    hollow_height: f32,
-    fill: FillLook,
-    tail: FillLook,
-}
-
-/// Index of a pair of columns in `ui/fills.png`: the fill, and the lit column that ends it.
-#[derive(Clone, Copy)]
-struct FillLook(f32);
-
-const HEALTH_LOOK: BarLook = BarLook {
-    frame: "ui/health_frame.png",
-    frame_height: 14.0,
-    hollow_top: 4.0,
-    hollow_height: 6.0,
-    fill: FillLook(0.0),
-    tail: FillLook(2.0),
-};
-const MANA_LOOK: BarLook = BarLook {
-    frame: "ui/breath_frame.png",
-    frame_height: 12.0,
-    hollow_top: 4.0,
-    hollow_height: 4.0,
-    fill: FillLook(1.0),
-    tail: FillLook(3.0),
-};
-const EXPERIENCE_FILL: FillLook = FillLook(4.0);
-
-/// What the bar frames take up left and right of the hollow.
+// Sizes in `assets/ui/`, in art pixels, from `tools/ui/build_ui.py`.
+/// What an attribute bar's frame takes up left and right of the hollow.
 const FRAME_LEFT_PIXELS: f32 = 18.0;
 const FRAME_RIGHT_PIXELS: f32 = 8.0;
+/// How far below a frame's upper edge its hollow starts, in every frame.
+const HOLLOW_TOP_PIXELS: f32 = 4.0;
+const HEALTH_HOLLOW_HEIGHT: f32 = 6.0;
+const MANA_HOLLOW_HEIGHT: f32 = 4.0;
+const EXPERIENCE_HOLLOW: Vec2 = Vec2::new(100.0, 3.0);
+
+/// The pairs of columns in `ui/fills.png`: a strip's body, and the lit column that ends it.
+#[derive(Clone, Copy)]
+enum StripArt {
+    Health,
+    Mana,
+    LostHealth,
+    LostMana,
+    Experience,
+}
 
 pub(super) fn spawn_player_overlay(mut commands: Commands) {
     commands.spawn_scene(bsn! {
@@ -162,28 +146,41 @@ pub(super) fn spawn_player_overlay(mut commands: Commands) {
         }
         Children [
             // Top left container for health and mana bars
+            FadesOverPlayer
             Node {
-                width: percent(100),
+                align_self: AlignSelf::FlexStart,
                 flex_direction: FlexDirection::Column,
                 row_gap: art_px(2.0),
             }
             Children [
                 HealthBar
-                @attribute_bar(HEALTH_LOOK)
+                @attribute_bar(
+                    "ui/health_frame.png",
+                    StripArt::Health,
+                    StripArt::LostHealth,
+                    HEALTH_HOLLOW_HEIGHT,
+                )
+                Node { height: art_px(14.0) }
                 Children [
                     LowHealthShade
                     Node {
                         position_type: PositionType::Absolute,
                         left: art_px(FRAME_LEFT_PIXELS),
                         right: art_px(FRAME_RIGHT_PIXELS),
-                        top: art_px({HEALTH_LOOK.hollow_top}),
-                        height: art_px({HEALTH_LOOK.hollow_height}),
+                        top: art_px(HOLLOW_TOP_PIXELS),
+                        height: art_px(HEALTH_HOLLOW_HEIGHT),
                     }
                     BackgroundColor(Color::NONE)
                 ]
                 --
                 ManaBar
-                @attribute_bar(MANA_LOOK)
+                @attribute_bar(
+                    "ui/breath_frame.png",
+                    StripArt::Mana,
+                    StripArt::LostMana,
+                    MANA_HOLLOW_HEIGHT,
+                )
+                Node { height: art_px(12.0) }
             ]
             --
             @spacer()
@@ -203,43 +200,46 @@ pub(super) fn spawn_player_overlay(mut commands: Commands) {
     });
 }
 
-/// A framed bar showing an attribute, with a pale tail for the amount just lost.
-fn attribute_bar(look: BarLook) -> impl Scene {
+/// A bar showing an attribute, with a pale tail for the amount just lost.
+fn attribute_bar(
+    frame: &'static str,
+    fill: StripArt,
+    tail: StripArt,
+    hollow_height: f32,
+) -> impl Scene {
     let ends = BorderRect {
         min_inset: Vec2::new(FRAME_LEFT_PIXELS, 0.0),
         max_inset: Vec2::new(FRAME_RIGHT_PIXELS, 0.0),
     };
-    let BarLook {
-        hollow_top,
-        hollow_height,
-        ..
-    } = look;
     bsn! {
         AttributeBar
-        @sliced_art(look.frame, ends)
-        Node { height: art_px({look.frame_height}) }
+        @sliced_art(frame, ends)
         Children [
-            BarFill
-            @bar_fill(look.fill, hollow_top, hollow_height)
-            Node { left: art_px(FRAME_LEFT_PIXELS) }
+            ~BarStrip::Fill
+            @strip(fill, FRAME_LEFT_PIXELS, hollow_height)
             --
-            BarTail
-            @bar_fill(look.tail, hollow_top, hollow_height)
+            ~BarStrip::Tail
+            @strip(tail, FRAME_LEFT_PIXELS, hollow_height)
         ]
     }
 }
 
 /// A strip of `ui/fills.png` in a bar's hollow, closed by a lit column at its right end.
-fn bar_fill(FillLook(index): FillLook, top: f32, height: f32) -> impl Scene {
-    let column = |offset: f32| {
-        let left = 2.0 * index + offset;
-        Rect::new(left, 0.0, left + 1.0, height)
+fn strip(art: StripArt, left: f32, height: f32) -> impl Scene {
+    let column = |index: u8| {
+        Rect::from_corners(
+            Vec2::new(f32::from(index), 0.0),
+            Vec2::new(f32::from(index) + 1.0, height),
+        )
     };
-    let (body, end) = (column(0.0), column(1.0));
+    let body = column(art as u8 * 2);
+    let end = column(art as u8 * 2 + 1);
     bsn! {
         Node {
             position_type: PositionType::Absolute,
-            top: art_px(top),
+            left: art_px(left),
+            top: art_px(HOLLOW_TOP_PIXELS),
+            width: px(0),
             height: art_px(height),
             overflow: Overflow::clip(),
         }
@@ -279,20 +279,23 @@ fn track_mana(
 fn draw_attribute_bars(
     mut bars: Query<
         (&AttributeBar, &mut Node, &Children),
-        (Changed<AttributeBar>, Without<BarFill>, Without<BarTail>),
+        (Changed<AttributeBar>, Without<BarStrip>),
     >,
-    mut fills: Query<&mut Node, (With<BarFill>, Without<BarTail>)>,
-    mut tails: Query<&mut Node, (With<BarTail>, Without<BarFill>)>,
+    mut strips: Query<(&BarStrip, &mut Node)>,
 ) {
     for (bar, mut frame, children) in &mut bars {
         frame.width = art_px(FRAME_LEFT_PIXELS + bar.hollow_length() + FRAME_RIGHT_PIXELS);
         let (fill_length, tail_length) = bar.fill_and_tail_lengths();
         for &child in children {
-            if let Ok(mut fill) = fills.get_mut(child) {
-                fill.width = art_px(fill_length);
-            } else if let Ok(mut tail) = tails.get_mut(child) {
-                tail.left = art_px(FRAME_LEFT_PIXELS + fill_length);
-                tail.width = art_px(tail_length);
+            let Ok((strip, mut node)) = strips.get_mut(child) else {
+                continue;
+            };
+            match strip {
+                BarStrip::Fill => node.width = art_px(fill_length),
+                BarStrip::Tail => {
+                    node.left = art_px(FRAME_LEFT_PIXELS + fill_length);
+                    node.width = art_px(tail_length);
+                }
             }
         }
     }
@@ -326,28 +329,18 @@ fn dim_low_health(
     shade.set_if_neq(BackgroundColor(color));
 }
 
-/// Size of `ui/experience_frame.png`, a bone with a notch at every tenth, and of its hollow, in
-/// art pixels.
-const EXPERIENCE_FRAME_PIXELS: Vec2 = Vec2::new(114.0, 11.0);
-const EXPERIENCE_HOLLOW_LEFT: f32 = 7.0;
-const EXPERIENCE_HOLLOW_TOP: f32 = 4.0;
-const EXPERIENCE_HOLLOW_HEIGHT: f32 = 3.0;
-const EXPERIENCE_HOLLOW_LENGTH: f32 = 100.0;
-
+/// A bone with a notch at every tenth, filling as the player nears the next level.
 fn experience_bar() -> impl Scene {
     bsn! {
+        FadesOverPlayer
         ImageNode { image: "ui/experience_frame.png" }
         Node {
-            width: art_px(EXPERIENCE_FRAME_PIXELS.x),
-            height: art_px(EXPERIENCE_FRAME_PIXELS.y),
+            width: art_px(114.0),
+            height: art_px(11.0),
         }
         Children [
             ExperienceBar
-            @bar_fill(EXPERIENCE_FILL, EXPERIENCE_HOLLOW_TOP, EXPERIENCE_HOLLOW_HEIGHT)
-            Node {
-                left: art_px(EXPERIENCE_HOLLOW_LEFT),
-                width: px(0),
-            }
+            @strip(StripArt::Experience, 7.0, {EXPERIENCE_HOLLOW.y})
         ]
     }
 }
@@ -356,6 +349,6 @@ fn update_experience_bar(
     player: Single<&Player, Changed<Player>>,
     mut experience_bar: Single<&mut Node, With<ExperienceBar>>,
 ) {
-    let length = EXPERIENCE_HOLLOW_LENGTH * player.progress_to_next_level();
+    let length = EXPERIENCE_HOLLOW.x * player.progress_to_next_level();
     experience_bar.width = art_px(length.round());
 }
