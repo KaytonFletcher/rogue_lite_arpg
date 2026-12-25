@@ -4,6 +4,7 @@ use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::capture::Lockstep;
 use super::methods::{debug_name, parse_params};
 use crate::dev::ControlTime;
 use crate::prelude::*;
@@ -81,9 +82,17 @@ struct ScreenshotParams {
     path: String,
 }
 
-pub(super) fn take_screenshot(In(params): In<Option<Value>>, mut commands: Commands) -> BrpResult {
+pub(super) fn take_screenshot(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    lockstep: Option<ResMut<Lockstep>>,
+) -> BrpResult {
     let ScreenshotParams { path } = parse_params(params)?;
 
+    if let Some(mut lockstep) = lockstep {
+        lockstep.screenshot_path = Some(path);
+        return Ok(Value::Null);
+    }
     commands
         .spawn(Screenshot::primary_window())
         .observe(save_to_disk(path));
