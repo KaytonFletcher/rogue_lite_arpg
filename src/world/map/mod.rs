@@ -6,18 +6,16 @@
 //!                               ▼
 //! build_from_recipe(recipe, seed) ──▶ MapBlueprint { tiles, placements, recipe, seed }
 //!   │ PlaceRule::{Fixed, Random, NearStructure, Edge}
-//!   │ + PlaceContext { reserved, structure_centers_by_name, points, keep_clear }
+//!   │ + PlaceContext { reserved, structure_centers_by_name, points, keep_clear, occupied }
 //!   ▼ OnEnter(SpawnMap), chained:
-//!   populate_map_tiles ─▶ spawn_ground: dirt, mud, stone, grass, shore and river painted into
-//!   │                        one sprite per 512px chunk (ground.rs, pieces picked in
-//!   │                        ground_pieces.rs), then tilemap layer children (bevy_ecs_tilemap,
-//!   │                        tile_atlas.png): ground marks, the cell grid (walls, wood, void)
-//!   │                        and haze above characters (picked in tile_appearance.rs)
-//!   spawn_colliders    ─▶ merged Static rects over blocking runs (Wall/Water/DeadZone)
-//!   spawn_props        ─▶ prop sprites, baked shadow layer, colliders (props/)
+//!   populate_map_tiles ─▶ ground.rs paints dirt, mud, stone, grass, shore and river into one
+//!   │                        sprite per 512px chunk; tilemap layers (tile_appearance.rs) add
+//!   │                        ground marks, walls, wood, void, and haze above characters
+//!   spawn_colliders    ─▶ merged static rects over blocking runs, and a fence past the edges
+//!   spawn_props        ─▶ prop sprites, villagers, baked shadow layer, colliders (props/)
+//!   spawn_placements   ─▶ player transform │ SpawnEnemies/Chests │ portal Exit
 //!   (while playing)       water.rs: glints, laps, fish │ air.rs: ash, leaves │ props/: flames,
-//!                         smoke, gusts, crows, hens. Loose pixels go through `world::specks`
-//!   spawn_placements   ─▶ player transform │ SpawnEnemies/Npcs/Chests │ portal Exit
+//!                         smoke, gusts, crows, hens
 //!   TileToWorld: tile ◄──► world conversions (single source of truth)
 //! ```
 //!
@@ -64,7 +62,7 @@ mod water;
 
 use ::bevy::prelude::*;
 
-pub use self::blueprint::{MapBlueprint, Zone};
+pub use self::blueprint::MapBlueprint;
 pub use self::build::{MapRequest, NextMap};
 pub use self::footing::{Footing, Ground};
 #[cfg(feature = "dev_tools")]

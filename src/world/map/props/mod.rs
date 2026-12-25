@@ -242,10 +242,6 @@ impl PropSpec {
         }
     }
 
-    pub fn has_war_look(&self) -> bool {
-        self.war.is_some()
-    }
-
     /// Whether it moves about, and so carries its shadow along.
     fn is_mobile(&self) -> bool {
         self.motion.is_some() || self.critter.is_some()

@@ -1,7 +1,5 @@
-use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use super::PropMotion;
 use crate::prelude::*;
@@ -88,7 +86,6 @@ pub(super) fn glow_image() -> Image {
     for y in 0..SIDE {
         for x in 0..SIDE {
             let out = Vec2::new(x as f32 - middle, y as f32 - middle).length() / middle;
-            // The mock world's gradient stops.
             let strength = if out < 0.35 {
                 1.0.lerp(0.55, out / 0.35)
             } else if out < 0.7 {
@@ -99,17 +96,7 @@ pub(super) fn glow_image() -> Image {
             pixels.extend([255, 255, 255, (strength * 255.0) as u8]);
         }
     }
-    let mut image = Image::new(
-        Extent3d {
-            width: SIDE,
-            height: SIDE,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
+    let mut image = pixel_image(UVec2::splat(SIDE), pixels);
     image.sampler = ImageSampler::linear();
     image
 }

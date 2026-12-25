@@ -14,7 +14,7 @@ use bevy_tweening::TweeningPlugin;
 
 pub mod prelude {
     pub use super::assets::{
-        GroundFiles, PropAssets, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets,
+        PropAssets, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets, pixel_image,
     };
     pub use super::physics::GameCollisionLayer;
     pub use super::schedule::{
@@ -24,7 +24,7 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::view::CameraGizmos;
     pub use super::view::{
-        CHARACTER_FEET_POS_OFFSET, CameraShake, Lantern, YSort, ZLayer, point_light, shadow,
+        CHARACTER_FEET_POS_OFFSET, CameraShake, YSort, ZLayer, point_light, shadow,
     };
 }
 

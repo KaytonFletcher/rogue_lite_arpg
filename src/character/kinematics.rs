@@ -21,22 +21,15 @@ pub struct KnockedBack {
 }
 
 impl KnockedBack {
-    /// Shoves `distance` world units along `direction` over [`KNOCKBACK_SECONDS`].
-    pub fn new(direction: Vec2, distance: f32) -> Self {
+    /// Shoves `distance` world units along `direction` over [`KNOCKBACK_SECONDS`], and staggers for
+    /// `stagger` seconds.
+    pub fn new(direction: Vec2, distance: f32, stagger: f32) -> Self {
         // A linear fade covers half of the starting speed times the duration.
         let initial_speed = 2.0 * distance / KNOCKBACK_SECONDS;
         Self {
             initial_velocity: direction.normalize_or_zero() * initial_speed,
             timer: Timer::from_seconds(KNOCKBACK_SECONDS, TimerMode::Once),
-            stagger: Timer::from_seconds(KNOCKBACK_SECONDS, TimerMode::Once),
-        }
-    }
-
-    /// Staggers for `seconds` instead of as long as the shove lasts; zero only shoves.
-    pub fn with_stagger(self, seconds: f32) -> Self {
-        Self {
-            stagger: Timer::from_seconds(seconds.max(0.0), TimerMode::Once),
-            ..self
+            stagger: Timer::from_seconds(stagger.max(0.0), TimerMode::Once),
         }
     }
 

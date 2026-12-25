@@ -5,7 +5,6 @@ use rand::RngExt;
 
 use super::blueprint::MapBlueprint;
 use crate::prelude::*;
-use crate::world::specks::Specks;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, (drop_ash, drop_leaves).in_set(VfxSystems::Animate));
@@ -13,7 +12,7 @@ pub(super) fn plugin(app: &mut App) {
 
 /// Ash falls in front of everything but the UI.
 const ASH_Z: f32 = 9.0;
-/// One flake for this many square pixels of view, as thin as in the mock world.
+/// One flake for this many square pixels of view.
 const PIXELS_PER_FLAKE: f32 = 15_000.0;
 /// Ash cover, of 255, that a tile needs before flakes fall on it.
 const ASHEN: u8 = 120;
@@ -85,11 +84,15 @@ const LEAF_COLORS: [(u8, u8, u8); 4] =
 
 fn drop_leaves(
     time: Res<Time>,
+    map: Single<Ref<MapBlueprint>>,
     coordinates: Res<TileToWorld>,
     trees: Query<&Shedding>,
     mut specks: ResMut<Specks>,
     mut leaves: Local<Vec<Leaf>>,
 ) {
+    if map.is_added() {
+        leaves.clear(); // They fell from the last map's trees.
+    }
     let mut random = rand::rng();
     let seen = specks.seen();
     if leaves.len() < MOST_LEAVES && random.random::<f32>() < LEAVES_PER_SECOND * time.delta_secs()
@@ -113,7 +116,7 @@ fn drop_leaves(
         }
     }
 
-    let map_height = coordinates.map_size.y as f32 * coordinates.tile_size.y;
+    let map_height = coordinates.world_size().y;
     leaves.retain_mut(|leaf| {
         leaf.age += time.delta_secs();
         let air_time = (leaf.from.y - leaf.ground) / LEAF_FALL;

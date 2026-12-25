@@ -7,7 +7,7 @@ use super::{
     spawn_enemy_with_equipment,
 };
 use crate::character::ability::heal;
-use crate::character::animation::AnimationSheet;
+use crate::character::animation::{AnimationSheet, drawn_with_weapons};
 use crate::character::brain::{
     ATTACK_FINISHED, Action, Behavior, BrainDefinition, CommitPolicy, Consideration,
     ConsiderationInput, Curve, HAS_TARGET, IN_MAINHAND_REACH, MAINHAND, NO_TARGET, RETURN_TO_HOME,
@@ -254,16 +254,13 @@ pub(super) fn spawn_warrior(
 }
 
 fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
-    let sheet = CharacterSheet {
+    let sheets = WeaponSheets::sword_only(CharacterSheet {
         image: sprites.warrior_sprite_sheet.clone(),
         layout: sprite_layouts.three_quarter.clone(),
         clips: AnimationSheet::warrior(),
-    };
-    let sheets = WeaponSheets::sword_only(sheet);
+    });
     bsn! {
-        @atlas_sprite(sprites.warrior_sprite_sheet.clone(), sprite_layouts.three_quarter.clone())
-        ~AnimationSheet::warrior()
-        template(move |_| Ok(sheets.clone()))
+        @drawn_with_weapons(sheets)
         ~Kinematics::new(WARRIOR_SPEED)
         ~Health::new(WARRIOR_HEALTH)
         Mass(250.0)

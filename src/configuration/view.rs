@@ -18,7 +18,6 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<IntegerScale>();
     app.init_resource::<CameraShake>();
     app.add_systems(Update, fit_integer_scale);
-    app.add_systems(OnExit(AppState::SpawnMap), light_zone);
 
     // avian recommendeds ordering camera following logic in PostUpdate after transform prop
     app.add_systems(
@@ -103,10 +102,10 @@ fn ysort_transforms(
     mut transform_query: Query<(Entity, &mut Transform, &YSort)>,
     tile_to_world: Res<TileToWorld>,
 ) {
+    let map_height = tile_to_world.world_size().y;
     for (entity, mut transform, ysort) in &mut transform_query {
         let tiebreak = (entity.index_u32() % TIEBREAK_BUCKETS) as f32 * TIEBREAK_STEP;
         let foot_y = transform.translation.y + ysort.height_offset + tiebreak;
-        let map_height = tile_to_world.map_size.y as f32 * tile_to_world.tile_size.y;
 
         transform.translation.z = ysort.z - YSort::sort_depth(foot_y, map_height);
     }
@@ -177,7 +176,7 @@ fn camera() -> impl Scene {
         Camera2d
         projection
         FireflyConfig {
-            // `light_zone` sets the real ambient light when a map spawns.
+            // Plain daylight: the art shows in the colors it was painted in.
             ambient_color: Color::WHITE,
             ambient_brightness: 1.0,
             // Half-resolution lightmap with linear filtering: cheaper, and softens light edges
@@ -245,7 +244,10 @@ fn fit_integer_scale(
 ) {
     let physical_width = window.resolution.physical_width();
     let physical_height = window.resolution.physical_height();
-    if (physical_width, physical_height) == (scale.seen_width, scale.seen_height) {
+    // A minimized window or a hidden canvas has no height.
+    if physical_height == 0
+        || (physical_width, physical_height) == (scale.seen_width, scale.seen_height)
+    {
         return;
     }
     scale.seen_width = physical_width;
@@ -357,33 +359,8 @@ fn follow_player_with_camera(
 /// Moves a camera position so that the view stays on the map; a map smaller than the view is
 /// centered.
 fn keep_view_on_map(camera: Vec2, view: Vec2, map: &TileToWorld) -> Vec2 {
-    let map_size = map.map_size.as_vec2() * Vec2::from(map.tile_size);
-    let reach = ((map_size - view) / 2.0 - EDGE_MARGIN).max(Vec2::ZERO);
+    let reach = ((map.world_size() - view) / 2.0 - EDGE_MARGIN).max(Vec2::ZERO);
     camera.clamp(-reach, reach)
-}
-
-/// The light of a zone's day, and how bright the player's own lantern is in it.
-fn zone_light(zone: Zone) -> (Color, f32, f32) {
-    match zone {
-        // Plain daylight: the art shows in the colors it was painted in.
-        Zone::Village | Zone::Moor => (Color::WHITE, 1.0, 0.0),
-    }
-}
-
-/// The light the player carries, which only shows in the dark.
-#[derive(Component, Default, Clone)]
-pub struct Lantern;
-
-/// Sets the ambient light and the player's lantern for the map that just spawned.
-fn light_zone(
-    map: Single<&MapBlueprint>,
-    mut camera: Single<&mut FireflyConfig>,
-    mut lantern: Single<&mut PointLight2d, With<Lantern>>,
-) {
-    let (ambient_color, ambient_brightness, lantern_intensity) = zone_light(map.zone);
-    camera.ambient_color = ambient_color;
-    camera.ambient_brightness = ambient_brightness;
-    lantern.intensity = lantern_intensity;
 }
 
 /// Where the camera heads: [`TARGET_BIAS`] of the way from the player along `aim`, kept within

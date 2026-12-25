@@ -2,7 +2,8 @@
 
 use bevy::prelude::*;
 
-use super::particles::{Burst, Particles, Shape};
+use super::particles::{Burst, Particles};
+use super::specks::Shape;
 use crate::interval::Interval;
 use crate::prelude::*;
 

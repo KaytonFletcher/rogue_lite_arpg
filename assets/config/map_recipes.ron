@@ -24,7 +24,7 @@ RecipeFile(
         ],
     ),
     structures: {
-        // The mock world's village, laid out as drawn. North is forest, the river runs along the
+        // The home village. North is forest, the river runs along the
         // south, and the exit is the end of the dock.
         "Village": (
             floor: Grass,
@@ -295,7 +295,7 @@ RecipeFile(
                 ),
             ],
         ),
-        // The mock world from the edge of the village to the spring: farmland, then ash, the
+        // From the edge of the village to the spring: farmland, then ash, the
         // Kingdom's camp and the battlefield. The exit is the broken gate in the north-east.
         "Moor": (
             floor: Grass,
@@ -831,7 +831,7 @@ RecipeFile(
     ),
     dungeons: [
         (
-            // The first combat zone, drawn by hand after the mock world.
+            // The first combat zone, drawn by hand.
             name: "Moor",
             zone: Moor,
             weight: 20,
