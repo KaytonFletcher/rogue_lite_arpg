@@ -60,7 +60,10 @@ pub(super) fn plugin(app: &mut App) {
 
     app.add_observer(ability::on_ability_added)
         .add_observer(corpse::on_defeated_fall)
-        .add_systems(Update, corpse::fall_and_lie.in_set(SimulationSystems::Derive));
+        .add_systems(
+            Update,
+            corpse::fall_and_lie.in_set(SimulationSystems::Derive),
+        );
 
     app.add_systems(
         FixedUpdate,

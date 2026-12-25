@@ -154,8 +154,7 @@ pub(super) fn on_hurt_spray(
     mut particles: ResMut<Particles>,
     targets: Query<(&Transform, &Health, Option<&EnemyKind>)>,
 ) {
-    let (Some(direction), Ok((transform, health, kind))) =
-        (hit.direction, targets.get(hit.entity))
+    let (Some(direction), Ok((transform, health, kind))) = (hit.direction, targets.get(hit.entity))
     else {
         return;
     };
@@ -210,7 +209,13 @@ pub(super) fn spill_from_the_fallen(
         }
         if corpse.lands() {
             let trunk = center + corpse.trunk();
-            particles.throw_colored(&LANDING, dust_colors(ground.at(trunk)), trunk, 0.0, Vec2::ZERO);
+            particles.throw_colored(
+                &LANDING,
+                dust_colors(ground.at(trunk)),
+                trunk,
+                0.0,
+                Vec2::ZERO,
+            );
             let throw = Throw {
                 at: trunk,
                 height: 3.0,
@@ -419,7 +424,11 @@ fn pool(
     (
         Name::new("Pool"),
         sprite,
-        Transform::from_translation((trunk + POOL_ASIDE * Vec2::new(aside, 1.0)).round().extend(POOL_Z)),
+        Transform::from_translation(
+            (trunk + POOL_ASIDE * Vec2::new(aside, 1.0))
+                .round()
+                .extend(POOL_Z),
+        ),
         Wet {
             age: 0.0,
             steps,

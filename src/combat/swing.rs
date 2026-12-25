@@ -10,8 +10,9 @@ use bevy::prelude::*;
 use super::hitbox::HurtBox;
 use crate::prelude::*;
 use crate::tuning::{
-    COMBO_GAP, FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE, HIT_SHAKE_SECONDS,
-    HURT_JOLT, KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT, MOST_KICK,
+    COMBO_GAP, FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE,
+    HIT_SHAKE_SECONDS, HURT_JOLT, KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT,
+    MOST_KICK,
 };
 
 /// What a landed blow does besides damage.
@@ -386,11 +387,7 @@ pub(super) fn on_blow_landed_give_weight(
     let fight_goes_on = fighters.iter().any(|(health, transform, side)| {
         *side == CombatSide::Enemy
             && !health.is_dead()
-            && transform
-                .translation
-                .xy()
-                .distance(player.translation.xy())
-                < FIGHT_RANGE
+            && transform.translation.xy().distance(player.translation.xy()) < FIGHT_RANGE
     });
     if kills && !fight_goes_on {
         hit_stop.slow_down_after();
@@ -498,7 +495,10 @@ mod tests {
             .map(|swing| combo.next_is_heavy(&KNIGHT_SWORD, swing as f32 * 0.45))
             .collect();
         assert_eq!(blows, [false, false, true, false, false, true], "in a row");
-        assert!(!combo.next_is_heavy(&KNIGHT_SWORD, 9.0), "a pause breaks it");
+        assert!(
+            !combo.next_is_heavy(&KNIGHT_SWORD, 9.0),
+            "a pause breaks it"
+        );
         assert!(!combo.next_is_heavy(&KNIGHT_SWORD, 9.4), "second again");
     }
 

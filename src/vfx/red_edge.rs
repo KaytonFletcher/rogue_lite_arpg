@@ -4,10 +4,12 @@
 use bevy::prelude::*;
 
 use crate::prelude::*;
-use crate::tuning::HURT_EDGE_SECONDS;
+use crate::tuning::{BIG_HURT, HURT_EDGE_SECONDS, NEAR_DEATH};
 
-/// How far in the red reaches at each step, in art pixels, from the first moment to the last.
-const REACH: [f32; 3] = [52.0, 34.0, 18.0];
+/// How far in the red reaches at each step, in art pixels, from the first moment of a big blow to
+/// the last. An ordinary one starts at [`ORDINARY`].
+const REACH: [f32; 5] = [48.0, 36.0, 25.0, 16.0, 8.0];
+const ORDINARY: usize = 2;
 const NEAR: [u8; 4] = [0x32, 0x00, 0x06, 0xFF];
 const FAR: [u8; 4] = [0x6C, 0x00, 0x0D, 0xFF];
 /// Which pixels of every 4x4 go first as the red thins out, from 0 to 15.
@@ -17,6 +19,8 @@ const DITHER: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15,
 #[derive(Component, Default)]
 pub(super) struct RedEdge {
     left: f32,
+    /// The step it starts at.
+    first: usize,
     /// The art pixels of the view its pictures were made for.
     size: UVec2,
     steps: Vec<Handle<Image>>,
@@ -40,11 +44,14 @@ pub(super) fn spawn_edge(mut commands: Commands) {
 
 pub(super) fn on_player_hurt(
     hit: On<DamageDealt>,
-    players: Query<(), With<Player>>,
+    players: Query<&Health, With<Player>>,
     mut edge: Single<&mut RedEdge>,
 ) {
-    if hit.direction.is_some() && players.contains(hit.entity) {
+    if let (Some(_), Ok(health)) = (hit.direction, players.get(hit.entity)) {
+        let is_big =
+            hit.damage >= health.max_hp * BIG_HURT || health.hp < health.max_hp * NEAR_DEATH;
         edge.left = HURT_EDGE_SECONDS;
+        edge.first = if is_big { 0 } else { ORDINARY };
     }
 }
 
@@ -92,7 +99,7 @@ pub(super) fn show_edge(
         return;
     }
     let gone = 1.0 - edge.left / HURT_EDGE_SECONDS;
-    let step = (gone * REACH.len() as f32) as usize;
+    let step = edge.first + (gone * (REACH.len() - edge.first) as f32) as usize;
     if let Some(picture) = edge.steps.get(step)
         && shown.image != *picture
     {

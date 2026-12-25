@@ -38,12 +38,12 @@ pub mod prelude {
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((projectile::plugin, status_effects::plugin));
-    app.init_resource::<impact::HitStop>()
-        .add_systems(First, 
-            (impact::tick_hit_stop, impact::slow_time)
-                .chain()
-                .after(TimeSystems),
-        );
+    app.init_resource::<impact::HitStop>().add_systems(
+        First,
+        (impact::tick_hit_stop, impact::slow_time)
+            .chain()
+            .after(TimeSystems),
+    );
     #[cfg(feature = "dev_tools")]
     app.add_plugins(diagnostics::plugin);
 

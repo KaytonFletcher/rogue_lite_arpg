@@ -5,7 +5,9 @@ use serde::Deserialize;
 
 use super::{Enemy, bat, mage, risen, warrior};
 use crate::character::brain::{Brain, BrainDefinition, CAST_HYSTERESIS, CAST_MAX_RANGE};
-use crate::character::motion::{Chase, CrowdSense, Home, HomeArea, MotionCommands, ReturnToHome, Wander};
+use crate::character::motion::{
+    Chase, CrowdSense, Home, HomeArea, MotionCommands, ReturnToHome, Wander,
+};
 use crate::character::perception::{Camp, SightRay, Watching, group_into_camps};
 use crate::character::physical_collider;
 use crate::interval::Interval;

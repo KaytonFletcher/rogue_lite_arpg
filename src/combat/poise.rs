@@ -5,7 +5,9 @@ use bevy::prelude::*;
 
 use super::damage::Knockback;
 use crate::prelude::*;
-use crate::tuning::{COMMITTED_SHOVE, KILL_SHOVE, PROJECTILE_STAGGER_SECONDS, STAGGER_IMMUNITY_SECONDS};
+use crate::tuning::{
+    COMMITTED_SHOVE, KILL_SHOVE, PROJECTILE_STAGGER_SECONDS, STAGGER_IMMUNITY_SECONDS,
+};
 
 /// How firmly a character stands, and until when it can't be staggered again. The default feels
 /// every blow in full.

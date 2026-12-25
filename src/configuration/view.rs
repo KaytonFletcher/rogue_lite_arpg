@@ -319,10 +319,7 @@ impl CameraShake {
     /// the map's edge.
     fn offset(&mut self, real_delta: std::time::Duration) -> Vec2 {
         let kick = self.kick_offset(real_delta);
-        (self.jitter(real_delta) + kick).clamp(
-            Vec2::splat(-EDGE_MARGIN),
-            Vec2::splat(EDGE_MARGIN),
-        )
+        (self.jitter(real_delta) + kick).clamp(Vec2::splat(-EDGE_MARGIN), Vec2::splat(EDGE_MARGIN))
     }
 
     fn kick_offset(&mut self, real_delta: std::time::Duration) -> Vec2 {

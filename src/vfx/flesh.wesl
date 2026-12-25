@@ -57,7 +57,7 @@ fn blood_at(pixel: vec2<f32>, cell: f32) -> i32 {
         if length(away * vec2(0.8, 1.0)) < 0.6 + 1.7 * open + ragged * 0.9 - 0.5 {
             tone = max(tone, 2);
         }
-        // On its feet it bleeds down: one long run, and a shorter one beside it once it is wide open.
+        // On its feet it bleeds down: one long run, and a short one once wide open.
         if is_lying {
             continue;
         }
@@ -100,10 +100,8 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
             if brightness < 0.045 {
                 tone -= 1;
             }
-            color = vec4(
-                select(select(flesh.light.rgb, flesh.middle.rgb, tone < 3), flesh.dark.rgb, tone < 2),
-                color.a,
-            );
+            let wet = select(flesh.light.rgb, flesh.middle.rgb, tone < 3);
+            color = vec4(select(wet, flesh.dark.rgb, tone < 2), color.a);
         }
     }
     return get_final_color(color, mesh.instance_index);
