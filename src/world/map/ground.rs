@@ -15,6 +15,9 @@
 //!   dozen sprites.
 //! - A pixel of a sheet is drawn as it is, unless it has one of the colours in `keys.png`;
 //!   then that fill shows. Any sheet with the same piece order can be dropped in.
+//! - Where a map's `ash` field rises, the same shapes are painted from the `ash` sheets instead.
+//!   Ash settles on grass in splotches (`spread_mask.png` ranks how early each pixel goes);
+//!   earth, shore and river gray over in a few flat steps.
 //! - Edge pieces are read through a slow drift of a few pixels, so no border runs straight.
 //! - Collision stays on the cell grid (`spawn.rs`). Borders are drawn within about 8px of it.
 
@@ -25,9 +28,11 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::tasks::ComputeTaskPool;
 
 use super::blueprint::{MapBlueprint, Zone};
+use super::cart_ruts::CartRuts;
 use super::ground_pieces::{Cover, GroundCells, Piece, Surface};
 use super::spawn::TILE_SIZE;
 use super::tile_appearance::tile_variant;
+use super::tiles::TileGrid;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
@@ -58,16 +63,18 @@ enum Fill {
     River,
     DeepRiver,
     Channel,
+    Pit,
 }
 
 /// File names of the [`Fill`] pictures, in the same order.
-const FILL_FILES: [&str; 9] = [
-    "dirt", "grass", "mud", "stone", "silt", "water0", "water1", "water2", "water3",
+const FILL_FILES: [&str; 10] = [
+    "dirt", "grass", "mud", "stone", "silt", "water0", "water1", "water2", "water3", "pit",
 ];
 
 /// Sheets of edge pieces.
 #[derive(Clone, Copy, Debug)]
 enum EdgeSheet {
+    Pit,
     Depth,
     Shore,
     Grass,
@@ -76,7 +83,8 @@ enum EdgeSheet {
 }
 
 /// File names of the [`EdgeSheet`]s, in the same order.
-const EDGE_FILES: [&str; 5] = [
+const EDGE_FILES: [&str; 6] = [
+    "pit_edge",
     "depth_edge",
     "shore_edge",
     "grass_edge",
@@ -94,6 +102,17 @@ struct Layer {
     empty: Option<Fill>,
     /// Replaces every fill the sheet asks for, for a sheet shared by several layers.
     shows: Option<Fill>,
+    /// How ash takes the layer.
+    ash: AshTakes,
+}
+
+/// How ash settles on what a pixel shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AshTakes {
+    /// Splotch by splotch: a pixel is either clean or covered.
+    InSplotches,
+    /// By graying over a little at a time.
+    Slowly,
 }
 
 impl Layer {
@@ -104,6 +123,7 @@ impl Layer {
             full: Some(fill),
             empty: None,
             shows: None,
+            ash: AshTakes::InSplotches,
         }
     }
 
@@ -114,12 +134,21 @@ impl Layer {
             full: Some(fill),
             empty: None,
             shows: Some(fill),
+            ash: AshTakes::Slowly,
         }
     }
 }
 
 /// Every layer over the dirt, top to bottom.
-const LAYERS: [Layer; 7] = [
+const LAYERS: [Layer; 8] = [
+    Layer {
+        cover: Cover::Pit,
+        sheet: EdgeSheet::Pit,
+        full: Some(Fill::Pit),
+        empty: None,
+        shows: None,
+        ash: AshTakes::InSplotches,
+    },
     Layer::water(4, Fill::Channel),
     Layer::water(3, Fill::DeepRiver),
     Layer::water(2, Fill::River),
@@ -131,6 +160,7 @@ const LAYERS: [Layer; 7] = [
         full: None,
         empty: Some(Fill::Shallows),
         shows: None,
+        ash: AshTakes::Slowly,
     },
     // Stone over grass: its picture has clear gaps, and the turf shows between the slabs.
     Layer::land(Surface::Stone, EdgeSheet::Stone, Fill::Stone),
@@ -165,11 +195,13 @@ struct ZoneSheets {
     fills: Vec<Picture>,
     edges: Vec<Picture>,
     glint: Color,
+    /// Colour of cart ruts.
+    rut: [u8; 4],
 }
 
 impl ZoneSheets {
     fn read(files: &GroundFiles, images: &Assets<Image>) -> Result<Self> {
-        const FILLS: [Fill; 9] = [
+        const FILLS: [Fill; 10] = [
             Fill::Dirt,
             Fill::Grass,
             Fill::Mud,
@@ -179,6 +211,7 @@ impl ZoneSheets {
             Fill::River,
             Fill::DeepRiver,
             Fill::Channel,
+            Fill::Pit,
         ];
         let mut palette = Palette::default();
         let mut read = |name: &str| -> Result<Picture> {
@@ -193,8 +226,11 @@ impl ZoneSheets {
                 .map_err(|error| format!("ground sheet {name}.png: {error}").into())
         };
         let key_row = read("keys")?;
-        if key_row.pixels.len() <= FILLS.len() {
-            return Err("keys.png needs one pixel per fill and one for the glints".into());
+        let [.., glint, rut] = key_row.pixels[..] else {
+            return Err("keys.png is too short".into());
+        };
+        if key_row.pixels.len() != FILLS.len() + 2 {
+            return Err("keys.png needs one pixel per fill, then the glints and ruts".into());
         }
         let fills = FILL_FILES
             .iter()
@@ -208,13 +244,15 @@ impl ZoneSheets {
         for (fill, &index) in FILLS.into_iter().zip(&key_row.pixels) {
             keys[usize::from(index)] = Some(fill);
         }
-        let [red, green, blue, _] = palette.colors[usize::from(key_row.pixels[FILLS.len()])];
+        let [red, green, blue, _] = palette.colors[usize::from(glint)];
+        let rut = palette.colors[usize::from(rut)];
         Ok(Self {
             colors: palette.colors,
             keys,
             fills,
             edges,
             glint: Color::srgb_u8(red, green, blue),
+            rut,
         })
     }
 }
@@ -275,6 +313,11 @@ impl Palette {
 pub(super) struct GroundSheets {
     village: ZoneSheets,
     moor: ZoneSheets,
+    /// Painted in place of a zone's own sheets where ash lies.
+    ash: ZoneSheets,
+    /// How early ash takes each pixel, 0 first. Any share of the picture lies below that share
+    /// of 256.
+    ash_spread: Picture,
 }
 
 impl GroundSheets {
@@ -295,13 +338,28 @@ fn read_ground_sheets(
     commands.insert_resource(GroundSheets {
         village: ZoneSheets::read(&tiles.village_ground, &images)?,
         moor: ZoneSheets::read(&tiles.moor_ground, &images)?,
+        ash: ZoneSheets::read(&tiles.ash_ground, &images)?,
+        ash_spread: read_mask(&tiles.ash_spread, &images)?,
     });
-    for files in [&tiles.village_ground, &tiles.moor_ground] {
+    images.remove(&tiles.ash_spread);
+    for files in [&tiles.village_ground, &tiles.moor_ground, &tiles.ash_ground] {
         for handle in files.values() {
             images.remove(handle);
         }
     }
     Ok(())
+}
+
+/// Reads a gray picture as plain values.
+fn read_mask(handle: &Handle<Image>, images: &Assets<Image>) -> Result<Picture> {
+    let image = images.get(handle).ok_or("the ash mask is not loaded")?;
+    let data = image.data.as_ref().ok_or("the ash mask lost its pixels")?;
+    let texel = data.len() / (image.width() * image.height()) as usize;
+    Ok(Picture {
+        width: image.width(),
+        height: image.height(),
+        pixels: data.iter().step_by(texel.max(1)).copied().collect(),
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -315,22 +373,31 @@ const DRIFT: f32 = 4.0;
 const DRIFT_X_SALT: u32 = 91;
 const DRIFT_Y_SALT: u32 = 92;
 
+/// Flat steps in which earth and water gray over.
+const ASH_STEPS: f32 = 6.0;
+/// How far the spread mask roughens those steps, as a share of ash.
+const ASH_ROUGHNESS: f32 = 1.4;
+
 /// Everything needed to paint any part of one map's ground.
 struct GroundPainter<'a> {
-    sheets: &'a ZoneSheets,
+    zone: &'a ZoneSheets,
+    sheets: &'a GroundSheets,
+    ash: &'a TileGrid<u8>,
     /// Map size in pixels.
     size: UVec2,
     /// Dual tiles per row: one more than the map has cells.
     columns: u32,
     /// Pieces of each layer by dual tile, row by row from the north-west.
     pieces: Vec<Vec<Piece>>,
+    ruts: CartRuts,
     /// Drift at each lattice point, row by row from the north-west.
     drift: Vec<Vec2>,
     drift_columns: u32,
 }
 
 impl<'a> GroundPainter<'a> {
-    fn new(sheets: &'a ZoneSheets, cells: &GroundCells, seed: u64) -> Self {
+    fn new(sheets: &'a GroundSheets, blueprint: &'a MapBlueprint, cells: &GroundCells) -> Self {
+        let seed = blueprint.seed;
         let map_size = cells.size();
         let size = map_size * TILE_SIZE;
         let pieces = LAYERS
@@ -350,10 +417,16 @@ impl<'a> GroundPainter<'a> {
             .map(|point| Vec2::new(roll(DRIFT_X_SALT, point), roll(DRIFT_Y_SALT, point)) * DRIFT)
             .collect();
         Self {
+            zone: sheets.zone(blueprint.zone),
             sheets,
+            ash: &blueprint.ash,
             size,
             columns: map_size.x + 1,
             pieces,
+            ruts: match blueprint.zone {
+                Zone::Village => CartRuts::none(),
+                Zone::Moor => CartRuts::new(cells, seed),
+            },
             drift,
             drift_columns: lattice.x,
         }
@@ -365,21 +438,52 @@ impl<'a> GroundPainter<'a> {
         let mut picture = Vec::with_capacity((size.x * size.y * 4) as usize);
         for y in origin.y..origin.y + size.y {
             for x in origin.x..origin.x + size.x {
-                let index = self.pixel(x, y);
-                picture.extend_from_slice(&self.sheets.colors[usize::from(index)]);
+                picture.extend_from_slice(&self.pixel(x, y));
             }
         }
         picture
     }
 
-    /// Palette index of one map pixel: the topmost layer that has something there.
-    fn pixel(&self, x: u32, y: u32) -> u8 {
-        let fill = |fill: Fill| self.sheets.fills[fill as usize].wrapped(x, y);
+    /// Colour of one map pixel.
+    fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         // Dual tiles sit half a tile off the cells, and the map's rim reaches into them.
         let edge = self.size + UVec2::splat(TILE_SIZE - 1);
         let at = UVec2::new(x, y) + TILE_SIZE / 2;
         let at = (at.as_ivec2() + self.drift_at(x, y)).clamp(IVec2::ZERO, edge.as_ivec2());
         let at = at.as_uvec2();
+
+        let (clean, takes) = self.pixel_from(self.zone, UVec2::new(x, y), at);
+        let ash = self.ash_at(x, y);
+        if ash <= 0.0 {
+            return clean;
+        }
+        let rank = (f32::from(self.sheets.ash_spread.wrapped(x, y)) + 0.5) / 256.0;
+        let share = match takes {
+            AshTakes::InSplotches => f32::from(u8::from(rank < ash)),
+            AshTakes::Slowly => {
+                // Rough in the middle, clean at both ends.
+                let rough = (rank - 0.5) * ASH_ROUGHNESS * ash * (1.0 - ash);
+                ((ash + rough).clamp(0.0, 1.0) * ASH_STEPS).round() / ASH_STEPS
+            }
+        };
+        if share <= 0.0 {
+            return clean;
+        }
+        let (ashen, _) = self.pixel_from(&self.sheets.ash, UVec2::new(x, y), at);
+        if share >= 1.0 {
+            return ashen;
+        }
+        std::array::from_fn(|channel| {
+            let (clean, ashen) = (f32::from(clean[channel]), f32::from(ashen[channel]));
+            (clean + (ashen - clean) * share).round() as u8
+        })
+    }
+
+    /// One pixel painted from `art`: the topmost layer that has something there. `map` is its
+    /// place on the map, which the fills go by, and `at` its place among the edge pieces.
+    fn pixel_from(&self, art: &ZoneSheets, map: UVec2, at: UVec2) -> ([u8; 4], AshTakes) {
+        let fill = |fill: Fill| art.fills[fill as usize].wrapped(map.x, map.y);
+        let color = |index: u8| art.colors[usize::from(index)];
         let (tile, inside) = (at / TILE_SIZE, at % TILE_SIZE);
         let tile_index = (tile.y * self.columns + tile.x) as usize;
         for (layer, pieces) in LAYERS.iter().zip(&self.pieces) {
@@ -390,13 +494,13 @@ impl<'a> GroundPainter<'a> {
                     let slot = u32::from(slot);
                     let piece = UVec2::new(slot % SHEET_COLUMNS, slot / SHEET_COLUMNS) * TILE_SIZE;
                     let texel = piece + inside;
-                    let index = self.sheets.edges[layer.sheet as usize].at(texel.x, texel.y);
+                    let index = art.edges[layer.sheet as usize].at(texel.x, texel.y);
                     if index == CLEAR {
                         continue;
                     }
-                    match self.sheets.keys[usize::from(index)] {
+                    match art.keys[usize::from(index)] {
                         Some(key) => Some(layer.shows.unwrap_or(key)),
-                        None => return index,
+                        None => return (color(index), layer.ash),
                     }
                 }
             };
@@ -404,10 +508,29 @@ impl<'a> GroundPainter<'a> {
                 && let index = fill(whole)
                 && index != CLEAR
             {
-                return index;
+                return (color(index), layer.ash);
             }
         }
-        fill(Fill::Dirt)
+        if self.ruts.contains(map.x, map.y) {
+            return (art.rut, AshTakes::Slowly);
+        }
+        (color(fill(Fill::Dirt)), AshTakes::Slowly)
+    }
+
+    /// Share of ash at a map pixel, 0 to 1, blended between the middles of the cells.
+    fn ash_at(&self, x: u32, y: u32) -> f32 {
+        let cells = self.ash.size();
+        let place = Vec2::new(x as f32, (self.size.y - y) as f32) / TILE_SIZE as f32 - 0.5;
+        let last = cells.as_ivec2() - IVec2::ONE;
+        let cell = place.floor().as_ivec2();
+        let along = place - place.floor();
+        let value = |offset: IVec2| {
+            let cell = (cell + offset).clamp(IVec2::ZERO, last);
+            f32::from(self.ash.get(cell).unwrap_or(0)) / 255.0
+        };
+        let south = value(IVec2::ZERO).lerp(value(IVec2::X), along.x);
+        let north = value(IVec2::Y).lerp(value(IVec2::ONE), along.x);
+        south.lerp(north, along.y)
     }
 
     /// Whole-pixel drift of the edge sheets at a map pixel.
@@ -435,10 +558,8 @@ pub(super) fn spawn_ground(
     images: &mut Assets<Image>,
 ) {
     let _span = info_span!("map::spawn_ground").entered();
-    let seed = blueprint.seed;
-    let sheets = sheets.zone(blueprint.zone);
-    let cells = GroundCells::new(&blueprint.tiles, seed);
-    let painter = GroundPainter::new(sheets, &cells, seed);
+    let cells = GroundCells::new(&blueprint.tiles, blueprint.seed);
+    let painter = GroundPainter::new(sheets, blueprint, &cells);
     let map_pixels = painter.size;
     let origins: Vec<UVec2> = (0..map_pixels.y)
         .step_by(CHUNK as usize)
@@ -481,7 +602,7 @@ pub(super) fn spawn_ground(
             DespawnOnExit::<AppState>(AppState::Playing),
         ));
     }
-    spawn_glints(commands, map, &cells, seed, sheets.glint);
+    spawn_glints(commands, map, &cells, blueprint.seed, painter.zone.glint);
 }
 
 // ---------------------------------------------------------------------------

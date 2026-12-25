@@ -80,7 +80,9 @@ pub struct TileAssets {
             "tilesets/ground/village/water1.png",
             "tilesets/ground/village/water2.png",
             "tilesets/ground/village/water3.png",
+            "tilesets/ground/village/pit.png",
             "tilesets/ground/village/depth_edge.png",
+            "tilesets/ground/village/pit_edge.png",
             "tilesets/ground/village/shore_edge.png",
             "tilesets/ground/village/grass_edge.png",
             "tilesets/ground/village/stone_edge.png",
@@ -102,7 +104,9 @@ pub struct TileAssets {
             "tilesets/ground/moor/water1.png",
             "tilesets/ground/moor/water2.png",
             "tilesets/ground/moor/water3.png",
+            "tilesets/ground/moor/pit.png",
             "tilesets/ground/moor/depth_edge.png",
+            "tilesets/ground/moor/pit_edge.png",
             "tilesets/ground/moor/shore_edge.png",
             "tilesets/ground/moor/grass_edge.png",
             "tilesets/ground/moor/stone_edge.png",
@@ -111,6 +115,33 @@ pub struct TileAssets {
         collection(typed, mapped)
     )]
     pub moor_ground: GroundFiles,
+    /// War ground, painted over a zone's own wherever its ash rises.
+    #[asset(
+        paths(
+            "tilesets/ground/ash/keys.png",
+            "tilesets/ground/ash/dirt.png",
+            "tilesets/ground/ash/grass.png",
+            "tilesets/ground/ash/mud.png",
+            "tilesets/ground/ash/stone.png",
+            "tilesets/ground/ash/silt.png",
+            "tilesets/ground/ash/water0.png",
+            "tilesets/ground/ash/water1.png",
+            "tilesets/ground/ash/water2.png",
+            "tilesets/ground/ash/water3.png",
+            "tilesets/ground/ash/pit.png",
+            "tilesets/ground/ash/depth_edge.png",
+            "tilesets/ground/ash/pit_edge.png",
+            "tilesets/ground/ash/shore_edge.png",
+            "tilesets/ground/ash/grass_edge.png",
+            "tilesets/ground/ash/stone_edge.png",
+            "tilesets/ground/ash/mud_edge.png",
+        ),
+        collection(typed, mapped)
+    )]
+    pub ash_ground: GroundFiles,
+    /// How early ash takes each pixel, in gray.
+    #[asset(path = "tilesets/ground/ash/spread_mask.png")]
+    pub ash_spread: Handle<Image>,
 }
 
 #[derive(AssetCollection, Resource)]

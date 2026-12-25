@@ -81,6 +81,8 @@ pub(super) enum Cover {
     Land,
     /// Water at least this many steps from land.
     Depth(u8),
+    /// Torn holes.
+    Pit,
 }
 
 impl Cover {
@@ -92,6 +94,7 @@ impl Cover {
             Self::Surface(Surface::Stone) => 4,
             Self::Land => 5,
             Self::Depth(steps) => 6 + u32::from(steps),
+            Self::Pit => 16,
         }
     }
 }
@@ -117,15 +120,21 @@ pub(super) struct GroundCells {
     under_stone: TileGrid<Surface>,
     /// Steps to the nearest dry cell, diagonals included; 0 on land.
     depth: TileGrid<u8>,
+    pits: TileGrid<bool>,
 }
 
 impl GroundCells {
     pub(super) fn new(tiles: &TileGrid<TileKind>, seed: u64) -> Self {
+        let mut pits = TileGrid::new(tiles.size(), false);
+        for (cell, kind) in tiles.iter() {
+            pits.set(cell, kind == TileKind::Pit);
+        }
         Self {
             seed,
             surface: spread_land(tiles, |_| true),
             under_stone: spread_land(tiles, |surface| surface != Surface::Stone),
             depth: water_depth(tiles),
+            pits,
         }
     }
 
@@ -139,6 +148,13 @@ impl GroundCells {
         self.depth.get(cell).unwrap_or(0)
     }
 
+    /// Whether `cell` is bare earth on the map.
+    pub(super) fn is_earth(&self, cell: IVec2) -> bool {
+        self.surface.get(cell) == Some(Surface::Dirt)
+            && self.depth(cell) == 0
+            && self.pits.get(cell) == Some(false)
+    }
+
     /// Which of the four cells around `corner` hold `cover`.
     fn mask(&self, cover: Cover, corner: IVec2) -> u8 {
         match cover {
@@ -150,6 +166,7 @@ impl GroundCells {
             }
             Cover::Land => corner_mask(&self.depth, corner, |depth| depth == 0),
             Cover::Depth(steps) => corner_mask(&self.depth, corner, |depth| depth >= steps),
+            Cover::Pit => corner_mask(&self.pits, corner, |pit| pit),
         }
     }
 
@@ -374,12 +391,13 @@ fn water_depth(tiles: &TileGrid<TileKind>) -> TileGrid<u8> {
 mod tests {
     use super::*;
 
-    const COVERS: [Cover; 5] = [
+    const COVERS: [Cover; 6] = [
         Cover::Surface(Surface::Grass),
         Cover::Surface(Surface::Stone),
         Cover::Surface(Surface::Mud),
         Cover::Land,
         Cover::Depth(2),
+        Cover::Pit,
     ];
 
     /// Builds a grid from text rows, top row north.
@@ -406,6 +424,7 @@ mod tests {
             TileKind::Cobblestone,
             TileKind::Water,
             TileKind::Water,
+            TileKind::Pit,
         ];
         let mut tiles = TileGrid::new(UVec2::new(40, 40), TileKind::Grass);
         for y in 0..40 {
