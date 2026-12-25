@@ -24,36 +24,38 @@ pub(super) struct UpdateDisplayCase {
 
 pub(super) fn display_case(inventory_owner: Entity) -> impl Scene {
     bsn! {
+        @board()
         Node {
             height: px(800),
+            // A long inventory scrolls instead of pushing the footer off the screen.
+            min_height: px(0),
             flex_direction: FlexDirection::Column,
         }
-        BackgroundColor(DARK_GRAY_ALPHA_COLOR)
         Children [
             // Column headings
             Node {
                 width: px(900),
-                height: px(35),
-                border: {px(2).vertical()},
-                margin: {px(5).top()},
-                padding: px(5),
-                column_gap: px(5),
+                height: px(36),
+                flex_shrink: 0.0,
+                padding: {px(8).horizontal()},
+                column_gap: px(8),
                 align_items: AlignItems::Center,
             }
-            BorderColor::all(Color::WHITE)
             Children [
-                @width(30.0)
+                @width(ICON_PIXELS * ART_SCALE)
                 --
-                @text("Name", SMALL_FONT_SIZE)
+                @text("Name", BODY_FONT_SIZE)
                 --
                 @spacer()
                 --
-                @text("Equip Slot", SMALL_FONT_SIZE)
+                @text("Equip Slot", BODY_FONT_SIZE)
                 @width(EQUIP_SLOT_WIDTH)
                 --
-                @text("Value", SMALL_FONT_SIZE)
+                @text("Value", BODY_FONT_SIZE)
                 @width(VALUE_WIDTH)
             ]
+            --
+            @cord()
             --
             // One slot per item, scrolled with the mouse wheel.
             DisplayCaseOf(inventory_owner)
@@ -70,11 +72,11 @@ pub(super) fn display_case(inventory_owner: Entity) -> impl Scene {
 pub(super) fn on_display_case_updated(
     update_display_case: On<UpdateDisplayCase>,
     mut commands: Commands,
-    icons: Res<GameIcons>,
+    sprites: Res<SpriteAssets>,
     slot_container_query: Query<Option<&Children>, With<DisplayCaseOf>>,
     slots_querys: Query<(Entity, &DisplaySlotOf)>,
     items_query: Query<(Option<&Items>, &DisplayedBy)>,
-    item_query: Query<(&Name, &Item, Option<&Equippable>, Has<Equipped>)>,
+    item_query: Query<(&Name, &Item, &Sprite, Option<&Equippable>, Has<Equipped>)>,
 ) {
     // Get entities inventory
     let (items, displayed_by) = items_query
@@ -99,20 +101,17 @@ pub(super) fn on_display_case_updated(
 
     let case = displayed_by.0;
     for item_entity in items.iter() {
-        let (name, item, equippable, equipped) = item_query
+        let (name, item, sprite, equippable, equipped) = item_query
             .get(item_entity)
-            .expect("Inventory items have a name and item");
-        let slot = display_slot(
-            &icons,
-            DisplaySlotContext {
-                item: item_entity,
-                name: name.to_string(),
-                kind: item.kind,
-                value: item.value,
-                equipment_slot: equippable.map(|e| e.slot),
-                equipped,
-            },
-        );
+            .expect("Inventory items have a name, item and sprite");
+        let slot = display_slot(DisplaySlotContext {
+            item: item_entity,
+            name: name.to_string(),
+            icon: Icon::of_item(item.kind, &sprite.image, &sprites),
+            value: item.value,
+            equipment_slot: equippable.map(|e| e.slot),
+            equipped,
+        });
         commands.spawn_scene(bsn! { @{slot} ChildOf(case) });
     }
 }

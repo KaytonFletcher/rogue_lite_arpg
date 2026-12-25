@@ -58,7 +58,8 @@ fn spawn_stats_shop_menu(
                 {rows}
             ]
             --
-            @text({format!("Available Progress Points: {points}")}, 32.0)
+            @text({format!("Available Progress Points: {points}")}, BODY_FONT_SIZE)
+            TextColor(GOLD_COLOR)
         ]
     });
 }
@@ -71,7 +72,7 @@ fn shop_attribute_row(
     bsn! {
         Node {
             width: percent(100),
-            height: px(50),
+            height: px(64),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
             padding: {px(10).horizontal()},
@@ -86,7 +87,7 @@ fn shop_attribute_row(
             Children [
                 @text({format!("{attribute:?}: {}", attribute.value(attributes))}, BODY_FONT_SIZE)
                 --
-                @muted_text(attribute.description(), CAPTION_FONT_SIZE)
+                @muted_text(attribute.description(), BODY_FONT_SIZE)
             ]
             --
             @attribute_shop_button(attribute, StatChange::Increase, points)
@@ -95,25 +96,15 @@ fn shop_attribute_row(
 }
 
 fn attribute_shop_button(attribute: Attribute, change: StatChange, points: u32) -> impl Scene {
-    let (label, highlight) = match change {
+    let (label, highlighted) = match change {
         // Highlight increases the player can afford.
-        StatChange::Increase if points > 0 => ("+", Color::srgb(1.0, 1.0, 0.0)),
-        StatChange::Increase => ("+", Color::srgb(0.5, 0.5, 0.5)),
-        StatChange::Decrease => ("-", Color::srgb(0.5, 0.5, 0.5)),
-    };
-    let colors = ButtonColors {
-        idle: ROW_COLOR,
-        hovered: highlight,
-        pressed: highlight,
+        StatChange::Increase => ("+", points > 0),
+        StatChange::Decrease => ("-", false),
     };
 
     bsn! {
-        @button(label, BODY_FONT_SIZE, Color::WHITE, colors)
+        @small_button(label, highlighted)
         StatShopButton { attribute, change }
-        Node {
-            width: px(30),
-            height: px(30),
-        }
         on(on_stat_button_activated)
     }
 }
@@ -215,7 +206,6 @@ fn spawn_stats_menu(mut commands: Commands, player_attributes: Single<&PlayerAtt
         StatsMenu
         Children [
             @panel(600.0)
-            Node { height: percent(80) }
             Children [
                 {rows}
             ]
@@ -227,8 +217,8 @@ fn stats_attribute_row(attribute: Attribute, attributes: &PlayerAttributes) -> i
     bsn! {
         Node {
             width: percent(100),
-            height: px(60),
-            padding: px(10),
+            height: px(72),
+            padding: {px(16).horizontal()},
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
         }
@@ -237,12 +227,11 @@ fn stats_attribute_row(attribute: Attribute, attributes: &PlayerAttributes) -> i
             Node {
                 flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
-                row_gap: px(4),
             }
             Children [
                 @text({format!("{attribute:?}")}, BODY_FONT_SIZE)
                 --
-                @muted_text(attribute.description(), CAPTION_FONT_SIZE)
+                @muted_text(attribute.description(), BODY_FONT_SIZE)
             ]
             --
             @text({format!("{}/99", attribute.value(attributes))}, BODY_FONT_SIZE)

@@ -5,42 +5,37 @@ use bevy::ui_widgets::Button;
 
 use crate::prelude::*;
 
-pub const BACKGROUND_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.7);
-const DARK_GRAY_COLOR: Color = Color::srgb(0.05, 0.05, 0.05);
-pub const DARK_GRAY_ALPHA_COLOR: Color = Color::srgba(0.05, 0.05, 0.05, 0.98);
-/// Translucent fill behind rows and small buttons inside a panel.
-pub const ROW_COLOR: Color = Color::srgba(0.2, 0.2, 0.2, 0.5);
-/// Secondary text, such as a stat's description.
-const MUTED_TEXT_COLOR: Color = Color::srgb(0.5, 0.5, 0.5);
+use super::art::{OUTLINE_COLOR, pixel_font, repeated_art};
 
-/// Near-black backdrop of the start and loading screens.
-const SPLASH_BACKGROUND_COLOR: Color = Color::srgb(0.02, 0.01, 0.04);
-/// Gold trim used for borders on the start and loading screens.
-const GOLD_COLOR: Color = Color::srgb(0.8, 0.6, 0.2);
-/// Brighter gold for a hovered or pressed gold button.
-const BRIGHT_GOLD_COLOR: Color = Color::srgb(1.0, 0.8, 0.3);
-pub(super) const GOLD_TEXT_COLOR: Color = Color::srgb(0.9, 0.8, 0.3);
-const TITLE_TEXT_COLOR: Color = Color::srgb(0.9, 0.7, 0.2);
-const TAGLINE_TEXT_COLOR: Color = Color::srgb(0.7, 0.6, 0.5);
+/// Dims the game behind a menu.
+pub const BACKGROUND_COLOR: Color = Color::srgba_u32(0x0C_0A0E_B3);
+/// Translucent fill behind rows inside a panel.
+pub const ROW_COLOR: Color = Color::srgba_u32(0x49_3326_66);
+/// A row under the cursor.
+pub const ROW_HOVER_COLOR: Color = Color::srgba_u32(0x7E_654F_80);
+/// The river at night, behind screens that show no world.
+pub(super) const NIGHT_COLOR: Color = Color::srgb_u32(0x03_0C15);
 
-const HEADER_HEIGHT: Val = Val::Px(100.0);
-const FOOTER_HEIGHT: Val = Val::Px(80.0);
+const HEADER_HEIGHT: Val = Val::Px(64.0);
+const FOOTER_HEIGHT: Val = Val::Px(48.0);
 
-pub(super) const TITLE_FONT_SIZE: f32 = 80.0;
-const HEADER_FONT_SIZE: f32 = 50.0;
-/// Size of footer text and most labels.
-pub const BODY_FONT_SIZE: f32 = 24.0;
-/// Size of column headings and inventory rows.
-pub const SMALL_FONT_SIZE: f32 = 18.0;
-/// Size of a stat's description under its name.
-pub const CAPTION_FONT_SIZE: f32 = 16.0;
+// The pixel font is sharp at multiples of 11, and matches the world's pixels at multiples of 22.
+pub(super) const TITLE_FONT_SIZE: f32 = 88.0;
+pub(super) const HEADER_FONT_SIZE: f32 = 44.0;
+/// Size of all text that isn't a heading.
+pub const BODY_FONT_SIZE: f32 = 22.0;
 
 /// UI text at a fixed pixel size.
 pub fn text(message: impl Into<String>, font_size: f32) -> impl Scene {
     let message: String = message.into();
     bsn! {
         Text(message)
-        TextFont { font_size: FontSize::Px(font_size) }
+        @pixel_font(font_size)
+        TextColor(BONE_COLOR)
+        TextShadow {
+            offset: {Vec2::splat(font_size / BODY_FONT_SIZE * ART_SCALE)},
+            color: OUTLINE_COLOR,
+        }
     }
 }
 
@@ -49,7 +44,7 @@ pub fn muted_text(message: impl Into<String>, font_size: f32) -> impl Scene {
     let message: String = message.into();
     bsn! {
         @text(message, font_size)
-        TextColor(MUTED_TEXT_COLOR)
+        TextColor(ASH_COLOR)
     }
 }
 
@@ -87,7 +82,7 @@ pub fn menu_screen(menu: Menu, title: &str) -> impl Scene {
         GlobalZIndex(2)
         Node {
             align_items: AlignItems::Center,
-            row_gap: px(20),
+            row_gap: px(16),
         }
         Children [
             @menu_header(title)
@@ -95,35 +90,38 @@ pub fn menu_screen(menu: Menu, title: &str) -> impl Scene {
     }
 }
 
-/// The dark bar across the top of a menu holding its title.
+/// The beam across the top of a menu holding its title.
 fn menu_header(title: &str) -> impl Scene {
     bsn! {
+        @repeated_art("ui/beam.png")
         Node {
             width: percent(100),
             height: HEADER_HEIGHT,
+            flex_shrink: 0.0,
             align_items: AlignItems::Center,
-            padding: {UiRect::axes(px(30), px(10))},
+            padding: {px(32).horizontal()},
         }
-        BackgroundColor(DARK_GRAY_COLOR)
         Children [
             @text(title, HEADER_FONT_SIZE)
+            TextColor(GOLD_COLOR)
         ]
     }
 }
 
-/// The dark bar across the bottom of a menu. Children are spread across it.
+/// The board across the bottom of a menu. Children are spread across it.
 pub fn menu_footer() -> impl Scene {
     bsn! {
+        @repeated_art("ui/ledge.png")
         Node {
             width: percent(100),
             height: FOOTER_HEIGHT,
+            flex_shrink: 0.0,
             flex_direction: FlexDirection::Row,
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Center,
-            padding: {px(40).horizontal()},
-            column_gap: px(20),
+            padding: {px(32).horizontal()},
+            column_gap: px(24),
         }
-        BackgroundColor(DARK_GRAY_COLOR)
     }
 }
 
@@ -134,44 +132,41 @@ pub fn unpause_hint() -> impl Scene {
     }
 }
 
-/// A dark column of rows in the middle of a menu.
+/// Dark boards in a wooden frame with iron corners. At least 224 px wide and 128 px tall.
+pub fn board() -> impl Scene {
+    bsn! {
+        @sliced_art("ui/panel.png", BorderRect::all(12.0))
+        Node { padding: px(24) }
+    }
+}
+
+/// A board of rows in the middle of a menu.
 pub fn panel(width: f32) -> impl Scene {
     bsn! {
+        @board()
         Node {
             width: px(width),
             flex_direction: FlexDirection::Column,
-            padding: px(20),
-            row_gap: px(10),
+            row_gap: px(8),
         }
-        BackgroundColor(DARK_GRAY_ALPHA_COLOR)
     }
 }
 
-/// A thin gold stripe across the screen.
-fn gold_border() -> impl Scene {
+/// Cattails along the bottom of a screen that shows no world.
+pub(super) fn reeds() -> impl Scene {
     bsn! {
+        @repeated_art("ui/reeds.png")
         Node {
+            position_type: PositionType::Absolute,
+            bottom: px(0),
             width: percent(100),
-            height: px(8),
+            height: art_px(72.0),
         }
-        BackgroundColor(GOLD_COLOR)
-    }
-}
-
-/// A gold outline around its children.
-pub(super) fn gold_frame() -> impl Scene {
-    bsn! {
-        Node {
-            border: px(2),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-        }
-        BorderColor::all(GOLD_COLOR)
     }
 }
 
 /// The layout the start and loading screens share: a pulsing title, a `centerpiece` in the
-/// middle, and a `tagline` along the bottom, between two gold stripes.
+/// middle, and a `tagline` above the reeds along the bottom.
 pub(super) fn splash_screen<S: States + Unpin>(
     state: S,
     title: &str,
@@ -180,9 +175,9 @@ pub(super) fn splash_screen<S: States + Unpin>(
 ) -> impl Scene {
     bsn! {
         @screen(state)
-        BackgroundColor(SPLASH_BACKGROUND_COLOR)
+        BackgroundColor(NIGHT_COLOR)
         Children [
-            @gold_border()
+            @reeds()
             --
             Node {
                 width: percent(100),
@@ -192,12 +187,10 @@ pub(super) fn splash_screen<S: States + Unpin>(
                 align_items: AlignItems::Center,
             }
             Children [
-                @gold_frame()
-                Node { padding: px(40) }
-                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.3))
+                @board()
+                Node { padding: {UiRect::axes(px(56), px(24))} }
                 Children [
                     @text(title, TITLE_FONT_SIZE)
-                    TextColor(TITLE_TEXT_COLOR)
                     PulsingText
                 ]
             ]
@@ -215,69 +208,66 @@ pub(super) fn splash_screen<S: States + Unpin>(
             --
             Node {
                 width: percent(100),
-                height: px(120),
                 justify_content: JustifyContent::Center,
-                align_items: AlignItems::Center,
-                padding: px(20),
+                margin: {px(176).bottom()},
             }
-            BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.4))
             Children [
-                @text(tagline, BODY_FONT_SIZE)
-                TextColor(TAGLINE_TEXT_COLOR)
+                @muted_text(tagline, BODY_FONT_SIZE)
             ]
-            --
-            @gold_border()
         ]
     }
 }
 
-/// Text whose color pulses between dim and bright orange.
+/// Text whose color pulses like embers, between rust and dull gold.
 #[derive(Component, Default, Clone)]
 pub(super) struct PulsingText;
+
+/// The dim end of [`PulsingText`].
+const EMBER_COLOR: Color = Color::srgb_u32(0xAA_6C3D);
 
 pub(super) fn pulse_text(
     // Real time, so the text keeps pulsing in menus while game time is paused.
     time: Res<Time<Real>>,
     mut query: Query<&mut TextColor, With<PulsingText>>,
 ) {
-    let sine = (time.elapsed_secs() * 4.0).sin() * 0.4 + 0.6;
+    let glow = (time.elapsed_secs() * 2.0).sin() * 0.5 + 0.5;
     for mut color in &mut query {
-        color.0 = Color::srgb(sine, 0.5 * sine, 0.3 * sine);
+        color.0 = EMBER_COLOR.mix(&GOLD_COLOR, glow);
     }
 }
 
 /// The fill a button shows at rest, under the cursor, and while pressed.
 #[derive(Component, Default, Clone, Copy)]
-pub struct ButtonColors {
+pub(super) struct ButtonColors {
     pub idle: Color,
     pub hovered: Color,
     pub pressed: Color,
 }
 
-/// The border a button shows at rest, and while hovered or pressed.
-#[derive(Component, Default, Clone, Copy)]
-pub(super) struct ButtonBorderColors {
-    pub idle: Color,
-    pub active: Color,
-}
-
-/// Plain gray menu buttons.
-const MENU_BUTTON_COLORS: ButtonColors = ButtonColors {
-    idle: DARK_GRAY_COLOR,
-    hovered: Color::srgb(0.15, 0.15, 0.15),
-    pressed: Color::srgb(0.25, 0.25, 0.25),
+/// Bare wood that lightens under the cursor and darkens when pressed.
+const WOOD_BUTTON_COLORS: ButtonColors = ButtonColors {
+    idle: Color::srgb_u32(0x49_3326),
+    hovered: Color::srgb_u32(0x64_4B3A),
+    pressed: Color::srgb_u32(0x2F_1D14),
 };
 
-/// Warm buttons for the start and game over screens.
-const GOLD_BUTTON_COLORS: ButtonColors = ButtonColors {
-    idle: Color::srgba(0.1, 0.1, 0.1, 0.7),
-    hovered: Color::srgba(0.2, 0.15, 0.1, 0.8),
-    pressed: Color::srgba(0.3, 0.2, 0.1, 0.9),
+/// A small button that lights up under the cursor.
+const LIT_BUTTON_COLORS: ButtonColors = ButtonColors {
+    idle: WOOD_BUTTON_COLORS.idle,
+    hovered: Color::srgb_u32(0x9B_6830),
+    pressed: Color::srgb_u32(0x70_4418),
+};
+
+/// A small button that can't be used right now.
+const DULL_BUTTON_COLORS: ButtonColors = ButtonColors {
+    idle: Color::srgb_u32(0x20_1A21),
+    hovered: Color::srgb_u32(0x3B_3237),
+    pressed: Color::srgb_u32(0x20_1A21),
 };
 
 /// A headless [`Button`] with a centered label that recolors itself as it's hovered and pressed.
 /// React to clicks with `on(|_: On<Activate>, ..| ..)` at the call site.
-pub fn button(label: &str, font_size: f32, text_color: Color, colors: ButtonColors) -> impl Scene {
+fn button(label: &str, font_size: f32, text_color: Color, colors: ButtonColors) -> impl Scene {
     bsn! {
         Button
         Hovered
@@ -294,43 +284,47 @@ pub fn button(label: &str, font_size: f32, text_color: Color, colors: ButtonColo
     }
 }
 
-/// A wide gray button for menus.
+/// A wide plank to click, for menus.
 pub fn menu_button(label: &str) -> impl Scene {
     bsn! {
-        @button(label, 32.0, Color::WHITE, MENU_BUTTON_COLORS)
+        @plank_button(label, BODY_FONT_SIZE)
         Node {
-            width: px(300),
-            height: px(60),
-            border: px(2),
+            width: px(240),
+            height: px(48),
         }
-        BorderColor::all(Color::srgb(0.8, 0.8, 0.8))
     }
 }
 
-/// A gold-trimmed button for the start and game over screens.
-pub(super) fn gold_button(label: &str, font_size: f32) -> impl Scene {
+/// A plank with nailed ends, 128 px wide or more and 48 px tall or 16, 32, .. px taller.
+pub(super) fn plank_button(label: &str, font_size: f32) -> impl Scene {
     bsn! {
-        @button(label, font_size, GOLD_TEXT_COLOR, GOLD_BUTTON_COLORS)
-        Node { border: px(2) }
-        BorderColor::all(GOLD_COLOR)
-        ButtonBorderColors {
-            idle: GOLD_COLOR,
-            active: BRIGHT_GOLD_COLOR,
+        @button(label, font_size, GOLD_COLOR, WOOD_BUTTON_COLORS)
+        @sliced_art("ui/button.png", BorderRect::all(8.0))
+    }
+}
+
+/// A square button for one character, that lights up under the cursor if it is `useful`.
+pub fn small_button(label: &str, useful: bool) -> impl Scene {
+    let (text_color, colors) = if useful {
+        (GOLD_COLOR, LIT_BUTTON_COLORS)
+    } else {
+        (ASH_COLOR, DULL_BUTTON_COLORS)
+    };
+    bsn! {
+        @button(label, BODY_FONT_SIZE, text_color, colors)
+        @sliced_art("ui/button_small.png", BorderRect::all(4.0))
+        Node {
+            width: px(32),
+            height: px(32),
         }
     }
 }
 
 /// Recolors every button with [`ButtonColors`] to match its hover and press state.
 pub(super) fn style_buttons(
-    mut buttons: Query<(
-        &Hovered,
-        Has<Pressed>,
-        &ButtonColors,
-        &mut BackgroundColor,
-        Option<(&ButtonBorderColors, &mut BorderColor)>,
-    )>,
+    mut buttons: Query<(&Hovered, Has<Pressed>, &ButtonColors, &mut BackgroundColor)>,
 ) {
-    for (hovered, pressed, colors, mut background, border) in &mut buttons {
+    for (hovered, pressed, colors, mut background) in &mut buttons {
         let fill = if pressed {
             colors.pressed
         } else if hovered.get() {
@@ -339,14 +333,5 @@ pub(super) fn style_buttons(
             colors.idle
         };
         background.set_if_neq(BackgroundColor(fill));
-
-        if let Some((border_colors, mut border)) = border {
-            let edge = if pressed || hovered.get() {
-                border_colors.active
-            } else {
-                border_colors.idle
-            };
-            border.set_if_neq(BorderColor::all(edge));
-        }
     }
 }

@@ -197,18 +197,12 @@ fn show_view(
 /// Hides the HUD, menus and the aim reticle.
 fn hide_ui(
     capture_view: Res<CaptureView>,
-    mut commands: Commands,
-    mut interface: Query<&mut Visibility, (With<Node>, Without<ChildOf>)>,
-    // Retained gizmos are drawn whatever their visibility.
-    reticle: Query<Entity, (With<PlayerAim>, With<Gizmo>)>,
+    mut interface: Query<&mut Visibility, Or<((With<Node>, Without<ChildOf>), With<PlayerAim>)>>,
 ) {
     if !capture_view.hide_ui {
         return;
     }
     for mut visibility in &mut interface {
         visibility.set_if_neq(Visibility::Hidden);
-    }
-    for reticle in &reticle {
-        commands.entity(reticle).remove::<Gizmo>();
     }
 }

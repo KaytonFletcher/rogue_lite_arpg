@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::primitives::{
-    GOLD_TEXT_COLOR, TITLE_FONT_SIZE, gold_button, gold_frame, screen, splash_screen, text,
+    HEADER_FONT_SIZE, NIGHT_COLOR, TITLE_FONT_SIZE, plank_button, reeds, screen, splash_screen,
 };
 use crate::prelude::*;
 
@@ -20,17 +20,8 @@ pub(super) fn load_screen() -> impl Scene {
 
 fn loading_badge() -> impl Scene {
     bsn! {
-        @gold_frame()
-        Node {
-            width: px(300),
-            height: px(80),
-            margin: px(20),
-        }
-        BackgroundColor(Color::srgba(0.1, 0.1, 0.1, 0.7))
-        Children [
-            @text("Loading Map", 48.0)
-            TextColor(GOLD_TEXT_COLOR)
-        ]
+        @text("Loading Map", HEADER_FONT_SIZE)
+        TextColor(GOLD_COLOR)
     }
 }
 
@@ -51,11 +42,10 @@ pub(super) fn start_screen() -> impl Scene {
 
 fn begin_button() -> impl Scene {
     bsn! {
-        @gold_button("BEGIN", 48.0)
+        @plank_button("BEGIN", HEADER_FONT_SIZE)
         Node {
-            width: px(300),
+            width: px(240),
             height: px(80),
-            margin: px(20),
         }
         on(|_: On<Activate>, mut next_app_state: ResMut<NextState<AppState>>| {
             next_app_state.set(AppState::AssetLoading);
@@ -75,17 +65,18 @@ pub(super) fn game_over_screen() -> impl Scene {
             padding: {px(200).top()},
             row_gap: px(20),
         }
-        BackgroundColor(Color::BLACK)
+        BackgroundColor(NIGHT_COLOR)
         // Render above in-game UI such as player health and score.
         GlobalZIndex(1)
         Children [
+            @reeds()
+            --
             @text("Game Over!", TITLE_FONT_SIZE)
             --
-            @gold_button("Restart", 32.0)
+            @plank_button("Restart", BODY_FONT_SIZE)
             Node {
                 width: px(200),
-                height: px(65),
-                border_radius: BorderRadius::MAX,
+                height: px(48),
             }
             on(on_restart)
         ]

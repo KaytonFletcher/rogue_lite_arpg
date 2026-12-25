@@ -38,18 +38,21 @@ pub(super) struct CooldownIndicator;
 #[require(Lifespan::new(0.1))]
 struct ErrorFlash;
 
-const ACTION_BOX_SIZE: f32 = 50.0;
-const ACTION_BOX_BORDER: f32 = 2.0;
-const ACTION_BOX_INTERIOR_SIZE: f32 = ACTION_BOX_SIZE - (ACTION_BOX_BORDER * 2.0);
-const ACTION_BOX_COLOR: Color = Color::srgba(0.0, 0.0, 0.0, 0.8); // 80% opaque black
-const ACTION_BOX_OUTLINE_COLOR: Color = Color::srgba(0.8, 0.8, 0.8, 0.5); // Semi-transparent white
-const COOLDOWN_LINE_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.6); // Semi-transparent white
-const ERROR_FLASH_COLOR: Color = Color::srgba(0.9, 0.2, 0.2, 0.2); // Semi-transparent red
+/// Width and height of `ui/slot.png`, and of the wood around its hollow, in art pixels.
+const SLOT_PIXELS: f32 = 26.0;
+const SLOT_BORDER_PIXELS: f32 = 3.0;
+/// Shade over an item on cooldown, and the lit line along the shade's lower edge.
+const COOLDOWN_SHADE_COLOR: Color = Color::srgba_u32(0x0C_0A0E_B8);
+const COOLDOWN_LINE_COLOR: Color = Color::srgb_u32(0xB3_9D81);
+const ERROR_FLASH_COLOR: Color = Color::srgba_u32(0xA6_0011_80);
 
 pub(super) fn action_bar() -> impl Scene {
     bsn! {
         #ActionBar
-        Node { flex_direction: FlexDirection::Row }
+        Node {
+            flex_direction: FlexDirection::Row,
+            column_gap: art_px(2.0),
+        }
         Children [
             @action_box(EquipmentSlot::Mainhand)
             --
@@ -61,19 +64,15 @@ pub(super) fn action_bar() -> impl Scene {
 fn action_box(slot: EquipmentSlot) -> impl Scene {
     bsn! {
         ActionBox { slot }
+        ImageNode { image: "ui/slot.png" }
         Node {
-            width: px(ACTION_BOX_SIZE),
-            height: px(ACTION_BOX_SIZE),
-            border: px(ACTION_BOX_BORDER),
+            width: art_px(SLOT_PIXELS),
+            height: art_px(SLOT_PIXELS),
+            padding: art_px(SLOT_BORDER_PIXELS),
         }
-        BackgroundColor(ACTION_BOX_COLOR)
-        BorderColor::all(ACTION_BOX_OUTLINE_COLOR)
         Children [
+            @icon(Icon::Sword)
             ImageNode { color: Color::NONE }
-            Node {
-                width: percent(100),
-                height: percent(100),
-            }
         ]
     }
 }
@@ -83,11 +82,11 @@ fn action_box_overlay(box_entity: Entity, color: Color) -> impl Scene {
     bsn! {
         ChildOf(box_entity)
         Node {
-            width: px(ACTION_BOX_INTERIOR_SIZE),
-            height: px(ACTION_BOX_INTERIOR_SIZE),
+            width: art_px(ICON_PIXELS),
+            height: art_px(ICON_PIXELS),
             position_type: PositionType::Absolute,
-            left: px(0),
-            top: px(0),
+            left: art_px(SLOT_BORDER_PIXELS),
+            top: art_px(SLOT_BORDER_PIXELS),
         }
         BackgroundColor(color)
     }
@@ -98,7 +97,8 @@ fn update_action_bar(
     action_box_query: Query<(&ActionBox, &Children)>,
     mut image_query: Query<&mut ImageNode>,
     player_equipment: Single<(Option<&Mainhand>, Option<&Offhand>), With<Player>>,
-    item_query: Query<&Sprite, With<Item>>,
+    item_query: Query<(&Item, &Sprite)>,
+    sprites: Res<SpriteAssets>,
 ) {
     let (mainhand, offhand) = *player_equipment;
 
@@ -109,24 +109,21 @@ fn update_action_bar(
         let Ok(mut image_node) = image_query.get_mut(image_entity) else {
             continue;
         };
-        let item_sprite = action_box
+        let equipped_item = action_box
             .slot
             .equipped(mainhand, offhand)
             .and_then(|item| item_query.get(item).ok());
-        let Some(item_sprite) = item_sprite else {
-            // An image node with no image draws a solid square of its color.
+        let Some((item, item_sprite)) = equipped_item else {
             if image_node.color != Color::NONE {
                 image_node.color = Color::NONE;
             }
             continue;
         };
-        if image_node.color == Color::WHITE && image_node.image == item_sprite.image {
-            continue;
+        let icon_area = Some(Icon::of_item(item.kind, &item_sprite.image, &sprites).area());
+        if image_node.color != Color::WHITE || image_node.rect != icon_area {
+            image_node.color = Color::WHITE;
+            image_node.rect = icon_area;
         }
-        let action_bar_sprite = action_bar_sprite(item_sprite);
-        image_node.color = Color::WHITE;
-        image_node.image = action_bar_sprite.image;
-        image_node.texture_atlas = action_bar_sprite.texture_atlas;
     }
 }
 
@@ -147,7 +144,9 @@ fn on_player_action_took_effect(
     {
         let cooldown = cooldown.remaining_seconds(time.elapsed_secs());
         commands.spawn_scene(bsn! {
-            @action_box_overlay(box_entity, COOLDOWN_LINE_COLOR)
+            @action_box_overlay(box_entity, COOLDOWN_SHADE_COLOR)
+            Node { border: {art_px(1.0).bottom()} }
+            BorderColor::all(COOLDOWN_LINE_COLOR)
             CooldownIndicator
             Lifespan::new(cooldown)
         });
@@ -171,20 +170,7 @@ pub(super) fn update_cooldowns(
     mut cooldown_query: Query<(&mut Node, &Lifespan), With<CooldownIndicator>>,
 ) {
     for (mut line_node, cooldown_duration) in &mut cooldown_query {
-        line_node.height = px(ACTION_BOX_INTERIOR_SIZE * cooldown_duration.0.fraction_remaining());
-    }
-}
-
-fn action_bar_sprite(sprite: &Sprite) -> Sprite {
-    match &sprite.texture_atlas {
-        Some(atlas) => Sprite {
-            image: sprite.image.clone(),
-            texture_atlas: Some(TextureAtlas {
-                layout: atlas.layout.clone(),
-                index: 0,
-            }),
-            ..sprite.clone()
-        },
-        None => sprite.clone(),
+        // Whole art pixels, like everything else in the slot.
+        line_node.height = art_px((ICON_PIXELS * cooldown_duration.0.fraction_remaining()).round());
     }
 }

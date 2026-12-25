@@ -221,8 +221,6 @@ pub(super) fn drain_mana_for_actions_in_progress(
     }
 }
 
-const DAMAGE_TEXT_COLOR: Color = Color::srgb(1.0, 0.0, 0.0);
-const HEALING_TEXT_COLOR: Color = Color::srgb(0.0, 0.8, 0.0);
 const HEALTH_TEXT_OFFSET: f32 = 10.0;
 /// Height assumed for an entity whose hurtbox can't be found.
 const FALLBACK_ENTITY_HEIGHT: f32 = 32.0;
@@ -250,7 +248,10 @@ fn health_change_text(origin: Vec3, entity_height: f32, amount: f32, color: Colo
     // Text height is relative to center of entity, so we get half of entity height and add a buffer
     let text_height = (entity_height / 2.0) + HEALTH_TEXT_OFFSET;
 
-    let text_position = (tilt * Vec2::Y * text_height).extend(ZLayer::AboveSprite.z());
+    // On whole pixels, so the pixel font stays sharp.
+    let text_position = (tilt * Vec2::Y * text_height)
+        .round()
+        .extend(ZLayer::AboveSprite.z());
 
     let rounded_amount = (amount * 10.0).round() / 10.0; // Round to 1 decimal place
     let formatted_amount = if rounded_amount.fract() == 0.0 {
@@ -260,8 +261,7 @@ fn health_change_text(origin: Vec3, entity_height: f32, amount: f32, color: Colo
     };
 
     bsn! {
-        Text2d(formatted_amount)
-        TextColor(color)
+        @world_text(formatted_amount, 1.0, color)
         Lifespan::new(0.4)
         Transform::from_translation({origin + text_position})
     }
@@ -285,16 +285,12 @@ pub(super) fn on_damage_dealt_show_amount(
                 transform.translation,
                 entity_height,
                 damage_dealt.damage,
-                DAMAGE_TEXT_COLOR,
+                DAMAGE_COLOR,
             ));
         }
         _ => {
-            let text = health_change_text(
-                Vec3::ZERO,
-                entity_height,
-                damage_dealt.damage,
-                DAMAGE_TEXT_COLOR,
-            );
+            let text =
+                health_change_text(Vec3::ZERO, entity_height, damage_dealt.damage, DAMAGE_COLOR);
             commands.spawn_scene(bsn! { @{text} ChildOf(entity) });
         }
     }
@@ -308,6 +304,6 @@ pub(super) fn on_healed_show_amount(
 ) {
     let entity_height = entity_height(healed.entity, &children_query, &hurt_box_query);
 
-    let text = health_change_text(Vec3::ZERO, entity_height, healed.amount, HEALING_TEXT_COLOR);
+    let text = health_change_text(Vec3::ZERO, entity_height, healed.amount, HEALING_COLOR);
     commands.spawn_scene(bsn! { @{text} ChildOf({healed.entity}) });
 }

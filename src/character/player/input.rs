@@ -215,19 +215,17 @@ fn on_use_offhand_complete(use_offhand: On<Complete<UseOffhand>>, mut actions: A
 #[derive(Component, Default, Clone)]
 pub struct PlayerAim;
 
-/// The reticle the player aims with, a thin bone ring offset from the player.
+/// The reticle the player aims with, offset from the player.
 pub(super) fn player_aim() -> impl Scene {
-    let mut reticle = GizmoAsset::default();
-    reticle.circle_2d(Vec2::ZERO, 4., Color::srgba_u8(205, 194, 184, 170));
-
     bsn! {
         PlayerAim
-        Gizmo {
-            handle: asset_value(reticle),
-            line_config: GizmoLineConfig { width: 2.0 },
-        }
+        Sprite { image: "ui/reticle.png" }
+        Transform::from_xyz(0.0, 0.0, RETICLE_Z)
     }
 }
+
+/// Above everything else in the world.
+const RETICLE_Z: f32 = 50.0;
 
 #[derive(InputAction)]
 #[action_output(Vec2)]
@@ -259,7 +257,7 @@ fn on_player_aim(
 pub fn place_player_aim(offset: Vec2, vision: &mut Vision, aim_transform: &mut Transform) {
     let offset = offset.clamp_length_max(AIM_DISTANCE);
 
-    aim_transform.translation = offset.extend(0.0);
+    aim_transform.translation = offset.extend(RETICLE_Z);
     vision.aim_distance = offset.length();
     vision.aim_direction = offset.normalize_or_zero();
 }
