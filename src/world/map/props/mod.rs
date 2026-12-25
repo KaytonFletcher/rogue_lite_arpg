@@ -3,8 +3,8 @@
 //! `assets/config/props.ron` (built by `tools/art/pack_props.py`) says what each prop looks like
 //! and how it behaves. Maps place props by id and foot position; `spawn.rs` turns them into
 //! sprites, one baked shadow layer and colliders. `life.rs` moves the flames, plants and
-//! villagers and thins out whatever hides the player, `plume.rs` draws smoke and embers, and
-//! `critters.rs` runs the crows and hens.
+//! villagers and thins out whatever hides the player, `plume.rs` draws smoke, embers and what still
+//! burns, and `critters.rs` runs the crows and hens.
 
 mod critters;
 mod life;
@@ -218,9 +218,10 @@ pub struct PropSpec {
     /// The second frame is this plant leaning in a gust.
     #[serde(default)]
     sways: bool,
-    /// A tree that drops leaves, unless the war has taken them.
+    /// Petals it drops per second in still air, unless the war has taken them. A tree that drops
+    /// petals drops leaves too.
     #[serde(default)]
-    sheds: bool,
+    sheds: f32,
     /// Tall enough to hide a character, so it thins out while it covers the player.
     #[serde(default)]
     tall: bool,
@@ -234,6 +235,9 @@ pub struct PropSpec {
     /// Height above the foot where the war look still smolders.
     #[serde(default)]
     smolder: Option<f32>,
+    /// Where the war look may still burn: how far to each side of the foot, and how high above it.
+    #[serde(default)]
+    kindling: Option<(f32, f32)>,
     #[serde(default)]
     motion: Option<PropMotion>,
     #[serde(default)]

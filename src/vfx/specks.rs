@@ -1,5 +1,5 @@
-//! Everything drawn from a few loose pixels: sparks, dust, embers, smoke, falling leaves, ash,
-//! light on the water.
+//! Everything drawn from a few loose pixels: sparks, dust, embers, smoke, petals, ash, gusts of
+//! wind, light on the water.
 //!
 //! Effects draw them afresh every frame with [`Specks::draw`], and [`show_specks`] then moves a
 //! shared pool of sprites to where they belong. They all show parts of one small picture. Nothing
@@ -10,6 +10,8 @@ use bevy::prelude::*;
 
 use crate::prelude::*;
 
+/// Most specks shown at once; whatever is drawn after that is left out.
+const MOST: usize = 900;
 /// How far past the view's edge a speck still counts as seen, in world units.
 const MARGIN: f32 = 12.0;
 
@@ -168,21 +170,14 @@ impl Specks {
 
     /// Shows a shape flying along `velocity`, its edges on the whole pixels nearest to where they
     /// belong around `middle`.
-    pub(super) fn draw_shape(
-        &mut self,
-        shape: Shape,
-        velocity: Vec2,
-        middle: Vec2,
-        z: f32,
-        color: Color,
-    ) {
+    pub fn draw_shape(&mut self, shape: Shape, velocity: Vec2, middle: Vec2, z: f32, color: Color) {
         let area = self.areas[shape.picture(velocity)];
         let size = area.size();
         self.show(area, (middle - size / 2.0).round(), size, z, color);
     }
 
     fn show(&mut self, area: Rect, corner: Vec2, size: Vec2, z: f32, color: Color) {
-        if self.seen.contains(corner) {
+        if self.queue.len() < MOST && self.seen.contains(corner) {
             self.queue.push(Speck {
                 middle: (corner + size / 2.0).extend(z),
                 size,

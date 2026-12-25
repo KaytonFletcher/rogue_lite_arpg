@@ -1,139 +1,166 @@
-//! What drifts through the air: ash over burnt ground, leaves under the trees.
+//! Ash falling over burnt ground, in depths: fine flakes low over the land, bigger ones nearer to
+//! the eye that pass by faster, and scraps of soot and live embers streaming between them. The deeper into the
+//! ashland, the thicker it falls.
 
 use bevy::prelude::*;
-use rand::RngExt;
 
-use super::blueprint::MapBlueprint;
+use super::sky::BurntLand;
+use super::wind::wind;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Update, (drop_ash, drop_leaves).in_set(VfxSystems::Animate));
+    app.add_systems(Update, drop_ash.in_set(VfxSystems::Animate));
 }
 
-/// Ash falls in front of everything but the UI.
+/// Ash falls in front of everything but projectiles, numbers and the interface.
 const ASH_Z: f32 = 9.0;
-/// One flake for this many square pixels of view.
-const PIXELS_PER_FLAKE: f32 = 15_000.0;
-/// Ash cover, of 255, that a tile needs before flakes fall on it.
-const ASHEN: u8 = 120;
 
-/// Lets ash fall over burnt ground. Flakes are fixed to the world, so walking passes them by; one
-/// that leaves the view on one side stands for the next that enters on the other.
+/// Flakes at one distance from the eye.
+struct Depth {
+    /// Square pixels of view to a flake where the ash falls thickest.
+    pixels_per_flake: f32,
+    /// Fall speed in pixels a second, and share of the wind it is carried at.
+    fall: f32,
+    carry: f32,
+    /// How much faster than the ground it passes when the camera moves.
+    nearness: f32,
+    /// Its sizes as it turns over.
+    sizes: &'static [Vec2],
+    /// Flakes take turns with these.
+    colors: &'static [Color],
+    /// Embers flicker through the colors instead.
+    glows: bool,
+}
+
+const WHITE: Color = Color::srgb_u32(0xDF_E5EB);
+const PALE: Color = Color::srgb_u32(0xCD_C2B8);
+const GRAY: Color = Color::srgb_u32(0xAE_B5BD);
+const DIM: Color = Color::srgb_u32(0x8F_857D);
+
+static DEPTHS: [Depth; 5] = [
+    Depth {
+        pixels_per_flake: 3_600.0,
+        fall: 9.0,
+        carry: 0.45,
+        nearness: 0.0,
+        sizes: &[Vec2::ONE],
+        colors: &[PALE, GRAY, DIM],
+        glows: false,
+    },
+    Depth {
+        pixels_per_flake: 4_600.0,
+        fall: 17.0,
+        carry: 0.8,
+        nearness: 0.15,
+        sizes: &[
+            Vec2::new(2.0, 1.0),
+            Vec2::splat(2.0),
+            Vec2::new(1.0, 2.0),
+            Vec2::ONE,
+        ],
+        colors: &[PALE, DIM, GRAY, WHITE],
+        glows: false,
+    },
+    Depth {
+        pixels_per_flake: 15_000.0,
+        fall: 34.0,
+        carry: 1.5,
+        nearness: 0.5,
+        sizes: &[
+            Vec2::new(4.0, 2.0),
+            Vec2::splat(3.0),
+            Vec2::new(2.0, 3.0),
+            Vec2::new(3.0, 2.0),
+        ],
+        colors: &[PALE, GRAY, DIM, GRAY],
+        glows: false,
+    },
+    // Soot.
+    Depth {
+        pixels_per_flake: 15_000.0,
+        fall: 22.0,
+        carry: 1.2,
+        nearness: 0.3,
+        sizes: &[
+            Vec2::new(4.0, 1.0),
+            Vec2::new(3.0, 2.0),
+            Vec2::new(1.0, 3.0),
+            Vec2::splat(2.0),
+        ],
+        colors: &[Color::srgb_u32(0x20_1A21), Color::srgb_u32(0x3B_3237)],
+        glows: false,
+    },
+    // Embers from fires out of sight.
+    Depth {
+        pixels_per_flake: 9_000.0,
+        fall: -9.0,
+        carry: 1.7,
+        nearness: 0.2,
+        sizes: &[
+            Vec2::splat(2.0),
+            Vec2::new(2.0, 1.0),
+            Vec2::ONE,
+            Vec2::new(2.0, 1.0),
+        ],
+        colors: &[
+            Color::srgb_u32(0xF8_B872),
+            Color::srgb_u32(0xE3_7845),
+            Color::srgb_u32(0xE3_7845),
+            Color::srgb_u32(0xB9_4324),
+            Color::srgb_u32(0x86_1309),
+        ],
+        glows: true,
+    },
+];
+
+/// Every flake's place, one list to a depth. A flake that leaves the view on one side stands for
+/// the next that enters on the other.
+#[derive(Default)]
+struct Flakes {
+    places: [Vec<Vec2>; DEPTHS.len()],
+    camera: Vec2,
+}
+
 fn drop_ash(
     time: Res<Time>,
-    map: Single<&MapBlueprint>,
+    burnt: Single<&BurntLand>,
     coordinates: Res<TileToWorld>,
     mut specks: ResMut<Specks>,
+    mut flakes: Local<Flakes>,
 ) {
-    let seconds = time.elapsed_secs();
+    let (seconds, step) = (time.elapsed_secs(), time.delta_secs());
     let seen = specks.seen();
     let size = seen.size();
-    if size.x <= 0.0 {
+    if size.min_element() <= 0.0 {
         return;
     }
-    for index in 0..(size.x * size.y / PIXELS_PER_FLAKE) as u16 {
-        let index = f32::from(index);
-        let drift = 9.0 * (1.0 + (index % 3.0) * 0.4);
-        let fall = 13.0 + (index % 4.0) * 4.0;
-        let sway = (seconds + index).sin() * 4.0;
-        let place = Vec2::new(
-            index * 173.7 + seconds * drift + sway,
-            index * 97.3 - seconds * fall,
-        );
-        let place = seen.min + (place - seen.min).rem_euclid(size);
-        let ash = coordinates
-            .world_to_tile_position(place)
-            .and_then(|tile| map.ash.get(tile));
-        if ash.is_some_and(|ash| ash > ASHEN) {
-            // Every fifth flake is a bigger, darker scrap of soot.
-            let (width, color) = if index % 5.0 == 0.0 {
-                (2.0, Color::srgba_u8(62, 64, 68, 150))
-            } else {
-                (1.0, Color::srgba_u8(205, 205, 205, 190))
-            };
-            specks.draw(place, Vec2::splat(width), ASH_Z, color);
+    let camera = seen.center();
+    let camera_moved = camera - std::mem::replace(&mut flakes.camera, camera);
+    for (depth, places) in DEPTHS.iter().zip(&mut flakes.places) {
+        let count = (size.x * size.y / depth.pixels_per_flake) as usize;
+        let known = places.len().min(count);
+        // Steps of the golden ratio and its square spread any number of flakes evenly.
+        places.truncate(count);
+        places.extend((known..count).map(|index| {
+            seen.min + size * (Vec2::new(0.618_034, 0.754_878) * index as f32).fract()
+        }));
+        for (index, place) in places.iter_mut().enumerate() {
+            let turn = index as f32 * 1.7;
+            let sway = (seconds * 1.3 + turn).sin() * 5.0;
+            let velocity = wind(*place, seconds) * depth.carry + Vec2::new(sway, -depth.fall);
+            *place += velocity * step - camera_moved * depth.nearness;
+            *place = seen.min + (*place - seen.min).rem_euclid(size);
+            // Each flake shows from its own share of burnt land on.
+            if burnt.at(*place, &coordinates) * count as f32 > index as f32 {
+                let side = (seconds * 5.0 + turn * 3.0) as usize % depth.sizes.len();
+                let flicker = if depth.glows {
+                    (seconds * 7.0 + turn * 2.3) as usize
+                } else {
+                    0
+                };
+                let color = depth.colors[(index + flicker) % depth.colors.len()];
+                specks.draw(*place, depth.sizes[side], ASH_Z, color);
+            }
         }
     }
-}
-
-/// A crown that sheds leaves now and then.
-#[derive(Component)]
-pub(super) struct Shedding {
-    /// The crown, in world units.
-    pub(super) crown: Rect,
-    /// Where its trunk stands.
-    pub(super) foot: f32,
-}
-
-struct Leaf {
-    from: Vec2,
-    /// Height it comes to rest at.
-    ground: f32,
-    age: f32,
-    color: Color,
-}
-
-/// Leaves in the air at once, and the average number that let go per second.
-const MOST_LEAVES: usize = 6;
-const LEAVES_PER_SECOND: f32 = 0.8;
-/// Fall speed in pixels per second, and how long a leaf lies before it is gone.
-const LEAF_FALL: f32 = 17.0;
-const LEAF_LIES: f32 = 2.5;
-const LEAF_COLORS: [(u8, u8, u8); 4] =
-    [(99, 100, 56), (136, 128, 79), (141, 80, 45), (155, 104, 48)];
-
-fn drop_leaves(
-    time: Res<Time>,
-    map: Single<Ref<MapBlueprint>>,
-    coordinates: Res<TileToWorld>,
-    trees: Query<&Shedding>,
-    mut specks: ResMut<Specks>,
-    mut leaves: Local<Vec<Leaf>>,
-) {
-    if map.is_added() {
-        leaves.clear(); // They fell from the last map's trees.
-    }
-    let mut random = rand::rng();
-    let seen = specks.seen();
-    if leaves.len() < MOST_LEAVES && random.random::<f32>() < LEAVES_PER_SECOND * time.delta_secs()
-    {
-        let near: Vec<_> = trees
-            .iter()
-            .filter(|tree| !tree.crown.intersect(seen).is_empty())
-            .collect();
-        if !near.is_empty() {
-            let tree = near[random.random_range(0..near.len())];
-            let (red, green, blue) = LEAF_COLORS[random.random_range(0..LEAF_COLORS.len())];
-            leaves.push(Leaf {
-                from: Vec2::new(
-                    random.random_range(tree.crown.min.x..tree.crown.max.x),
-                    random.random_range(tree.crown.min.y..tree.crown.max.y),
-                ),
-                ground: tree.foot - random.random_range(0.0..10.0),
-                age: 0.0,
-                color: Color::srgb_u8(red, green, blue),
-            });
-        }
-    }
-
-    let map_height = coordinates.world_size().y;
-    leaves.retain_mut(|leaf| {
-        leaf.age += time.delta_secs();
-        let air_time = (leaf.from.y - leaf.ground) / LEAF_FALL;
-        let falling = leaf.age.min(air_time);
-        let swing = falling * 2.4 + leaf.from.x;
-        let place = Vec2::new(
-            leaf.from.x + swing.sin() * 7.0 + falling * 5.0,
-            leaf.from.y - falling * LEAF_FALL + (swing * 2.0).cos() * 1.5,
-        );
-        // Edge on in the middle of a swing, flat at its ends.
-        let size = if leaf.age > air_time || swing.sin().abs() > 0.6 {
-            Vec2::new(2.0, 1.0)
-        } else {
-            Vec2::ONE
-        };
-        let z = ZLayer::OnGround.z() - YSort::sort_depth(leaf.ground, map_height);
-        specks.draw(place, size, z, leaf.color);
-        leaf.age < air_time + LEAF_LIES
-    });
 }

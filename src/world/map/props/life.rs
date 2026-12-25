@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 use super::PropMotion;
 use crate::prelude::*;
+use crate::world::map::wind::gust;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
@@ -38,7 +39,7 @@ fn animate_frames(time: Res<Time>, mut props: Query<(&Frames, &mut Sprite, &View
     }
 }
 
-/// A plant that leans by a pixel when a gust passes.
+/// A plant or tree whose crown leans by a pixel when a gust passes.
 #[derive(Component)]
 pub(super) struct Sway {
     pub(super) upright: Rect,
@@ -46,9 +47,9 @@ pub(super) struct Sway {
     pub(super) foot: Vec2,
 }
 
-/// Seconds from one gust to the next, and how fast it crosses the land, in world units a second.
-const GUST_EVERY: f32 = 5.5;
-const GUST_SPEED: f32 = 170.0;
+/// A gust this strong holds a plant down; a weaker one makes it nod.
+const HELD_DOWN: f32 = 0.5;
+const NODDING: f32 = 0.12;
 
 fn sway_plants(time: Res<Time>, mut plants: Query<(&Sway, &mut Sprite, &ViewVisibility)>) {
     let seconds = time.elapsed_secs();
@@ -56,11 +57,11 @@ fn sway_plants(time: Res<Time>, mut plants: Query<(&Sway, &mut Sprite, &ViewVisi
         if !in_view.get() {
             continue;
         }
-        // Gusts blow to the right. Neighbours answer a moment apart, and spring back twice.
-        let lag =
-            (plant.foot.x + plant.foot.y * 0.4) / GUST_SPEED + (plant.foot.x * 0.71).sin() * 0.2;
-        let since = (seconds - lag).rem_euclid(GUST_EVERY);
-        let leans = since < 0.55 || (0.85..1.2).contains(&since) || (1.6..1.75).contains(&since);
+        // Neighbours answer a moment apart.
+        let late = (plant.foot.x * 0.71).sin() * 0.15;
+        let blows = gust(plant.foot, seconds + late);
+        let nods = ((seconds + late) * 8.0).sin() > 0.1;
+        let leans = blows > HELD_DOWN || blows > NODDING && nods;
         let region = Some(if leans { plant.leaning } else { plant.upright });
         if sprite.rect != region {
             sprite.rect = region;
@@ -73,10 +74,11 @@ fn sway_plants(time: Res<Time>, mut plants: Query<(&Sway, &mut Sprite, &ViewVisi
 #[derive(Component)]
 pub(super) struct Glow {
     pub(super) phase: f32,
+    /// Opacity at its center.
+    pub(super) strength: f32,
 }
 
-/// Opacity of a glow at its center.
-const GLOW_STRENGTH: f32 = 0.11;
+pub(super) const FIRELIGHT: f32 = 0.11;
 
 /// A soft round falloff, shared by every glow of a map.
 pub(super) fn glow_image() -> Image {
@@ -117,7 +119,7 @@ fn flicker_glows(time: Res<Time>, mut glows: Query<(&Glow, &mut Sprite, &ViewVis
             continue;
         }
         let waver = 0.10 * (seconds * 9.0 + glow.phase).sin() + 0.06 * (seconds * 23.0).sin();
-        sprite.color.set_alpha(GLOW_STRENGTH * (1.0 + waver));
+        sprite.color.set_alpha(glow.strength * (1.0 + waver));
     }
 }
 
