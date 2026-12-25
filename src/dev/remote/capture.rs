@@ -12,7 +12,6 @@ use serde_json::{Value, json};
 
 use super::methods::{invalid_params, parse_params};
 use crate::prelude::*;
-use crate::world::map::MapBlueprint;
 
 /// Game time each frame of `game/advance` runs, whatever time it takes to draw.
 const LOCKSTEP_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
