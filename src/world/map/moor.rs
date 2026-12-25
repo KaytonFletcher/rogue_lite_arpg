@@ -1,5 +1,6 @@
 //! The moor landscape: a river along the south, forest to the north, and a road that joins
-//! fighting clearings on its way from a landing in the west to a broken gate in the east.
+//! fighting clearings on its way from a landing in the west to a broken gate in the east. The
+//! west is green; ash takes over on the way to the Kingdom's camp.
 //!
 //! The land follows one curve, the course: open ground runs beside it, wide at each clearing and
 //! narrow between them, so every fight has room and every way on is a choke point. Positions are
@@ -15,7 +16,7 @@ use rand_chacha::ChaCha8Rng;
 use super::blueprint::{MapBlueprint, MapError, Placement, PlacementKind};
 use super::build::MapResult;
 use super::placement::PlaceContext;
-use super::props::{PropCatalog, PropPlacement};
+use super::props::{PropArt, PropCatalog, PropPlacement};
 use super::spawn::TILE_SIZE;
 use super::tiles::{TileGrid, TileKind};
 
@@ -57,6 +58,13 @@ pub(super) fn build_moor(
     let themes = roll_themes(clearings, random_generator);
     paint_ground(&mut blueprint.tiles, &land, &themes, random_generator);
     let landing = lay_deck(&mut blueprint.tiles, &land);
+    for y in 0..size.y as i32 {
+        for x in 0..size.x as i32 {
+            let tile = IVec2::new(x, y);
+            let ash = land.ash_at(tile_center(tile)) * 255.0;
+            blueprint.ash.set(tile, ash as u8);
+        }
+    }
 
     let start = landing - IVec2::new(1, 2);
     let exit = land.gate_foot().floor().as_ivec2() + IVec2::Y * 2;
@@ -285,6 +293,12 @@ impl Land {
                 || at.x > self.east_edge(at.y))
     }
 
+    /// How far ash covers the ground: none in the west, a broken fringe, then all of it.
+    fn ash_at(&self, at: Vec2) -> f32 {
+        let eastward = (at.x / self.size.x - 0.42) / 0.2;
+        ease(eastward + (self.noise.at(at.x / 5.0 + 23.0, at.y / 5.0 + 40.0) - 0.5) * 0.7)
+    }
+
     fn road_distance(&self, at: Vec2) -> f32 {
         self.road
             .iter()
@@ -394,6 +408,15 @@ fn paint_ground(
             );
         }
         painter.patch(center, Vec2::new(5.0, 3.5), 3.5, TileKind::Mud, earth);
+        if *theme == Theme::Camp {
+            // The ground has torn open beside the floor, clear of the road.
+            for side in [-1.0, 1.0] {
+                let beside = center + Vec2::new(side * 7.0, side * 3.6);
+                if land.road_distance(beside) > 4.2 {
+                    painter.patch(beside, Vec2::ZERO, 3.4, TileKind::Pit, grass);
+                }
+            }
+        }
     }
     for _ in 0..=land.clearings.len() {
         let on_road = land.road[painter.random_generator.random_range(0..land.road.len())];
@@ -410,6 +433,7 @@ fn paint_ground(
             grass,
         );
     }
+    square_off(tiles, &[TileKind::Pit], TileKind::Grass);
     square_off(tiles, &[TileKind::Cobblestone], TileKind::Grass);
     square_off(tiles, &[TileKind::Mud], TileKind::Ground);
     square_off(tiles, &[TileKind::Ground, TileKind::Mud], TileKind::Grass);
@@ -577,6 +601,11 @@ impl Dresser<'_> {
             prop: id,
             foot: (at * TILE_SIZE as f32).round().as_ivec2(),
             flipped,
+            art: if self.land.ash_at(at) > 0.5 {
+                PropArt::War
+            } else {
+                PropArt::Faded
+            },
         };
         if let Some(area) = placement.blocked_area(self.catalog.spec(id)) {
             if !fit.forced && !self.has_room(area, fit) {
@@ -594,10 +623,9 @@ impl Dresser<'_> {
         let on_open_ground = [min.x, middle, max.x].iter().all(|&x| {
             [min.y, max.y].iter().all(|&y| {
                 let at = Vec2::new(x, y) / tile_size;
-                self.tiles
-                    .get(at.floor().as_ivec2())
-                    .is_some_and(|kind| !matches!(kind, TileKind::Water | TileKind::Deck))
-                    && self.land.road_distance(at) >= fit.road
+                self.tiles.get(at.floor().as_ivec2()).is_some_and(|kind| {
+                    !matches!(kind, TileKind::Water | TileKind::Deck | TileKind::Pit)
+                }) && self.land.road_distance(at) >= fit.road
                     && at.distance(tile_center(self.exit)) >= 2.0
             })
         });
@@ -851,7 +879,7 @@ impl Dresser<'_> {
                 let on_way_out = (at.x - gate.x).abs() < 2.4 && at.y < gate.y + 5.0;
                 if deep && !on_way_out && at.y < edge + DEPTH {
                     let front = at.y < edge + 2.5;
-                    let dead = 2.0 * (at.x / land.size.x).powi(3);
+                    let dead = 5.0 * land.ash_at(at);
                     let crowded = front && (at.x - gate.x).abs() < 5.0;
                     let mix = [
                         ("pine", 3.0),
@@ -859,6 +887,7 @@ impl Dresser<'_> {
                         ("thicket", if front { 2.2 } else { 1.4 }),
                         ("slim_tree", if front { 1.8 } else { 0.5 }),
                         ("dead_tree", dead),
+                        ("ember_tree", 0.25 * dead),
                     ];
                     let name = self.pick(&mix);
                     self.put(name, at, FORCED)?;
@@ -962,6 +991,15 @@ impl Dresser<'_> {
             ("reeds", 1.2),
             ("rock_moss", 1.0),
         ];
+        const WAR: Mix<'static> = &[
+            ("grass_dead", 5.0),
+            ("bush_burnt", 1.5),
+            ("bush_dry", 1.5),
+            ("pebbles", 2.0),
+            ("burnt_sticks", 0.8),
+            ("stump_burnt", 0.6),
+            ("rock_grey", 1.0),
+        ];
         const DRY: Mix<'static> = &[
             ("grass_tall", 3.0),
             ("grass_brown", 3.0),
@@ -990,6 +1028,9 @@ impl Dresser<'_> {
             ("bush_berry", 1.0),
             ("flowers_yellow", 0.8),
         ];
+        if self.land.ash_at(at) > 0.6 {
+            return self.pick(WAR);
+        }
         let bank = self.land.bank(at.x);
         let from_water = if at.y >= bank {
             at.y - bank
@@ -1026,7 +1067,7 @@ mod tests {
     }
 
     fn moor(catalog: &RecipeCatalog, seed: u64) -> MapBlueprint {
-        let recipe = catalog.named("Moor").expect("the Moor recipe ships");
+        let recipe = catalog.named("WildMoor").expect("the recipe ships");
         build_from_recipe(recipe, seed, &catalog.library).expect("every seed builds")
     }
 
@@ -1041,12 +1082,14 @@ mod tests {
     }
 
     #[test]
-    fn everyone_in_the_village_can_be_walked_to() {
+    fn everyone_on_the_drawn_maps_can_be_walked_to() {
         let catalog = catalog();
-        let village =
-            build_from_recipe(catalog.hub(), 1, &catalog.library).expect("the hub builds");
-        let cut_off = WalkGrid::new(&village, &catalog.library.props).cut_off();
-        assert!(cut_off.is_empty(), "the village cuts off {cut_off:?}");
+        let moor = catalog.named("Moor").expect("the recipe ships");
+        for recipe in [catalog.hub(), moor] {
+            let map = build_from_recipe(recipe, 1, &catalog.library).expect("the map builds");
+            let cut_off = WalkGrid::new(&map, &catalog.library.props).cut_off();
+            assert!(cut_off.is_empty(), "a drawn map cuts off {cut_off:?}");
+        }
     }
 
     #[test]
@@ -1071,7 +1114,7 @@ mod tests {
                 seed,
             );
             let mut generator = crate::world::map::build::Stage::Structures
-                .random_generator(catalog.named("Moor").expect("the Moor recipe ships"), seed);
+                .random_generator(catalog.named("WildMoor").expect("the recipe ships"), seed);
             build_moor(
                 &mut copy,
                 &mut context,

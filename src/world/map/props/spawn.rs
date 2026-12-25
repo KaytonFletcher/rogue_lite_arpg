@@ -5,9 +5,10 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use super::life::{Flicker, Frames, Occluder, PlumeKind, plume};
-use super::{PropCatalog, PropLayer, PropPlacement, PropShadow, PropSpec, Solid};
+use super::life::{Flicker, Frames, Moving, Occluder, PlumeKind, fall_ash, plume};
+use super::{PropArt, PropCatalog, PropLayer, PropPlacement, PropShadow, PropSpec, Solid};
 use crate::prelude::*;
+use crate::world::map::blueprint::PlacementKind;
 use crate::world::map::recipe_catalog::RecipeCatalog;
 use crate::world::map::spawn::MapCollider;
 use crate::world::map::tiles::{TileGrid, TileKind};
@@ -39,7 +40,7 @@ pub(in crate::world::map) fn spawn_props(
 
     let shadows = images
         .get(&assets.shadows)
-        .and_then(|sheet| ShadowSheet::new(sheet))
+        .and_then(ShadowSheet::new)
         .map(|sheet| bake_shadows(&blueprint.props, catalog, &sheet))
         .ok_or("the prop shadow sheet is not a loaded RGBA image")?;
     for (chunk, image) in shadows {
@@ -53,158 +54,198 @@ pub(in crate::world::map) fn spawn_props(
         ));
     }
 
-    let sheet = match blueprint.zone {
-        Zone::Village => &assets.village,
-        Zone::Moor => &assets.moor,
+    let mut stage = PropStage {
+        commands: &mut commands,
+        assets: &assets,
+        catalog,
+        tiles: &blueprint.tiles,
+        map,
+        origin,
+        map_height: (blueprint.map_size().y * TILE_SIZE) as f32,
     };
-    let map_height = (blueprint.map_size().y * TILE_SIZE) as f32;
-    for placement in &blueprint.props {
-        let spec = catalog.spec(placement.prop);
-        let foot = origin + placement.foot.as_vec2();
-        spawn_sprite(
-            &mut commands,
-            map,
-            sheet,
-            spec,
-            placement,
-            foot,
-            &blueprint.tiles,
-            map_height,
-        );
-        spawn_collider(&mut commands, spec, placement, foot, &blueprint.tiles);
+    let people = blueprint
+        .placements
+        .iter()
+        .filter_map(|placement| match placement.kind {
+            PlacementKind::Npc(kind) => Some((placement.tile, kind)),
+            _ => None,
+        });
+    for (tile, kind) in people {
+        let prop = catalog
+            .person(kind)
+            .ok_or_else(|| format!("no villager in props.ron does the work of {kind:?}"))?;
+        stage.spawn(&PropPlacement {
+            prop,
+            foot: tile * TILE_SIZE as i32 + IVec2::splat(TILE_SIZE as i32 / 2),
+            flipped: false,
+            art: PropArt::Home,
+        });
     }
+    for placement in &blueprint.props {
+        stage.spawn(placement);
+    }
+    fall_ash(&mut commands, map, &blueprint.ash, origin);
     Ok(())
 }
 
-fn spawn_sprite(
-    commands: &mut Commands,
+/// What every prop of a map is spawned with.
+struct PropStage<'a, 'w, 's> {
+    commands: &'a mut Commands<'w, 's>,
+    assets: &'a PropAssets,
+    catalog: &'a PropCatalog,
+    tiles: &'a TileGrid,
     map: Entity,
-    sheet: &Handle<Image>,
-    spec: &PropSpec,
-    placement: &PropPlacement,
-    foot: Vec2,
-    tiles: &TileGrid,
+    /// World position of the map's bottom-left corner.
+    origin: Vec2,
     map_height: f32,
-) {
-    let in_grass = matches!(
-        tiles.get(placement.tile()),
-        Some(TileKind::Grass | TileKind::Thicket)
-    );
-    let first = spec.frames[0];
-    let rect = spec.on_grass.filter(|_| in_grass).unwrap_or(first);
-    let size = rect.size.as_vec2();
-    // `foot.0` is a pixel column, so mirroring moves it to the opposite column.
-    let foot_column = if placement.flipped {
-        rect.size.x as i32 - 1 - spec.foot.0
-    } else {
-        spec.foot.0
-    };
-    let below_foot = rect.size.y as i32 - 1 - spec.foot.1;
-    let bottom_left = foot - Vec2::new(foot_column as f32, below_foot as f32);
-    let z = match spec.layer {
-        PropLayer::Flat => FLAT_Z,
-        PropLayer::Deck => DECK_Z,
-        PropLayer::Stand => ZLayer::OnGround.z() - YSort::sort_depth(foot.y, map_height),
-    };
-
-    let mut sprite = Sprite::from_image(sheet.clone());
-    sprite.rect = Some(rect.region());
-    sprite.flip_x = placement.flipped;
-    let center = bottom_left + size / 2.0;
-    let mut prop = commands.spawn((
-        Name::new("Prop"),
-        sprite,
-        Transform::from_translation(center.extend(z)),
-        ChildOf(map),
-        // Like the ground: game over clears the props so its screen shows no half-empty map.
-        DespawnOnExit::<AppState>(AppState::Playing),
-    ));
-    if spec.tall {
-        prop.insert(Occluder {
-            foot,
-            cover: Rect::from_corners(bottom_left, bottom_left + size),
-        });
-    }
-    if spec.frames.len() > 1 {
-        prop.insert(Frames {
-            regions: spec.frames.iter().map(|frame| frame.region()).collect(),
-            per_second: spec.fps,
-            // Neighbouring fires and villagers must not move in step.
-            phase: placement.foot.x as f32 * 0.37,
-        });
-    }
-    let prop = prop.id();
-    let from_center = |height: f32| foot + Vec2::new(0.0, height) - center;
-    if let Some(light) = spec.light {
-        let position = from_center(light.height);
-        let glow = commands
-            .spawn_scene(point_light(
-                Color::srgb_u8(255, 196, 110),
-                Flicker::INTENSITY,
-                light.radius,
-                3.0,
-            ))
-            .id();
-        commands.entity(glow).insert((
-            Transform::from_translation(position.extend(0.0)),
-            Flicker {
-                phase: placement.foot.x as f32,
-            },
-            ChildOf(prop),
-        ));
-        if spec.frames.len() > 1 {
-            plume(commands, prop, PlumeKind::Fire, position);
-        }
-    }
-    if let Some(height) = spec.smoke {
-        plume(commands, prop, PlumeKind::Hearth, from_center(height));
-    }
 }
 
-/// Gives a solid prop its body, unless the ground around its foot already blocks: trees deep in
-/// a thicket need none.
-fn spawn_collider(
-    commands: &mut Commands,
-    spec: &PropSpec,
-    placement: &PropPlacement,
-    foot: Vec2,
-    tiles: &TileGrid,
-) {
-    let Some(solid) = spec.solid else {
-        return;
-    };
-    if is_buried(placement, spec, tiles) {
-        return;
+impl PropStage<'_, '_, '_> {
+    fn spawn(&mut self, placement: &PropPlacement) {
+        let spec = self.catalog.spec(placement.prop);
+        let foot = self.origin + placement.foot.as_vec2();
+        self.spawn_sprite(placement, spec, foot);
+        self.spawn_collider(placement, spec, foot);
     }
-    let size = solid.size().as_vec2();
-    let layers = match solid {
-        Solid::Low(_) => CollisionLayers::new(
-            GameCollisionLayer::LowObstacle,
-            GameCollisionLayer::LOW_OBSTACLE_FILTERS,
-        ),
-        Solid::High(_) => CollisionLayers::new(
-            GameCollisionLayer::HighObstacle,
-            GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
-        ),
-    };
-    let corner = CORNER.min(size.min_element() / 2.0 - 1.0);
-    let core = size - 2.0 * corner;
-    let center = foot + Vec2::new(0.0, size.y / 2.0);
-    commands.spawn((
-        MapCollider,
-        RigidBody::Static,
-        Collider::round_rectangle(core.x, core.y, corner),
-        layers,
-        Transform::from_translation(center.extend(ZLayer::OnGround.z())),
-    ));
+
+    fn spawn_sprite(&mut self, placement: &PropPlacement, spec: &PropSpec, foot: Vec2) {
+        let look = spec.look(placement.art);
+        let in_grass = matches!(
+            self.tiles.get(placement.tile()),
+            Some(TileKind::Grass | TileKind::Thicket)
+        );
+        let rect = look.on_grass.filter(|_| in_grass).unwrap_or(look.frames[0]);
+        let size = rect.size.as_vec2();
+        // `foot.0` is a pixel column, so mirroring moves it to the opposite column.
+        let foot_column = if placement.flipped {
+            rect.size.x as i32 - 1 - look.foot.0
+        } else {
+            look.foot.0
+        };
+        let below_foot = rect.size.y as i32 - 1 - look.foot.1;
+        let bottom_left = foot - Vec2::new(foot_column as f32, below_foot as f32);
+        let z = match spec.layer {
+            PropLayer::Flat => FLAT_Z,
+            PropLayer::Deck => DECK_Z,
+            PropLayer::Stand => ZLayer::OnGround.z() - YSort::sort_depth(foot.y, self.map_height),
+        };
+
+        let sheet = match placement.art {
+            PropArt::War if spec.has_war_look() => &self.assets.war,
+            PropArt::Faded => &self.assets.faded,
+            _ => &self.assets.home,
+        };
+        let mut sprite = Sprite::from_image(sheet.clone());
+        sprite.rect = Some(rect.region());
+        sprite.flip_x = placement.flipped;
+        let center = bottom_left + size / 2.0;
+        let mut prop = self.commands.spawn((
+            Name::new("Prop"),
+            sprite,
+            Transform::from_translation(center.extend(z)),
+            ChildOf(self.map),
+            // Like the ground: game over clears the props so its screen shows no half-empty map.
+            DespawnOnExit::<AppState>(AppState::Playing),
+        ));
+        if spec.tall {
+            prop.insert(Occluder {
+                foot,
+                cover: Rect::from_corners(bottom_left, bottom_left + size),
+            });
+        }
+        // Neighbouring fires and villagers must not move in step.
+        let phase = placement.foot.x as f32;
+        if look.frames.len() > 1 {
+            prop.insert(Frames {
+                regions: look.frames.iter().map(|frame| frame.region()).collect(),
+                per_second: spec.fps,
+                phase: phase * 0.13,
+            });
+        }
+        let prop = prop.id();
+        let from_center = |height: f32| foot + Vec2::new(0.0, height) - center;
+        if let Some(motion) = spec.motion {
+            self.commands.entity(prop).insert(Moving {
+                motion,
+                rest: center.extend(z),
+                phase,
+            });
+            if let Some(shadow) = look.shadow {
+                let offset = Vec2::new(shadow.offset.0 as f32, -shadow.offset.1 as f32 + 1.0);
+                let size = shadow.rect.size.as_vec2();
+                let middle = offset + size * Vec2::new(0.5, -0.5);
+                let mut sprite = Sprite::from_image(self.assets.shadows.clone());
+                sprite.rect = Some(shadow.rect.region());
+                self.commands.spawn((
+                    sprite,
+                    Transform::from_translation((from_center(0.0) + middle).extend(SHADOW_Z - z)),
+                    ChildOf(prop),
+                ));
+            }
+        }
+        if let Some(kind) = spec.npc {
+            self.commands.trigger(EmployNpc { entity: prop, kind });
+        }
+        if let Some(light) = spec.light {
+            let position = from_center(light.height);
+            let glow = self
+                .commands
+                .spawn_scene(point_light(
+                    Color::srgb_u8(255, 170, 80),
+                    Flicker::INTENSITY,
+                    light.radius,
+                    Flicker::FALLOFF,
+                ))
+                .id();
+            self.commands.entity(glow).insert((
+                Transform::from_translation(position.extend(0.0)),
+                Flicker { phase },
+                ChildOf(prop),
+            ));
+            if look.frames.len() > 1 {
+                plume(self.commands, prop, PlumeKind::Fire, position);
+            }
+        }
+        if let Some(height) = spec.smoke {
+            plume(self.commands, prop, PlumeKind::Hearth, from_center(height));
+        }
+    }
+
+    /// Gives a solid prop its body, unless the ground around its foot already blocks: trees deep
+    /// in a thicket need none.
+    fn spawn_collider(&mut self, placement: &PropPlacement, spec: &PropSpec, foot: Vec2) {
+        let Some(solid) = spec.solid else {
+            return;
+        };
+        if is_buried(placement, spec, self.tiles) {
+            return;
+        }
+        let size = solid.size().as_vec2();
+        let layers = match solid {
+            Solid::Low(_) => CollisionLayers::new(
+                GameCollisionLayer::LowObstacle,
+                GameCollisionLayer::LOW_OBSTACLE_FILTERS,
+            ),
+            Solid::High(_) => CollisionLayers::new(
+                GameCollisionLayer::HighObstacle,
+                GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
+            ),
+        };
+        let corner = CORNER.min(size.min_element() / 2.0 - 1.0);
+        let core = size - 2.0 * corner;
+        let center = foot + Vec2::new(0.0, size.y / 2.0);
+        self.commands.spawn((
+            MapCollider,
+            RigidBody::Static,
+            Collider::round_rectangle(core.x, core.y, corner),
+            layers,
+            Transform::from_translation(center.extend(ZLayer::OnGround.z())),
+        ));
+    }
 }
 
 /// Whether every tile a solid prop touches already blocks movement (or lies off the map).
-pub(in crate::world::map) fn is_buried(
-    placement: &PropPlacement,
-    spec: &PropSpec,
-    tiles: &TileGrid,
-) -> bool {
+fn is_buried(placement: &PropPlacement, spec: &PropSpec, tiles: &TileGrid) -> bool {
     let Some((min, max)) = placement.blocked_area(spec) else {
         return true;
     };
@@ -251,10 +292,14 @@ fn bake_shadows(
     let mut chunks = BTreeMap::<(i32, i32), Vec<u8>>::new();
     for placement in props {
         let spec = catalog.spec(placement.prop);
+        if spec.motion.is_some() {
+            continue; // It carries its shadow along.
+        }
+        let look = spec.look(placement.art);
         let shadow = if placement.flipped {
-            spec.shadow_flipped
+            look.shadow_flipped
         } else {
-            spec.shadow
+            look.shadow
         };
         let Some(PropShadow { rect, offset }) = shadow else {
             continue;

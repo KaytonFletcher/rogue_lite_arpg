@@ -31,7 +31,6 @@ use super::motion::{
     Home, HomeArea, MotionCommands, MotionFailed, MotionFinished, MotionKey, MotionStatus,
 };
 use super::perception::KnownTargets;
-use crate::character::npc::VILLAGER;
 use crate::prelude::*;
 
 /// Seconds between a brain's scheduled decisions.
@@ -292,9 +291,6 @@ pub(super) fn plugin(app: &mut App) {
         if let Err(error) = validate_brain(kind.brain()) {
             panic!("{kind:?} brain is invalid: {error}");
         }
-    }
-    if let Err(error) = validate_brain(&VILLAGER) {
-        panic!("villager brain is invalid: {error}");
     }
 
     #[cfg(feature = "dev_tools")]

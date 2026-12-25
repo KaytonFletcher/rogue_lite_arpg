@@ -14,7 +14,7 @@ use bevy_tweening::TweeningPlugin;
 
 pub mod prelude {
     pub use super::assets::{
-        GameIcons, PropAssets, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets,
+        GameIcons, GroundFiles, PropAssets, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets,
     };
     pub use super::physics::GameCollisionLayer;
     pub use super::schedule::{

@@ -5,11 +5,9 @@ use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 
 use super::blueprint::{MapBlueprint, PlacementKind};
+use super::ground::{GroundSheets, spawn_ground};
 use super::props::spawn_props;
-use super::tile_appearance::{
-    HAZE_FRAMES, TerrainLayer, cell_piece, decor_piece, dual_size, haze_piece, mark_piece,
-    terrain_piece, water_piece,
-};
+use super::tile_appearance::{HAZE_FRAMES, cell_piece, dual_size, haze_piece, mark_piece};
 use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
 use crate::prelude::*;
 use crate::world::chest::SpawnChests;
@@ -48,8 +46,11 @@ fn populate_map_tiles(
     blueprint: Single<(&MapBlueprint, Entity)>,
     coordinates: Res<TileToWorld>,
     tiles: Res<TileAssets>,
+    ground: Res<GroundSheets>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let (blueprint, map) = blueprint.into_inner();
+    spawn_ground(&mut commands, map, blueprint, &ground, &mut images);
     spawn_tiles(&mut commands, map, blueprint, &tiles, &coordinates);
 }
 
@@ -70,22 +71,10 @@ fn spawn_tiles(
     let map_size = blueprint.map_size();
     let dual_size = dual_size(map_size);
     let seed = blueprint.seed;
-    let terrain = &blueprint.tiles;
 
-    // Dual-grid layers sit on cell corners, so their grid is one larger and, centred like the
-    // cell grid, lands half a tile down-left of it. Draw order rises with z.
-    layers.spawn("Water Layer", dual_size, 0.0, None, |corner| {
-        water_piece(terrain, seed, corner)
-    });
-    for (index, layer) in TerrainLayer::ALL.into_iter().enumerate() {
-        let z = 0.1 * (index + 1) as f32;
-        layers.spawn(layer.name(), dual_size, z, None, |corner| {
-            terrain_piece(terrain, seed, layer, corner)
-        });
-    }
-    layers.spawn("Decor Layer", map_size, 0.45, None, |tile| {
-        decor_piece(terrain, seed, tile)
-    });
+    // Everything here lies over the painted ground (`ground.rs`), which is at z 0. Dual-grid
+    // layers sit on cell corners, so their grid is one larger and, centred like the cell grid,
+    // lands half a tile down-left of it. Draw order rises with z.
     for (index, mark) in GroundMark::ALL.into_iter().enumerate() {
         let z = 0.5 + 0.05 * index as f32;
         layers.spawn("Mark Layer", dual_size, z, None, |corner| {
@@ -93,7 +82,7 @@ fn spawn_tiles(
         });
     }
     layers.spawn("Cell Layer", map_size, 0.7, None, |tile| {
-        cell_piece(terrain, seed, tile)
+        cell_piece(&blueprint.tiles, seed, tile)
     });
     let haze_animation = Some(HAZE_FRAMES);
     layers.spawn(
@@ -200,6 +189,7 @@ fn spawn_colliders(
     blueprint: Single<&MapBlueprint>,
     coordinates: Res<TileToWorld>,
 ) {
+    fence_map(&mut commands, coordinates.map_size);
     for rect in derive_collider_rects(&blueprint.tiles) {
         let (position, size) = coordinates.tile_rectangle_to_world_rectangle(rect);
 
@@ -213,6 +203,30 @@ fn spawn_colliders(
                 GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
             )
         });
+    }
+}
+
+/// Walls just past the map's edges, so roads and rivers can run right up to them.
+fn fence_map(commands: &mut Commands, map_size: UVec2) {
+    let map = (map_size * TILE_SIZE).as_vec2();
+    let thickness = TILE_SIZE as f32;
+    let reach = (map + thickness) / 2.0;
+    for (position, size) in [
+        (Vec2::new(-reach.x, 0.0), Vec2::new(thickness, map.y)),
+        (Vec2::new(reach.x, 0.0), Vec2::new(thickness, map.y)),
+        (Vec2::new(0.0, -reach.y), Vec2::new(map.x, thickness)),
+        (Vec2::new(0.0, reach.y), Vec2::new(map.x, thickness)),
+    ] {
+        commands.spawn((
+            MapCollider,
+            RigidBody::Static,
+            Collider::rectangle(size.x, size.y),
+            Transform::from_translation(position.extend(ZLayer::OnGround.z())),
+            CollisionLayers::new(
+                GameCollisionLayer::HighObstacle,
+                GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
+            ),
+        ));
     }
 }
 
@@ -296,7 +310,6 @@ fn spawn_placements(
 ) -> Result {
     let mut player_transform = player.single_mut()?;
     let mut enemies = Vec::new();
-    let mut npcs = Vec::new();
     let mut chests = Vec::new();
 
     for placement in &blueprint.placements {
@@ -313,12 +326,8 @@ fn spawn_placements(
                     kind: *enemy_kind,
                 });
             }
-            PlacementKind::Npc(npc_kind) => {
-                npcs.push(NpcSpawn {
-                    position: world_spawn_position,
-                    kind: *npc_kind,
-                });
-            }
+            // `spawn_props` puts the villager who does this work here.
+            PlacementKind::Npc(_) => {}
             PlacementKind::Chest => chests.push(world_spawn_position),
             PlacementKind::Exit => {
                 // Maps dressed with props show their own way out: a dock, a broken gate.
@@ -333,9 +342,6 @@ fn spawn_placements(
 
     if !enemies.is_empty() {
         commands.trigger(SpawnEnemies(enemies));
-    }
-    if !npcs.is_empty() {
-        commands.trigger(SpawnNpcs(npcs));
     }
     if !chests.is_empty() {
         commands.trigger(SpawnChests(chests));

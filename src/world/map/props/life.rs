@@ -1,13 +1,22 @@
 use bevy::prelude::*;
 use bevy_firefly::prelude::PointLight2d;
 
+use super::PropMotion;
 use crate::prelude::*;
+use crate::world::map::tiles::TileGrid;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
         (
-            (animate_frames, drift_motes, flicker_lights).in_set(VfxSystems::Animate),
+            (
+                animate_frames,
+                drift_motes,
+                drop_ash,
+                flicker_lights,
+                move_living,
+            )
+                .in_set(VfxSystems::Animate),
             thin_out_occluders.in_set(VfxSystems::Tint),
         ),
     );
@@ -39,15 +48,57 @@ pub(super) struct Flicker {
 }
 
 impl Flicker {
-    pub(super) const INTENSITY: f32 = 1.0;
+    pub(super) const INTENSITY: f32 = 0.55;
+    /// How sharply the glow fades from its center.
+    pub(super) const FALLOFF: f32 = 1.5;
 }
 
 fn flicker_lights(time: Res<Time>, mut lights: Query<(&Flicker, &mut PointLight2d)>) {
     let seconds = time.elapsed_secs();
     for (flicker, mut light) in &mut lights {
-        light.intensity = Flicker::INTENSITY
-            + 0.08 * (seconds * 9.0 + flicker.phase).sin()
-            + 0.04 * (seconds * 23.0).sin();
+        let waver = 0.10 * (seconds * 9.0 + flicker.phase).sin() + 0.06 * (seconds * 23.0).sin();
+        light.intensity = Flicker::INTENSITY * (1.0 + waver);
+    }
+}
+
+/// A villager walking up and down, or a bat on its rounds.
+#[derive(Component)]
+pub(super) struct Moving {
+    pub(super) motion: PropMotion,
+    /// Where its sprite rests, as a translation.
+    pub(super) rest: Vec3,
+    pub(super) phase: f32,
+}
+
+fn move_living(time: Res<Time>, mut movers: Query<(&Moving, &mut Transform, &mut Sprite)>) {
+    let seconds = time.elapsed_secs();
+    for (mover, mut transform, mut sprite) in &mut movers {
+        let (offset, facing_left) = match mover.motion {
+            PropMotion::Stroll { reach, speed, hops } => {
+                let round = (seconds * speed + mover.phase * 0.7).rem_euclid(2.0);
+                let across = if round < 1.0 { round } else { 2.0 - round };
+                let hop = (seconds * hops) as i32 % 2;
+                (
+                    Vec2::new(reach * (2.0 * across - 1.0), hop as f32),
+                    round >= 1.0,
+                )
+            }
+            PropMotion::Flutter { height } => {
+                let round = seconds * 0.55 + mover.phase;
+                let bob = 3.0 * (seconds * 5.0 + mover.phase).sin();
+                (
+                    Vec2::new(
+                        round.sin() * 58.0,
+                        height + bob - (round * 2.1).sin() * 12.0,
+                    ),
+                    round.cos() < 0.0,
+                )
+            }
+        };
+        transform.translation = mover.rest + offset.round().extend(0.0);
+        if sprite.flip_x != facing_left {
+            sprite.flip_x = facing_left;
+        }
     }
 }
 
@@ -182,5 +233,65 @@ fn thin_out_occluders(
             let next = alpha + (target - alpha).clamp(-step, step);
             sprite.color.set_alpha(next);
         }
+    }
+}
+
+/// Ash falls in front of everything but the UI.
+const ASH_Z: f32 = 9.0;
+/// One flake for this many square pixels of ash ground, as thin as in the mock world.
+const PIXELS_PER_FLAKE: f32 = 18_500.0;
+
+/// One flake of drifting ash. Like a [`Mote`], it needs no state.
+#[derive(Component)]
+struct AshFlake {
+    index: f32,
+    area: Rect,
+}
+
+/// Lets ash fall over the columns of the map that are mostly ash.
+pub(super) fn fall_ash(commands: &mut Commands, map: Entity, ash: &TileGrid<u8>, origin: Vec2) {
+    let size = ash.size().as_ivec2();
+    let covered = |x: i32| {
+        let total: i32 = (0..size.y)
+            .filter_map(|y| ash.get(IVec2::new(x, y)))
+            .map(i32::from)
+            .sum();
+        total > 140 * size.y
+    };
+    let Some(first) = (0..size.x).find(|&x| covered(x)) else {
+        return;
+    };
+    let last = (first..size.x).rfind(|&x| covered(x)).unwrap_or(first);
+    let tile = TILE_SIZE as f32;
+    let area = Rect::from_corners(
+        origin + Vec2::new(first as f32 * tile, 0.0),
+        origin + Vec2::new((last + 1) as f32 * tile, size.y as f32 * tile),
+    );
+    let flakes = (area.width() * area.height() / PIXELS_PER_FLAKE) as u16;
+    for index in 0..flakes {
+        commands.spawn((
+            Name::new("Ash Flake"),
+            AshFlake {
+                index: f32::from(index),
+                area,
+            },
+            Sprite::from_color(Color::srgba_u8(205, 205, 205, 190), Vec2::ONE),
+            Transform::from_translation(area.min.extend(ASH_Z)),
+            ChildOf(map),
+        ));
+    }
+}
+
+fn drop_ash(time: Res<Time>, mut flakes: Query<(&AshFlake, &mut Transform)>) {
+    let seconds = time.elapsed_secs();
+    for (flake, mut transform) in &mut flakes {
+        let AshFlake { index, area } = *flake;
+        let drift = 9.0 * (1.0 + (index % 3.0) * 0.4);
+        let fall = 13.0 + (index % 4.0) * 4.0;
+        let x = (index * 173.7 + seconds * drift).rem_euclid(area.width());
+        let y = (index * 97.3 + seconds * fall).rem_euclid(area.height());
+        let sway = (seconds + index).sin() * 4.0;
+        let corner = Vec2::new(area.min.x + x + sway, area.max.y - y).floor();
+        transform.translation = (corner + 0.5).extend(ASH_Z);
     }
 }

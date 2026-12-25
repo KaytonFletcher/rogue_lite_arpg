@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use bevy::prelude::{IVec2, UVec2, Vec2};
 use rand::RngExt;
 use rand_chacha::ChaCha8Rng;
@@ -20,16 +18,13 @@ pub(super) struct Structure {
     pub placements: Vec<Placement>,
     /// Props with their feet in pixels from this structure's bottom-left corner.
     pub props: Vec<PropPlacement>,
+    /// How far ash covers each tile.
+    pub ash: TileGrid<u8>,
 }
 
 /// Parses top-to-bottom glyph rows into a bottom-left-origin tile and placement grid.
-/// `:` leaves the destination tile untouched when the structure is applied. Placement glyphs
-/// stand on `floor`, unless `floors` names another tile for them.
-pub(super) fn structure_from_glyphs(
-    floor: TileKind,
-    floors: &BTreeMap<char, TileKind>,
-    text: &str,
-) -> Result<Structure, MapError> {
+/// `:` leaves the destination tile untouched when the structure is applied.
+pub(super) fn structure_from_glyphs(floor: TileKind, text: &str) -> Result<Structure, MapError> {
     let rows: Vec<_> = text.trim_matches(['\r', '\n']).lines().collect();
     let Some(first_row) = rows.first() else {
         return Err("structure glyphs are empty".into());
@@ -67,9 +62,7 @@ pub(super) fn structure_from_glyphs(
             }
             tiles.set(
                 local_tile_position,
-                tile_kind.or_else(|| {
-                    (glyph != ':').then(|| floors.get(&glyph).copied().unwrap_or(floor))
-                }),
+                tile_kind.or((glyph != ':').then_some(floor)),
             );
             if let Some(kind) = placement_kind {
                 placements.push(Placement {
@@ -80,6 +73,7 @@ pub(super) fn structure_from_glyphs(
         }
     }
     Ok(Structure {
+        ash: TileGrid::new(tiles.size(), 0),
         tiles,
         placements,
         props: Vec::new(),
@@ -112,6 +106,9 @@ pub(super) fn apply_structure(
             tile: structure_origin + placement.tile,
             kind: placement.kind,
         }));
+    for (local_position, ash) in structure.ash.iter() {
+        blueprint.ash.set(structure_origin + local_position, ash);
+    }
     let pixel_origin = structure_origin * TILE_SIZE as i32;
     blueprint
         .props
