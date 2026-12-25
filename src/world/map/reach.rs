@@ -14,6 +14,9 @@ const BODY_RADIUS: f32 = 10.0;
 /// Side of one walk-grid cell, in pixels.
 const CELL: i32 = 8;
 const TILE: f32 = TILE_SIZE as f32;
+/// Half-extents around an exit's center that the player's feet can touch it from: its portal
+/// plus a little of `PlayerInteractionRadius`.
+const EXIT_REACH: Vec2 = Vec2::new(24.0, 40.0);
 
 /// Where the feet of a character placed on `tile` land, in map pixels.
 fn feet_on(tile: IVec2) -> Vec2 {
@@ -138,11 +141,17 @@ impl<'a> WalkGrid<'a> {
             .placements
             .iter()
             .filter(|placement| {
-                let goal = Self::cell_at(feet_on(placement.tile));
-                !(-1..=1).any(|y| {
-                    (-1..=1).any(|x| {
-                        self.index(goal + IVec2::new(x, y))
-                            .is_some_and(|index| reached[index])
+                // A way out works from anywhere the player touches it; the rest is walked up to.
+                let (middle, reach) = match placement.kind {
+                    PlacementKind::Exit => ((placement.tile.as_vec2() + 0.5) * TILE, EXIT_REACH),
+                    _ => (feet_on(placement.tile), Vec2::splat(CELL as f32)),
+                };
+                let first = Self::cell_at(middle - reach);
+                let last = Self::cell_at(middle + reach);
+                !(first.y..=last.y).any(|y| {
+                    (first.x..=last.x).any(|x| {
+                        self.index(IVec2::new(x, y))
+                            .is_some_and(|cell| reached[cell])
                     })
                 })
             })
@@ -156,5 +165,19 @@ impl<'a> WalkGrid<'a> {
             .cut_off()
             .iter()
             .any(|kind| matches!(kind, PlacementKind::Exit))
+    }
+}
+
+#[cfg(test)]
+impl WalkGrid<'_> {
+    /// Share of a tile rectangle where a character's feet fit.
+    pub(super) fn open_share(&self, min: IVec2, size: IVec2) -> f32 {
+        let per_tile = TILE_SIZE as i32 / CELL;
+        let (first, count) = (min * per_tile, size * per_tile);
+        let open = (0..count.y)
+            .flat_map(|y| (0..count.x).map(move |x| first + IVec2::new(x, y)))
+            .filter(|&cell| self.index(cell).is_some_and(|index| self.open[index]))
+            .count();
+        open as f32 / (count.x * count.y) as f32
     }
 }

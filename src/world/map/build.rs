@@ -175,7 +175,7 @@ impl Stage {
     /// This stage's generator for `recipe`: the map seed mixed with the recipe's name on the
     /// stage's own `ChaCha8` stream, so two recipes built from one seed don't share a layout.
     /// Renaming a recipe changes every layout it builds.
-    fn random_generator(self, recipe: &MapRecipe, seed: u64) -> ChaCha8Rng {
+    pub(super) fn random_generator(self, recipe: &MapRecipe, seed: u64) -> ChaCha8Rng {
         let mut random_generator = ChaCha8Rng::seed_from_u64(seed ^ hash_recipe_name(&recipe.name));
         random_generator.set_stream(self as u64);
         random_generator

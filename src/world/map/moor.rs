@@ -342,28 +342,34 @@ fn paint_ground(
     random_generator: &mut ChaCha8Rng,
 ) {
     let size = tiles.size().as_ivec2();
-    for y in 0..size.y {
-        for x in 0..size.x {
-            let tile = IVec2::new(x, y);
-            let at = tile_center(tile);
-            let rim = x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1;
-            let kind = if at.y < land.bank(at.x) && at.y >= land.far_bank(at.x) {
+    let cells: Vec<_> = tiles.iter().map(|(tile, _)| tile).collect();
+    let is_rim = |tile: IVec2| tile.min_element() == 0 || (size - tile).min_element() == 1;
+    for &tile in &cells {
+        let at = tile_center(tile);
+        let in_river = at.y < land.bank(at.x) && at.y >= land.far_bank(at.x);
+        tiles.set(
+            tile,
+            if in_river {
                 TileKind::Water
-            } else if rim || land.in_forest(at) {
-                TileKind::Thicket
             } else {
                 TileKind::Grass
-            };
-            let road_half = 1.45 + 0.35 * land.noise.at(at.x / 2.2, at.y / 2.2 + 30.0);
-            let on_road = at.y >= land.bank(at.x) && land.road_distance(at) < road_half;
-            tiles.set(
-                tile,
-                if on_road && !rim {
-                    TileKind::Ground
-                } else {
-                    kind
-                },
-            );
+            },
+        );
+    }
+    square_off(tiles, &[TileKind::Water], TileKind::Grass);
+    square_off(tiles, &[TileKind::Grass], TileKind::Water);
+    for &tile in &cells {
+        if tiles.get(tile) == Some(TileKind::Water) {
+            continue;
+        }
+        let at = tile_center(tile);
+        let road_half = 1.45 + 0.35 * land.noise.at(at.x / 2.2, at.y / 2.2 + 30.0);
+        if is_rim(tile) {
+            tiles.set(tile, TileKind::Thicket);
+        } else if at.y >= land.bank(at.x) && land.road_distance(at) < road_half {
+            tiles.set(tile, TileKind::Ground);
+        } else if land.in_forest(at) {
+            tiles.set(tile, TileKind::Thicket);
         }
     }
 
@@ -403,6 +409,34 @@ fn paint_ground(
             TileKind::Cobblestone,
             grass,
         );
+    }
+    square_off(tiles, &[TileKind::Cobblestone], TileKind::Grass);
+    square_off(tiles, &[TileKind::Mud], TileKind::Ground);
+    square_off(tiles, &[TileKind::Ground, TileKind::Mud], TileKind::Grass);
+}
+
+/// Turns tiles of `kinds` that belong to no 2x2 block of them into `other`. One-tile bites and
+/// spits would draw as notches; steps two tiles long draw as slants.
+fn square_off(tiles: &mut TileGrid, kinds: &[TileKind], other: TileKind) {
+    const CORNERS: [IVec2; 4] = [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE];
+    let is_member = |tiles: &TileGrid, tile: IVec2| {
+        // Shapes run on past the map's edge.
+        tiles.get(tile).is_none_or(|kind| kinds.contains(&kind))
+    };
+    let stray: Vec<_> = tiles
+        .iter()
+        .filter(|(_, kind)| kinds.contains(kind))
+        .map(|(tile, _)| tile)
+        .filter(|&tile| {
+            !CORNERS.iter().any(|&corner| {
+                CORNERS
+                    .iter()
+                    .all(|&step| is_member(tiles, tile - corner + step))
+            })
+        })
+        .collect();
+    for tile in stray {
+        tiles.set(tile, other);
     }
 }
 
@@ -975,5 +1009,89 @@ impl Dresser<'_> {
         } else {
             GREEN
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::map::build::build_from_recipe;
+    use crate::world::map::reach::WalkGrid;
+    use crate::world::map::recipe_catalog::{RecipeCatalog, load_recipe_catalog};
+
+    const SEEDS: std::ops::Range<u64> = 0..120;
+
+    fn catalog() -> RecipeCatalog {
+        load_recipe_catalog().expect("the shipped recipes load")
+    }
+
+    fn moor(catalog: &RecipeCatalog, seed: u64) -> MapBlueprint {
+        let recipe = catalog.named("Moor").expect("the Moor recipe ships");
+        build_from_recipe(recipe, seed, &catalog.library).expect("every seed builds")
+    }
+
+    #[test]
+    fn everything_on_the_moor_can_be_walked_to() {
+        let catalog = catalog();
+        for seed in SEEDS {
+            let blueprint = moor(&catalog, seed);
+            let cut_off = WalkGrid::new(&blueprint, &catalog.library.props).cut_off();
+            assert!(cut_off.is_empty(), "seed {seed} cuts off {cut_off:?}");
+        }
+    }
+
+    #[test]
+    fn everyone_in_the_village_can_be_walked_to() {
+        let catalog = catalog();
+        let village =
+            build_from_recipe(catalog.hub(), 1, &catalog.library).expect("the hub builds");
+        let cut_off = WalkGrid::new(&village, &catalog.library.props).cut_off();
+        assert!(cut_off.is_empty(), "the village cuts off {cut_off:?}");
+    }
+
+    #[test]
+    fn every_clearing_has_room_for_a_pack() {
+        const FLOOR: IVec2 = IVec2::new(12, 9);
+        let catalog = catalog();
+        for seed in SEEDS {
+            let blueprint = moor(&catalog, seed);
+            let grid = WalkGrid::new(&blueprint, &catalog.library.props);
+            let camps = blueprint
+                .placements
+                .iter()
+                .filter(|placement| matches!(placement.kind, PlacementKind::Enemy(_)));
+            assert!(camps.count() >= 12, "seed {seed} lacks enemies");
+            // The land is the first thing rolled, so the same seed gives the same clearings.
+            let mut context = PlaceContext::new(blueprint.map_size());
+            let mut copy = MapBlueprint::new(
+                blueprint.map_size(),
+                TileKind::Grass,
+                blueprint.zone,
+                blueprint.recipe.clone(),
+                seed,
+            );
+            let mut generator = crate::world::map::build::Stage::Structures
+                .random_generator(catalog.named("Moor").expect("the Moor recipe ships"), seed);
+            build_moor(
+                &mut copy,
+                &mut context,
+                &catalog.library.props,
+                4,
+                &mut generator,
+            )
+            .expect("every seed builds");
+            assert_eq!(
+                copy.props, blueprint.props,
+                "seed {seed} replays differently"
+            );
+            for number in 1..=4 {
+                let center = context.structure_centers_by_name[&clearing_name(number)];
+                let share = grid.open_share(center - FLOOR / 2, FLOOR);
+                assert!(
+                    share > 0.85,
+                    "seed {seed}: only {share:.2} of clearing {number}'s floor is open"
+                );
+            }
+        }
     }
 }
