@@ -217,12 +217,7 @@ impl PropStage<'_, '_, '_> {
                 phase,
                 flipped: placement.flipped,
             });
-            let shadow = if placement.flipped {
-                look.shadow_flipped
-            } else {
-                look.shadow
-            };
-            if let Some(shadow) = shadow {
+            if let Some(shadow) = look.shadow(placement.flipped) {
                 let offset = Vec2::new(shadow.offset.0 as f32, -shadow.offset.1 as f32 + 1.0);
                 let size = shadow.rect.size.as_vec2();
                 let middle = offset + size * Vec2::new(0.5, -0.5);
@@ -337,12 +332,7 @@ fn bake_shadows(
             continue; // It carries its shadow along.
         }
         let look = spec.look(placement.art);
-        let shadow = if placement.flipped {
-            look.shadow_flipped
-        } else {
-            look.shadow
-        };
-        let Some(PropShadow { rect, offset }) = shadow else {
+        let Some(PropShadow { rect, offset }) = look.shadow(placement.flipped) else {
             continue;
         };
         // The foot is the bottom edge of its pixel row, so that row sits just above it.

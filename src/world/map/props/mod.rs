@@ -192,6 +192,16 @@ pub struct PropLook {
     shadow_flipped: Option<PropShadow>,
 }
 
+impl PropLook {
+    fn shadow(&self, flipped: bool) -> Option<PropShadow> {
+        if flipped {
+            self.shadow_flipped
+        } else {
+            self.shadow
+        }
+    }
+}
+
 /// What a prop looks like and how it behaves, from `props.ron`.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
