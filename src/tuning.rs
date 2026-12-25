@@ -5,14 +5,27 @@
 //! from 1. A swing's frame times come from the art, so its wind-up, damaging frame and recovery
 //! on screen are the ones the rules use.
 //!
-//! What a fight should be (first Moor clearing, 4 warriors, sword):
+//! What a blow is:
 //!
 //! | | sword knight | axe knight | warrior | Risen |
 //! |---|---|---|---|---|
-//! | tell before damage | 0.12 | 0.21 | 0.35 down/up, 0.41 sideways | 0.44 |
+//! | tell before damage | 0.12 | 0.21 | 0.375 down/up, 0.435 sideways | 0.44 |
 //! | damage | 7-11 | 14-20 | 9-13 | 16-22 |
-//! | health | 100 | 100 | 40 | 60 |
-//! | hits to kill it | | | 5 sword, 3 axe | 7 sword, 4 axe |
+//! | health | 100 | 100 | 50 | 75 |
+//! | hits to kill it | | | 6 sword, 3 axe | 9 sword, 5 axe |
+//! | a blow stops its swing | always | always | in its first 0.15 | never |
+//!
+//! What a fight should cost of the knight's 100 health. A masher walks at the nearest enemy and
+//! swings without a pause; a careful player steps out of reach when a blade goes up and comes
+//! back while it is being drawn back.
+//!
+//! | sword against | mashing | careful |
+//! |---|---|---|
+//! | 1 warrior | 10-15, trading blows | 0-10 |
+//! | 2 warriors | 20-40 | 5-25 |
+//! | 4 warriors | 60-100, often dead, 12 s | 25-50, 25-40 s |
+//! | 1 Risen | 30-40 | 0-10 |
+//! | 3 warriors and a Risen | 80-110 | 25-60 |
 
 use crate::interval::Interval;
 use crate::prelude::*;
