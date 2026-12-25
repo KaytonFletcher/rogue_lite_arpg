@@ -378,7 +378,6 @@ RecipeFile(
                 (Enemy(Warrior), (58, 12)),
                 // The last stand at the spring, before the gap in the palisade.
                 (Enemy(Warrior), (67, 13)),
-                (Enemy(Warrior), (69, 14)),
                 (Enemy(Warrior), (71, 12)),
                 (Enemy(Warrior), (69, 9)),
                 (Enemy(Risen), (72, 9)),
@@ -881,7 +880,7 @@ RecipeFile(
                 ),
                 (
                     what: Enemy(Warrior),
-                    count: (4, 4),
+                    count: (3, 3),
                     at: Near(structure: "Clearing_4", radius: 4),
                     separation: 2,
                 ),

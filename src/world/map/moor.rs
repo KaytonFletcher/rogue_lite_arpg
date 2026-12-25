@@ -1103,7 +1103,7 @@ mod tests {
                 .placements
                 .iter()
                 .filter(|placement| matches!(placement.kind, PlacementKind::Enemy(_)));
-            assert!(camps.count() >= 12, "seed {seed} lacks enemies");
+            assert!(camps.count() >= 10, "seed {seed} lacks enemies");
             // The land is the first thing rolled, so the same seed gives the same clearings.
             let mut context = PlaceContext::new(blueprint.map_size());
             let mut copy = MapBlueprint::new(
