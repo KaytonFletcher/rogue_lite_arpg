@@ -47,14 +47,11 @@ pub enum Shape {
     Flame1,
     Flame2,
     Flame3,
-    Ripple1,
-    Ripple2,
-    Ripple3,
 }
 
 /// `#` is the particle's color, `+` its shaded side. In the order of [`Shape`]; the streaks for the
 /// other three directions come last.
-const PICTURES: [&[&str]; 21] = [
+const PICTURES: [&[&str]; 18] = [
     &["#"],
     &["##", "#+"],
     &["##+", ".#+"],
@@ -85,27 +82,12 @@ const PICTURES: [&[&str]; 21] = [
     ],
     &["..#.", ".##.", "###.", "###+", ".#+."],
     &[".#", "##", "#+"],
-    &[".###.", "#...#", ".###."],
-    &[
-        "..#####..",
-        ".#.....#.",
-        "#.......#",
-        ".#.....#.",
-        "..#####..",
-    ],
-    &[
-        "...#.#.#.#...",
-        ".#.........#.",
-        "#...........#",
-        ".#.........#.",
-        "...#.#.#.#...",
-    ],
     // Streaks: up and down, rising to the right, falling to the right.
     &["#", "#", "#"],
     &["..#", ".#.", "#.."],
     &["#..", ".#.", "..#"],
 ];
-const UPRIGHT_STREAK: usize = 18;
+const UPRIGHT_STREAK: usize = 15;
 /// How dark the shaded side is, in the picture's own gray.
 const SHADED: u8 = 176;
 
@@ -538,10 +520,10 @@ mod tests {
         let pictures = [
             (Vec2::X, 4),
             (Vec2::NEG_X, 4),
-            (Vec2::ONE, 19),
-            (Vec2::NEG_ONE, 19),
-            (Vec2::Y, 18),
-            (Vec2::new(1.0, -1.0), 20),
+            (Vec2::ONE, 16),
+            (Vec2::NEG_ONE, 16),
+            (Vec2::Y, 15),
+            (Vec2::new(1.0, -1.0), 17),
         ];
         for (velocity, picture) in pictures {
             assert_eq!(
@@ -550,7 +532,7 @@ mod tests {
                 "flying {velocity}"
             );
         }
-        assert_eq!(Shape::Ripple3 as usize + 1, UPRIGHT_STREAK, "shapes match");
+        assert_eq!(Shape::Flame3 as usize + 1, UPRIGHT_STREAK, "shapes match");
         for rows in PICTURES {
             assert!(
                 rows.iter().all(|row| row.len() == rows[0].len()),
