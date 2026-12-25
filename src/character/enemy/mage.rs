@@ -12,13 +12,13 @@ use crate::character::brain::{
     mana_at_or_below, target_speed_at_most, target_within_distance, within_reach,
 };
 use crate::character::motion::{
-    Idle, KeepDistance, MotionKey, MotionSources, Orbit, sidestep, slide, step_in,
+    CrowdSense, Idle, KeepDistance, MotionKey, MotionSources, Orbit, sidestep, slide, step_in,
 };
 use crate::interval::Interval;
 use crate::prelude::*;
 
 /// Distance a caster opens before it stops casting to regenerate mana.
-const RECOVERY_DISTANCE_RANGE: Interval = Interval::new(300.0, 340.0);
+const RECOVERY_DISTANCE_RANGE: Interval = Interval::new(180.0, 215.0);
 
 // The mages cast out to the cast range's edge, which their staffs must still reach.
 const _: () = assert!(
@@ -315,6 +315,7 @@ fn mage_body(
     );
     bsn! {
         ~Health::new(20.0)
+        ~{CrowdSense::default()}
         ground_sight_ray()
         YSort::from_offset(CHARACTER_FEET_POS_OFFSET)
         ~Mana::new(100.0, mana_regen)

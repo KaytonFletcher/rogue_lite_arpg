@@ -5,7 +5,7 @@ use super::input::{player_actions, player_aim};
 use super::interact::PlayerInteractionRadius;
 use super::{Player, action_bar};
 use crate::character::animation::AnimationSheet;
-use crate::character::{WeaponSheets, physical_collider};
+use crate::character::{CharacterSheet, WeaponSheets, physical_collider};
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
@@ -24,25 +24,27 @@ pub(super) fn spawn_player(
     game_progress: Res<GameProgress>,
     shadows: Res<Shadows>,
 ) {
-    let fire_staff = commands
-        .spawn_scene(fire_staff(&sprites, &sprite_layouts))
-        .id();
+    // He starts with the sword in hand, as in the mock world.
+    let sword = commands.spawn_scene(sword(&sprites)).id();
 
     let attributes = game_progress.base_attributes;
-    // The knight's sheets draw his weapon in hand; the starting fire staff picks the staff sheet.
-    let sheets = WeaponSheets {
-        unarmed: sprites.knight_unarmed_sprite_sheet.clone(),
-        sword: Some(sprites.knight_sword_sprite_sheet.clone()),
-        axe: Some(sprites.knight_axe_sprite_sheet.clone()),
-        staff: Some(sprites.knight_staff_sprite_sheet.clone()),
+    // The knight's sheets draw his weapon in hand. Only the sword has the 3/4 art so far; the
+    // others are the older LPC sheets.
+    let lpc_sheet = |image: &Handle<Image>| CharacterSheet {
+        image: image.clone(),
+        layout: sprite_layouts.player.clone(),
+        clips: AnimationSheet::knight(),
     };
-    let sprite = Sprite::from_atlas_image(
-        sprites.knight_staff_sprite_sheet.clone(),
-        TextureAtlas {
-            layout: sprite_layouts.player.clone(),
-            ..default()
-        },
-    );
+    let sheets = WeaponSheets {
+        unarmed: lpc_sheet(&sprites.knight_unarmed_sprite_sheet),
+        sword: Some(CharacterSheet {
+            image: sprites.knight_sword_sprite_sheet.clone(),
+            layout: sprite_layouts.three_quarter.clone(),
+            clips: AnimationSheet::knight_sword(),
+        }),
+        axe: Some(lpc_sheet(&sprites.knight_axe_sprite_sheet)),
+        staff: Some(lpc_sheet(&sprites.knight_staff_sprite_sheet)),
+    };
 
     let player = commands
         .spawn_scene(bsn! {
@@ -52,15 +54,18 @@ pub(super) fn spawn_player(
             @player_actions()
             ~Mana::new(100.0, 10.0)
             attributes
-            template(move |_| Ok(sprite.clone()))
+            @atlas_sprite(
+                sprites.knight_sword_sprite_sheet.clone(),
+                sprite_layouts.three_quarter.clone(),
+            )
             template(move |_| Ok(sheets.clone()))
-            ~AnimationSheet::knight()
+            ~AnimationSheet::knight_sword()
             on(on_player_defeated)
             on(action_bar::on_action_failed)
             Items [
-                @ice_staff(&sprites, &sprite_layouts)
+                @fire_staff(&sprites, &sprite_layouts)
                 --
-                @sword(&sprites)
+                @ice_staff(&sprites, &sprite_layouts)
                 --
                 @axe(&sprites)
                 --
@@ -98,7 +103,7 @@ pub(super) fn spawn_player(
         .id();
 
     commands.trigger(Equip {
-        item: fire_staff,
+        item: sword,
         holder: player,
     });
 }

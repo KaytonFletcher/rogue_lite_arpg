@@ -228,7 +228,6 @@ impl KnownHint<'_, '_> {
     }
 
     /// The entity the hint is about.
-    #[cfg(feature = "dev")]
     pub fn subject(&self) -> Entity {
         self.location_hint.subject_hint_of.subject
     }

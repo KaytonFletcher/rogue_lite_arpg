@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use super::hitbox::HurtBox;
 use crate::interval::{Spread, fraction_of_max};
 use crate::prelude::*;
+use crate::tuning::PLAYER_INVULNERABLE_SECONDS;
 
 #[derive(EntityEvent)]
 pub struct AttemptHeal {
@@ -77,9 +78,6 @@ pub(super) fn on_attempt_heal(
     }
 }
 
-/// Seconds an entity with [`IFrames`] ignores damage after a hit.
-const INVULNERABLE_SECONDS: f32 = 0.5;
-
 /// Component to mark whether an entity has iframes when hit.
 #[derive(Component)]
 pub struct IFrames {
@@ -93,7 +91,7 @@ impl Default for IFrames {
     fn default() -> Self {
         Self {
             invulnerable: false,
-            invulnerable_timer: Timer::from_seconds(INVULNERABLE_SECONDS, TimerMode::Once),
+            invulnerable_timer: Timer::from_seconds(PLAYER_INVULNERABLE_SECONDS, TimerMode::Once),
             flash_timer: Some(Timer::new(Duration::from_millis(100), TimerMode::Repeating)),
         }
     }

@@ -1,6 +1,15 @@
-use bevy::prelude::*;
+//! Which frame every character's sprite shows.
+//!
+//! [`update_animation_state`] picks a state and a facing, and [`play_animations`] plays that clip.
+//! An attack with a [`Swing`] has no clock of its own: it shows the swing's frame.
 
+use bevy::prelude::*;
+use bevy::sprite::Anchor;
+
+use super::perception::KnownTargets;
+use crate::interval::Interval;
 use crate::prelude::*;
+use crate::tuning::{RISEN_STRIDE, WARRIOR_STRIDE};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
@@ -9,11 +18,14 @@ pub(super) fn plugin(app: &mut App) {
             sync_held_weapon,
             apply_weapon_sheet,
             update_animation_state,
-            cycle_character_animation,
+            play_animations,
+            show_swing_effects,
         )
             .chain()
             .in_set(VfxSystems::Select),
-    );
+    )
+    .add_observer(on_swing_added)
+    .add_observer(on_swing_removed);
 }
 
 /// The [`WeaponFamily`] of the character's mainhand item, or `None` when the hand is empty or
@@ -22,21 +34,39 @@ pub(super) fn plugin(app: &mut App) {
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq, Deref)]
 pub(super) struct HeldWeapon(Option<WeaponFamily>);
 
+/// One picture of a character with the layout and clips that read it.
+#[derive(Clone, Debug)]
+pub(in crate::character) struct CharacterSheet {
+    pub image: Handle<Image>,
+    pub layout: Handle<TextureAtlasLayout>,
+    pub clips: AnimationSheet,
+}
+
 /// Sheets for a character whose art draws the weapon in hand: one per weapon family it can hold,
 /// plus `unarmed` for an empty hand. While a family with a sheet is held, its sheet is shown and
 /// the item's own sprite is hidden so the weapon isn't drawn twice. A family without a sheet
 /// falls back to `unarmed` with the item sprite drawn on top, as before.
 #[derive(Component, Clone, Debug)]
 pub(in crate::character) struct WeaponSheets {
-    pub unarmed: Handle<Image>,
-    pub sword: Option<Handle<Image>>,
-    pub axe: Option<Handle<Image>>,
-    pub staff: Option<Handle<Image>>,
+    pub unarmed: CharacterSheet,
+    pub sword: Option<CharacterSheet>,
+    pub axe: Option<CharacterSheet>,
+    pub staff: Option<CharacterSheet>,
 }
 
 impl WeaponSheets {
+    /// Sheets for a character only ever drawn with its sword.
+    pub fn sword_only(sheet: CharacterSheet) -> Self {
+        Self {
+            unarmed: sheet.clone(),
+            sword: Some(sheet),
+            axe: None,
+            staff: None,
+        }
+    }
+
     /// The sheet that draws `family` in hand, if there is one.
-    fn drawing(&self, family: WeaponFamily) -> Option<&Handle<Image>> {
+    fn drawing(&self, family: WeaponFamily) -> Option<&CharacterSheet> {
         match family {
             WeaponFamily::Sword => self.sword.as_ref(),
             WeaponFamily::Axe => self.axe.as_ref(),
@@ -59,14 +89,25 @@ fn sync_held_weapon(
 }
 
 fn apply_weapon_sheet(
-    mut holders: Query<(&HeldWeapon, &WeaponSheets, &mut Sprite, Option<&Mainhand>)>,
+    mut holders: Query<(
+        &HeldWeapon,
+        &WeaponSheets,
+        &mut Sprite,
+        &mut AnimationSheet,
+        Option<&Mainhand>,
+    )>,
     mut items: Query<&mut Visibility, With<Equipped>>,
 ) {
-    for (held, sheets, mut sprite, mainhand) in &mut holders {
+    for (held, sheets, mut sprite, mut clips, mainhand) in &mut holders {
         let drawn = held.0.and_then(|family| sheets.drawing(family));
-        let image = drawn.unwrap_or(&sheets.unarmed);
-        if sprite.image != *image {
-            sprite.image = image.clone();
+        let sheet = drawn.unwrap_or(&sheets.unarmed);
+        if sprite.image != sheet.image {
+            sprite.image = sheet.image.clone();
+            sprite.texture_atlas = Some(TextureAtlas {
+                layout: sheet.layout.clone(),
+                index: 0,
+            });
+            *clips = sheet.clips.clone();
         }
         // Equipping makes the item visible, so this runs every frame rather than on change.
         if drawn.is_some()
@@ -89,8 +130,8 @@ pub(super) enum CharacterAnimationState {
 }
 
 impl CharacterAnimationState {
-    /// Row group index in [`AnimationSheet::animations`].
-    fn index(self) -> usize {
+    /// Row group index in [`AnimationSheet::clips`].
+    const fn index(self) -> usize {
         match self {
             Self::Idle => 0,
             Self::Moving => 1,
@@ -98,228 +139,588 @@ impl CharacterAnimationState {
             Self::Dying => 3,
         }
     }
+
+    /// Attacks and dying play once and hold their last frame. A looping death would flash the
+    /// character back to standing just as the despawn or game-over timer ends.
+    const fn plays_once(self) -> bool {
+        matches!(self, Self::Attacking | Self::Dying)
+    }
 }
 
-/// Sheet layout: columns plus one animation per state and facing direction.
+/// One animation in a sheet: a run of frames along a row.
+#[derive(Clone, Copy, Debug)]
+struct Clip {
+    row: usize,
+    first_column: usize,
+    frame_count: usize,
+    frame_seconds: f32,
+    /// Seconds rolled on top of the first frame every time the clip starts over, so a group
+    /// never moves in step.
+    opening_hold: Option<Interval>,
+    /// Walking speed the frames are drawn for. A faster or slower walk plays to match, so the
+    /// feet don't slide.
+    stride: Option<f32>,
+}
+
+/// How far a walk may be slowed down or sped up to match the ground.
+const STRIDE_RATE: (f32, f32) = (0.6, 1.8);
+
+impl Clip {
+    const fn new(frame_count: usize, frame_seconds: f32) -> Self {
+        Self {
+            row: 0,
+            first_column: 0,
+            frame_count,
+            frame_seconds,
+            opening_hold: None,
+            stride: None,
+        }
+    }
+
+    const fn from_column(self, first_column: usize) -> Self {
+        Self {
+            first_column,
+            ..self
+        }
+    }
+
+    const fn with_stride(self, speed: f32) -> Self {
+        Self {
+            stride: Some(speed),
+            ..self
+        }
+    }
+
+    const fn with_opening_hold(self, seconds: Interval) -> Self {
+        Self {
+            opening_hold: Some(seconds),
+            ..self
+        }
+    }
+
+    /// The same clip in the four rows for down, right, up and left.
+    fn in_rows(self, rows: [usize; 4]) -> [Self; 4] {
+        rows.map(|row| Self { row, ..self })
+    }
+
+    /// Playback speed for a character walking at `speed`.
+    fn rate(&self, speed: f32) -> f32 {
+        self.stride.map_or(1.0, |stride| {
+            (speed / stride).clamp(STRIDE_RATE.0, STRIDE_RATE.1)
+        })
+    }
+}
+
+/// The strip that hides the blade in mid-swing, drawn over or behind the body.
+#[derive(Clone, Copy, Debug)]
+struct SwingEffect {
+    /// First attack frame it shows on.
+    first_frame: usize,
+    /// Column of the effect sheet shown on that frame; the rest follow frame by frame.
+    first_column: usize,
+}
+
+/// Columns of the swing effect sheet.
+const SWING_EFFECT_COLUMNS: usize = 4;
+
+impl SwingEffect {
+    /// The effect sheet column to show on attack `frame`.
+    fn column(self, frame: usize) -> Option<usize> {
+        let column = self.first_column + frame.checked_sub(self.first_frame)?;
+        (column < SWING_EFFECT_COLUMNS).then_some(column)
+    }
+}
+
+/// Sheet layout: columns plus one clip per state and facing direction (down, right, up, left).
 #[derive(Component, Clone, Debug)]
-pub(super) struct AnimationSheet {
+pub(in crate::character) struct AnimationSheet {
     columns: usize,
-    animations: [[AnimationData; 4]; 4],
+    clips: [[Clip; 4]; 4],
     preserve_phase: bool,
+    swing_effect: Option<SwingEffect>,
 }
 
 impl Default for AnimationSheet {
     fn default() -> Self {
-        // Rows are ordered Down, Right, Up, Left, matching the sheet.
         Self {
             columns: 13,
-            animations: [
-                state_rows([14, 15, 12, 13], 3, 0.5),
+            clips: [
+                Clip::new(3, 0.5).in_rows([14, 15, 12, 13]),
                 // Column 0 of a walk row is the standing pose; the loop is columns 1-8.
                 // Including it puts a stand-still hitch in every stride.
-                state_rows_from([10, 11, 8, 9], 1, 8, 0.1),
-                state_rows([18, 19, 16, 17], 9, 0.1),
-                state_rows([20, 20, 20, 20], 5, 0.4),
+                Clip::new(8, 0.1).from_column(1).in_rows([10, 11, 8, 9]),
+                Clip::new(9, 0.1).in_rows([18, 19, 16, 17]),
+                Clip::new(5, 0.4).in_rows([20; 4]),
             ],
             preserve_phase: false,
+            swing_effect: None,
         }
     }
 }
 
 impl AnimationSheet {
-    /// The knight's sheets (`tools/sprites/lpc_sheet.py` builds them): the LPC layout with a
-    /// 4-frame breathing idle and a 7-frame death that buckles, slumps and topples.
+    /// The knight's unarmed, axe and staff sheets (`tools/sprites/lpc_sheet.py` builds them): the
+    /// LPC layout with a 4-frame breathing idle and a 7-frame death.
     pub(super) fn knight() -> Self {
         let mut sheet = Self::default();
-        sheet.animations[CharacterAnimationState::Idle.index()] =
-            state_rows([14, 15, 12, 13], 4, 0.3);
-        sheet.animations[CharacterAnimationState::Dying.index()] =
-            state_rows([20, 20, 20, 20], 7, 0.22);
+        sheet.clips[CharacterAnimationState::Idle.index()] =
+            Clip::new(4, 0.3).in_rows([14, 15, 12, 13]);
+        sheet.clips[CharacterAnimationState::Dying.index()] = Clip::new(7, 0.22).in_rows([20; 4]);
         sheet
     }
 
     /// Flapping flier layout sharing one wingbeat loop.
     pub(super) fn bat() -> Self {
-        const BAT_FRAMES_PER_ROW: usize = 4;
-        const BAT_FLAP_DURATION: f32 = 0.12;
-        const BAT_ROWS: [usize; 4] = [0, 1, 2, 3];
-
+        let flap = Clip::new(4, 0.12).in_rows([0, 1, 2, 3]);
         Self {
-            columns: BAT_FRAMES_PER_ROW,
-            animations: [
-                state_rows(BAT_ROWS, BAT_FRAMES_PER_ROW, BAT_FLAP_DURATION),
-                state_rows(BAT_ROWS, BAT_FRAMES_PER_ROW, BAT_FLAP_DURATION),
-                state_rows(BAT_ROWS, BAT_FRAMES_PER_ROW, BAT_FLAP_DURATION),
-                state_rows([0, 0, 0, 0], 1, BAT_FLAP_DURATION),
-            ],
+            columns: 4,
+            clips: [flap, flap, flap, Clip::new(1, 0.12).in_rows([0; 4])],
             preserve_phase: true,
+            swing_effect: None,
         }
     }
 
-    fn get(&self, state: CharacterAnimationState, direction: FacingDirection) -> &AnimationData {
-        &self.animations[state.index()][direction_index(direction)]
+    /// The 3/4 sheets `tools/sprites/sheet34.py` packs: 96px cells, 10 columns, rows for idle,
+    /// walk and attack (down, right, up, left each), then one death. An attack takes its frame
+    /// from its [`Swing`].
+    fn three_quarter(idle: Clip, walk: Clip, attack_frames: usize, death_seconds: f32) -> Self {
+        Self {
+            columns: 10,
+            clips: [
+                idle.in_rows([0, 1, 2, 3]),
+                walk.in_rows([4, 5, 6, 7]),
+                Clip::new(attack_frames, 0.1).in_rows([8, 9, 10, 11]),
+                Clip::new(7, death_seconds).in_rows([12; 4]),
+            ],
+            preserve_phase: false,
+            swing_effect: None,
+        }
+    }
+
+    /// The knight with his sword.
+    pub(super) fn knight_sword() -> Self {
+        let mut sheet = Self::three_quarter(Clip::new(4, 0.3), Clip::new(8, 0.1), 8, 0.2);
+        // The effect was made for the warrior. On the knight's shorter attack it starts on the
+        // blow, a column in, so his wind-up shows the blade.
+        sheet.swing_effect = Some(SwingEffect {
+            first_frame: 3,
+            first_column: 1,
+        });
+        sheet
+    }
+
+    /// The Kingdom warrior (Game Bible, Art pipeline 8).
+    pub(super) fn warrior() -> Self {
+        let walk = Clip::new(8, 0.1).with_stride(WARRIOR_STRIDE);
+        let mut sheet = Self::three_quarter(Clip::new(4, 0.3), walk, 10, 0.15);
+        sheet.swing_effect = Some(SwingEffect {
+            first_frame: 2,
+            first_column: 0,
+        });
+        sheet
+    }
+
+    /// The Risen (Game Bible, Art experiments 8.4). Its swing effect is painted into the body.
+    pub(super) fn risen() -> Self {
+        let idle = Clip::new(8, 0.15).with_opening_hold(Interval::new(0.3, 1.5));
+        let walk = Clip::new(8, 0.15).with_stride(RISEN_STRIDE);
+        Self::three_quarter(idle, walk, 8, 0.15)
+    }
+
+    fn get(&self, state: CharacterAnimationState, direction: FacingDirection) -> &Clip {
+        &self.clips[state.index()][direction.index()]
     }
 }
 
-fn state_rows(rows: [usize; 4], frame_count: usize, frame_duration: f32) -> [AnimationData; 4] {
-    state_rows_from(rows, 0, frame_count, frame_duration)
-}
-
-fn state_rows_from(
-    rows: [usize; 4],
-    first_column: usize,
-    frame_count: usize,
-    frame_duration: f32,
-) -> [AnimationData; 4] {
-    rows.map(|row| AnimationData {
-        row,
-        first_column,
-        frame_count,
-        frame_duration,
-    })
-}
-
-fn direction_index(direction: FacingDirection) -> usize {
-    match direction {
-        FacingDirection::Down => 0,
-        FacingDirection::Right => 1,
-        FacingDirection::Up => 2,
-        FacingDirection::Left => 3,
-    }
+/// Turns to face a target this close instead of the way it walks, so an enemy circling or
+/// backing off keeps its eyes, and its next blow, on the target.
+#[derive(Component, Clone, Copy, Debug)]
+#[component(immutable)]
+pub(in crate::character) struct FacesTarget {
+    pub within: f32,
 }
 
 fn update_animation_state(
-    mut character_query: Query<(
+    mut characters: Query<(
         Entity,
+        &Transform,
         &Kinematics,
         &StatMultipliers,
+        Option<&KnockedBack>,
+        &Vision,
         Option<&Health>,
+        Option<&FacesTarget>,
         &mut CharacterAnimationState,
         &mut FacingDirection,
     )>,
     actions: ActionStatus,
+    known_targets: KnownTargets,
 ) {
     for (
         character,
+        transform,
         kinematics,
         stat_multipliers,
+        knocked_back,
+        vision,
         health,
-        mut animation_state,
-        mut facing_direction,
-    ) in &mut character_query
+        faces_target,
+        mut state,
+        mut facing,
+    ) in &mut characters
     {
         if health.is_none_or(|h| h.hp <= 0.0) {
-            animation_state.set_if_neq(CharacterAnimationState::Dying);
+            state.set_if_neq(CharacterAnimationState::Dying);
             continue;
         }
 
-        // Attacking animation takes priority over walking / idle. Facing stays locked for the
-        // swing: a facing change re-selects the animation and would restart it mid-swing.
+        // Attacking takes priority over walking and idle. It turns the character to its aim once
+        // and keeps that facing, so what it does goes where it looks.
         if actions.is_attacking(character) {
-            animation_state.set_if_neq(CharacterAnimationState::Attacking);
+            if state.set_if_neq(CharacterAnimationState::Attacking)
+                && vision.aim_direction != Vec2::ZERO
+            {
+                facing.set_if_neq(FacingDirection::from_nearest_axis(vision.aim_direction));
+            }
             continue;
         }
 
-        facing_direction.set_if_neq(facing_direction.turned_toward(kinematics.direction));
+        let is_walking = !kinematics.is_idle()
+            && !stat_multipliers.is_stunned()
+            && !knocked_back.is_some_and(KnockedBack::is_staggered);
+        let to_target = faces_target.and_then(|faces| {
+            let target = known_targets.target(character)?;
+            let offset = target.believed_position() - transform.translation.xy();
+            (target.distance() <= faces.within).then_some(offset)
+        });
+        if let Some(offset) = to_target.filter(|offset| *offset != Vec2::ZERO) {
+            facing.set_if_neq(FacingDirection::from_nearest_axis(offset));
+        } else if is_walking {
+            facing.set_if_neq(facing.turned_toward(kinematics.direction));
+        }
 
-        if !kinematics.is_idle() && !stat_multipliers.is_stunned() {
-            animation_state.set_if_neq(CharacterAnimationState::Moving);
+        state.set_if_neq(if is_walking {
+            CharacterAnimationState::Moving
         } else {
-            animation_state.set_if_neq(CharacterAnimationState::Idle);
+            CharacterAnimationState::Idle
+        });
+    }
+}
+
+/// Where a character is in its current clip.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct FrameCursor {
+    clip: Option<(CharacterAnimationState, FacingDirection)>,
+    frame: usize,
+    /// Seconds the frame has shown.
+    shown: f32,
+    /// The clip's rolled [`Clip::opening_hold`].
+    hold: f32,
+}
+
+impl FrameCursor {
+    /// Follows the character to its current clip. Turning mid-walk or mid-idle keeps the step
+    /// it was on; a new state starts its clip over.
+    fn select(
+        &mut self,
+        state: CharacterAnimationState,
+        facing: FacingDirection,
+        clip: &Clip,
+        preserve_phase: bool,
+        roll: impl FnOnce(Interval) -> f32,
+    ) {
+        if self.clip == Some((state, facing)) {
+            return;
+        }
+        let same_state = self.clip.is_some_and(|(previous, _)| previous == state);
+        self.clip = Some((state, facing));
+        if preserve_phase || (same_state && !state.plays_once()) {
+            self.frame %= clip.frame_count;
+        } else {
+            self.start_over(clip, roll);
+        }
+    }
+
+    fn start_over(&mut self, clip: &Clip, roll: impl FnOnce(Interval) -> f32) {
+        self.frame = 0;
+        self.shown = 0.0;
+        self.hold = clip.opening_hold.map_or(0.0, roll);
+    }
+
+    /// Plays `delta_secs` of the clip.
+    fn advance(
+        &mut self,
+        delta_secs: f32,
+        clip: &Clip,
+        plays_once: bool,
+        mut roll: impl FnMut(Interval) -> f32,
+    ) {
+        self.shown += delta_secs;
+        loop {
+            let hold = if self.frame == 0 { self.hold } else { 0.0 };
+            let due = clip.frame_seconds + hold;
+            if self.shown < due || due <= 0.0 {
+                return;
+            }
+            let left_over = self.shown - due;
+            if self.frame + 1 < clip.frame_count {
+                self.frame += 1;
+            } else if plays_once {
+                return;
+            } else {
+                self.start_over(clip, &mut roll);
+            }
+            self.shown = left_over;
         }
     }
 }
 
-fn cycle_character_animation(
-    mut commands: Commands,
-    mut query: Query<
-        (
-            Entity,
-            &mut AnimationIndices,
-            Option<&mut AnimationTimer>,
-            &mut Sprite,
-            Ref<CharacterAnimationState>,
-            &FacingDirection,
-            &AnimationSheet,
-            Option<&HeldWeapon>,
-        ),
-        Or<(Changed<CharacterAnimationState>, Changed<FacingDirection>)>,
-    >,
+fn play_animations(
+    time: Res<Time>,
+    mut characters: Query<(
+        &CharacterAnimationState,
+        &FacingDirection,
+        &AnimationSheet,
+        &Kinematics,
+        &StatMultipliers,
+        Option<&Swing>,
+        &mut FrameCursor,
+        &mut Sprite,
+        &mut Anchor,
+    )>,
 ) {
-    for (entity, mut indices, timer, mut sprite, state, direction, sheet, held) in &mut query {
-        let mut animation = *sheet.get(*state, *direction);
-        // An attack lasts as long as the weapon's use, so the swing on screen ends with the
-        // hitbox (or the cast with the bolt) instead of being cut off or running past it.
-        if *state == CharacterAnimationState::Attacking
-            && let Some(family) = held.and_then(|held| held.0)
-        {
-            let frames = animation.frame_count as f32;
-            animation.frame_duration = family.attack_seconds() / frames;
+    let roll = |range: Interval| range.pick_random_value();
+    for (
+        state,
+        facing,
+        sheet,
+        kinematics,
+        stat_multipliers,
+        swing,
+        mut cursor,
+        mut sprite,
+        mut anchor,
+    ) in &mut characters
+    {
+        let mut clip = *sheet.get(*state, *facing);
+        let is_attacking = *state == CharacterAnimationState::Attacking;
+        if is_attacking {
+            // Only casts play by this clock, so the motion on screen ends with the cast.
+            clip.frame_seconds = STAFF_CAST_SECONDS / clip.frame_count as f32;
         }
-        let first = animation.row * sheet.columns + animation.first_column;
-        let last = first + animation.frame_count - 1;
 
-        // Turning mid-walk or mid-idle keeps the step it was on; only a new
-        // state (or an attack, which must start from its wind-up) restarts.
-        let keep_phase = sheet.preserve_phase
-            || (!state.is_changed()
-                && matches!(
-                    *state,
-                    CharacterAnimationState::Idle | CharacterAnimationState::Moving
-                ));
-
-        // Row-major atlas: carry the frame column across a row change so a
-        // shared loop keeps its beat instead of restarting on every turn.
-        let offset = if keep_phase {
-            sprite
-                .texture_atlas
-                .as_ref()
-                .map_or(0, |atlas| atlas.index % sheet.columns)
-                % animation.frame_count
+        cursor.select(*state, *facing, &clip, sheet.preserve_phase, roll);
+        let mut sprite_offset = Vec2::ZERO;
+        if is_attacking && let Some(swing) = swing {
+            cursor.frame = swing.frame().min(clip.frame_count - 1);
+            sprite_offset = swing.sprite_offset();
         } else {
-            0
-        };
-
-        // A phase-preserving sheet also keeps its clock, or a facing flip
-        // every frame would freeze the loop. Only a duration change re-arms it.
-        // A finished one-shot (attack, death) has had its timer removed by `animate_sprites`.
-        let frame_duration = std::time::Duration::from_secs_f32(animation.frame_duration);
-        let fresh = AnimationTimer(Timer::from_seconds(
-            animation.frame_duration,
-            TimerMode::Repeating,
-        ));
-        match timer {
-            Some(mut timer) if !keep_phase || timer.duration() != frame_duration => {
-                *timer = fresh;
-            }
-            Some(_) => {}
-            None => {
-                commands.entity(entity).insert(fresh);
-            }
+            let speed = kinematics.velocity(stat_multipliers.speed).length();
+            cursor.advance(
+                time.delta_secs() * clip.rate(speed),
+                &clip,
+                state.plays_once(),
+                roll,
+            );
         }
 
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = first + offset;
+        let index = clip.row * sheet.columns + clip.first_column + cursor.frame;
+        let shown_index = sprite.texture_atlas.as_ref().map(|atlas| atlas.index);
+        if shown_index != Some(index)
+            && let Some(atlas) = &mut sprite.texture_atlas
+        {
+            atlas.index = index;
         }
+        // The anchor is the point of the picture that sits on the character.
+        anchor.set_if_neq(Anchor(-sprite_offset / THREE_QUARTER_CELL));
+    }
+}
 
-        // Attacks and dying play once and hold their last frame. A looping death would flash the
-        // character back to standing just as the despawn / game-over timer ends, and a looping
-        // attack would restart the swing if the weapon's use ran a moment long.
-        // `animate_sprites` drops the timer once the one-shot runs out.
-        if matches!(
-            *state,
-            CharacterAnimationState::Attacking | CharacterAnimationState::Dying
-        ) {
-            *indices = AnimationIndices::OneShot(first + 1..=last);
+/// Cell size of the 3/4 sheets, the only ones whose swings offset the sprite.
+const THREE_QUARTER_CELL: f32 = 96.0;
+
+/// Makes this sprite the swing effect of `fighter`. It is the fighter's child, so it sorts by
+/// height with it: someone standing lower on screen is drawn over the effect.
+#[derive(Component, Clone, Copy, Debug)]
+struct SwingEffectOf {
+    fighter: Entity,
+}
+
+/// The effect sprite of a fighter in mid-swing.
+#[derive(Component, Clone, Copy, Debug)]
+struct HasSwingEffect {
+    effect: Entity,
+}
+
+fn on_swing_added(
+    added: On<Add<Swing>>,
+    mut commands: Commands,
+    fighters: Query<&AnimationSheet>,
+    sprites: Res<SpriteAssets>,
+    sprite_layouts: Res<SpriteSheetLayouts>,
+) {
+    let fighter = added.entity;
+    let has_effect = fighters
+        .get(fighter)
+        .is_ok_and(|sheet| sheet.swing_effect.is_some());
+    if !has_effect {
+        return;
+    }
+    let effect = commands
+        .spawn((
+            Name::new("Swing effect"),
+            SwingEffectOf { fighter },
+            Sprite::from_atlas_image(
+                sprites.sword_swing.clone(),
+                TextureAtlas {
+                    layout: sprite_layouts.sword_swing.clone(),
+                    index: 0,
+                },
+            ),
+            Visibility::Hidden,
+            ChildOf(fighter),
+        ))
+        .id();
+    commands.entity(fighter).insert(HasSwingEffect { effect });
+}
+
+fn on_swing_removed(
+    removed: On<Remove<Swing>>,
+    mut commands: Commands,
+    fighters: Query<&HasSwingEffect>,
+) {
+    if let Ok(&HasSwingEffect { effect }) = fighters.get(removed.entity) {
+        commands.entity(effect).try_despawn();
+        commands
+            .entity(removed.entity)
+            .try_remove::<HasSwingEffect>();
+    }
+}
+
+/// Plays each effect on the body's frame: in front of a fighter facing us or sideways, behind
+/// one facing away.
+fn show_swing_effects(
+    fighters: Query<(&Swing, &AnimationSheet)>,
+    mut effects: Query<(&SwingEffectOf, &mut Sprite, &mut Visibility, &mut Transform)>,
+) {
+    for (&SwingEffectOf { fighter }, mut sprite, mut visibility, mut transform) in &mut effects {
+        let Ok((swing, sheet)) = fighters.get(fighter) else {
             continue;
+        };
+        let column = sheet
+            .swing_effect
+            .and_then(|effect| effect.column(swing.frame()));
+        let Some(column) = column else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        if let Some(atlas) = &mut sprite.texture_atlas {
+            atlas.index = swing.facing.index() * SWING_EFFECT_COLUMNS + column;
         }
+        let layer = match swing.facing {
+            FacingDirection::Up => ZLayer::BehindSprite,
+            FacingDirection::Down | FacingDirection::Left | FacingDirection::Right => {
+                ZLayer::AboveSprite
+            }
+        };
+        transform.translation = swing.sprite_offset().extend(layer.z());
+        visibility.set_if_neq(Visibility::Inherited);
+    }
+}
 
-        // `Cycle::next` yields the range start first, so leave the iterator one
-        // step ahead of the displayed frame.
-        let mut cycle = (first..=last).cycle();
-        for _ in 0..=offset {
-            cycle.next();
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tuning::{KNIGHT_SWORD, RISEN_SWORD, WARRIOR_SWORD};
+
+    const DOWN: FacingDirection = FacingDirection::Down;
+    const IDLE: CharacterAnimationState = CharacterAnimationState::Idle;
+
+    fn least(range: Interval) -> f32 {
+        range.min()
+    }
+
+    #[test]
+    fn a_loop_shows_each_frame_for_its_time() {
+        let clip = Clip::new(3, 0.2);
+        let mut cursor = FrameCursor::default();
+        cursor.select(IDLE, DOWN, &clip, false, least);
+        let mut frames = Vec::new();
+        for _ in 0..7 {
+            frames.push(cursor.frame);
+            cursor.advance(0.101, &clip, false, least);
         }
-        *indices = AnimationIndices::Cycle(cycle);
+        assert_eq!(frames, [0, 0, 1, 1, 2, 2, 0], "0.6 s loop in 0.1 s steps");
+    }
+
+    #[test]
+    fn a_death_holds_its_last_frame() {
+        let clip = Clip::new(3, 0.1);
+        let mut cursor = FrameCursor::default();
+        cursor.select(CharacterAnimationState::Dying, DOWN, &clip, false, least);
+        for _ in 0..50 {
+            cursor.advance(0.1, &clip, true, least);
+        }
+        assert_eq!(cursor.frame, 2, "holds the fall");
+    }
+
+    #[test]
+    fn a_risen_hangs_on_its_first_idle_frame_for_a_rolled_time() {
+        let sheet = AnimationSheet::risen();
+        let clip = sheet.get(IDLE, DOWN);
+        assert_eq!(
+            clip.opening_hold,
+            Some(Interval::new(0.3, 1.5)),
+            "the Bible's range"
+        );
+        let mut cursor = FrameCursor::default();
+        cursor.select(IDLE, DOWN, clip, false, |_| 1.0);
+        cursor.advance(1.1, clip, false, |_| 1.0);
+        assert_eq!(cursor.frame, 0, "still hanging");
+        cursor.advance(0.1, clip, false, |_| 1.0);
+        assert_eq!(cursor.frame, 1, "0.15 s after the hold");
+    }
+
+    #[test]
+    fn turning_keeps_the_step_and_a_new_state_starts_over() {
+        let walk = Clip::new(8, 0.1);
+        let mut cursor = FrameCursor::default();
+        let moving = CharacterAnimationState::Moving;
+        cursor.select(moving, DOWN, &walk, false, least);
+        cursor.advance(0.35, &walk, false, least);
+        cursor.select(moving, FacingDirection::Left, &walk, false, least);
+        assert_eq!(cursor.frame, 3, "same step after a turn");
+        cursor.select(IDLE, FacingDirection::Left, &walk, false, least);
+        assert_eq!(cursor.frame, 0, "standing starts over");
+    }
+
+    #[test]
+    fn attack_clips_have_a_frame_for_every_swing_frame() {
+        for (sheet, spec) in [
+            (AnimationSheet::warrior(), &WARRIOR_SWORD),
+            (AnimationSheet::risen(), &RISEN_SWORD),
+            (AnimationSheet::knight_sword(), &KNIGHT_SWORD),
+        ] {
+            let clip = sheet.get(CharacterAnimationState::Attacking, DOWN);
+            assert_eq!(
+                clip.frame_count,
+                spec.frames.len(),
+                "drawn and timed frames"
+            );
+        }
+    }
+
+    #[test]
+    fn the_swing_effect_covers_the_blow_but_not_the_wind_up() {
+        for (sheet, spec) in [
+            (AnimationSheet::warrior(), &WARRIOR_SWORD),
+            (AnimationSheet::knight_sword(), &KNIGHT_SWORD),
+        ] {
+            let effect = sheet.swing_effect.expect("sword sheets have an effect");
+            assert_eq!(effect.column(0), None, "the wind-up shows the blade");
+            for (first, _) in spec.strike {
+                assert!(effect.column(first).is_some(), "drawn on the blow");
+            }
+        }
     }
 }

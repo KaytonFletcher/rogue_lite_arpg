@@ -1,3 +1,4 @@
+mod crowd;
 mod dash;
 mod direct;
 mod home_area;
@@ -11,6 +12,7 @@ mod wander;
 
 use bevy::prelude::*;
 
+pub use self::crowd::CrowdSense;
 pub use self::dash::{kite, sidestep, slide, step_in};
 pub use self::direct::{Chase, Flee, Idle, KeepDistance};
 pub use self::home_area::{Home, HomeArea, ReturnToHome};
@@ -45,6 +47,7 @@ pub(super) fn plugin(app: &mut App) {
             direct::apply_direct_steering::<Chase>,
             direct::apply_direct_steering::<Flee>,
             direct::apply_direct_steering::<KeepDistance>,
+            crowd::steer_through_crowd,
             steering::decay_speed_boosts,
             steering::apply_steering,
         )

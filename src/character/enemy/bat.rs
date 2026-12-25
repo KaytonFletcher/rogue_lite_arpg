@@ -22,7 +22,7 @@ const BITE: Action = Action::Use(BITE_KEY);
 
 /// Core of the cast distance range, which a bat backs out to after a swoop.
 const CAST_CORE_DISTANCE_RANGE: Interval =
-    Interval::new(CAST_MIN_RANGE + 20.0, CAST_MAX_RANGE - 20.0);
+    Interval::new(CAST_MIN_RANGE + 15.0, CAST_MAX_RANGE - 15.0);
 
 /// Seconds before a bat can swoop again after a swoop ends or misses its start roll.
 const SWOOP_COOLDOWN: f32 = 2.0;
@@ -192,13 +192,13 @@ pub(super) static BAT: BrainDefinition = BrainDefinition {
     behaviors: BAT_BEHAVIORS,
 };
 
-const BAT_SIGHT_RANGE: f32 = 550.0;
+const BAT_SIGHT_RANGE: f32 = 280.0;
 const BAT_BREATH_PERIOD: f32 = 1.1;
 /// Seconds either way each wait between a bat's breaths may vary.
 const BAT_BREATH_JITTER: f32 = 0.3;
 const BAT_TURN_RATE: f32 = 6.0;
 /// Half-width of a bat's rerolled orbit-radius offset from the band's centre.
-const BAT_ORBIT_MAX_DISTANCE_OFFSET: f32 = 50.0;
+const BAT_ORBIT_MAX_DISTANCE_OFFSET: f32 = 25.0;
 /// Contact range for a bite in world units, where its hitbox's front edge reaches. Short enough
 /// that a sidestep as the swoop starts usually gets clear.
 const BITE_REACH: f32 = 24.0;

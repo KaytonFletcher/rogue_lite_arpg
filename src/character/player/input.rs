@@ -4,6 +4,7 @@ use bevy_enhanced_input::prelude::*;
 
 use super::interact::PlayerInteractionInput;
 use crate::prelude::*;
+use crate::tuning::ATTACK_BUFFER_SECONDS;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_input_context::<Player>()
@@ -21,7 +22,7 @@ pub(super) fn plugin(app: &mut App) {
     )
     .add_systems(
         Update,
-        match_player_controls_to_play.in_set(InGameSystems::PlayerInput),
+        (match_player_controls_to_play, release_buffered_attack).in_set(InGameSystems::PlayerInput),
     );
 
     app.add_observer(on_player_aim);
@@ -144,8 +145,63 @@ pub struct UseMainhand;
 #[action_output(bool)]
 pub struct UseOffhand;
 
-fn on_use_mainhand_input(use_mainhand: On<Start<UseMainhand>>, mut actions: ActionCommands) {
-    actions.start(use_mainhand.context, ActionKey::MAINHAND);
+/// A mainhand press that came a moment too early, waiting for the current attack or stagger to let
+/// go.
+#[derive(Component, Debug, Deref, DerefMut)]
+struct BufferedAttack(Timer);
+
+/// Whether waiting a moment would let the press through. No mana or no weapon fails it at once.
+fn is_worth_waiting_for(failure: ActionFailure) -> bool {
+    match failure {
+        ActionFailure::HolderInterrupted
+        | ActionFailure::InProgress
+        | ActionFailure::OnCooldown => true,
+        ActionFailure::NoSource | ActionFailure::MissingRequiredItem | ActionFailure::OutOfMana => {
+            false
+        }
+    }
+}
+
+fn on_use_mainhand_input(
+    use_mainhand: On<Start<UseMainhand>>,
+    mut commands: Commands,
+    mut actions: ActionCommands,
+    status: ActionStatus,
+) {
+    let player = use_mainhand.context;
+    match status.can_start(player, ActionKey::MAINHAND) {
+        Err(failure) if is_worth_waiting_for(failure) => {
+            commands
+                .entity(player)
+                .insert(BufferedAttack(Timer::from_seconds(
+                    ATTACK_BUFFER_SECONDS,
+                    TimerMode::Once,
+                )));
+        }
+        _ => actions.start(player, ActionKey::MAINHAND),
+    }
+}
+
+/// Lets a [`BufferedAttack`] through as soon as the player can attack again, cutting the last of
+/// the current swing short, and drops it once it is too old.
+fn release_buffered_attack(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut actions: ActionCommands,
+    status: ActionStatus,
+    mut players: Query<(Entity, &mut BufferedAttack, Option<&Swing>)>,
+) {
+    for (player, mut buffered_attack, swing) in &mut players {
+        if status.can_start(player, ActionKey::MAINHAND).is_ok() {
+            actions.start(player, ActionKey::MAINHAND);
+            commands.entity(player).remove::<BufferedAttack>();
+        } else if let Some(swing) = swing.filter(|swing| swing.may_chain()) {
+            // The next frame finds the hand free.
+            commands.trigger(StopAction { source: swing.item });
+        } else if buffered_attack.tick(time.delta()).is_finished() {
+            commands.entity(player).remove::<BufferedAttack>();
+        }
+    }
 }
 
 fn on_use_offhand_input(use_offhand: On<Start<UseOffhand>>, mut actions: ActionCommands) {

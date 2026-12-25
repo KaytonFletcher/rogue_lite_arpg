@@ -22,6 +22,10 @@ impl Interval {
         self.min
     }
 
+    pub const fn max(self) -> f32 {
+        self.max
+    }
+
     /// Both bounds multiplied by `factor`, which must be positive to keep `min < max`.
     pub fn scaled(self, factor: f32) -> Self {
         assert!(

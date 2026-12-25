@@ -74,9 +74,9 @@ impl Action {
 }
 
 /// Preferred minimum distance a ranged or flying brain keeps from its target.
-pub(in crate::character) const CAST_MIN_RANGE: f32 = 200.0;
+pub(in crate::character) const CAST_MIN_RANGE: f32 = 105.0;
 /// Preferred maximum distance a ranged or flying brain keeps from its target.
-pub(in crate::character) const CAST_MAX_RANGE: f32 = 360.0;
+pub(in crate::character) const CAST_MAX_RANGE: f32 = 175.0;
 pub(in crate::character) const CAST_DISTANCE_RANGE: Interval =
     Interval::new(CAST_MIN_RANGE, CAST_MAX_RANGE);
 

@@ -3,13 +3,15 @@ use bevy::prelude::*;
 use rand::{RngExt, rng};
 use serde::Deserialize;
 
-use super::{Enemy, bat, mage, warrior};
+use super::fallen::fallen_soldier;
+use super::{Enemy, bat, mage, risen, warrior};
 use crate::character::brain::{Brain, BrainDefinition, CAST_HYSTERESIS, CAST_MAX_RANGE};
 use crate::character::motion::{Chase, Home, HomeArea, MotionCommands, ReturnToHome, Wander};
-use crate::character::perception::{SightRay, Watching};
+use crate::character::perception::{Camp, SightRay, Watching, group_into_camps};
 use crate::character::physical_collider;
 use crate::interval::Interval;
 use crate::prelude::*;
+use crate::tuning::{CAMP_LINK_DISTANCE, DEATH_SECONDS, ENEMY_SIGHT_RANGE, FALLEN_BODY_SECONDS};
 
 #[derive(Event, Debug)]
 pub struct SpawnEnemies(pub Vec<EnemySpawn>);
@@ -24,6 +26,8 @@ pub struct EnemySpawn {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum EnemyKind {
     Warrior,
+    /// A fallen warrior on its feet again: slower, tougher and heavy-handed.
+    Risen,
     IceMage,
     FireMage,
     /// Flying enemy: circles its target and breathes fire without a weapon.
@@ -32,11 +36,18 @@ pub enum EnemyKind {
 
 impl EnemyKind {
     /// Every enemy kind, used for random spawns and exhaustive iteration.
-    pub const ALL: &[Self] = &[Self::Warrior, Self::IceMage, Self::FireMage, Self::Bat];
+    pub const ALL: &[Self] = &[
+        Self::Warrior,
+        Self::Risen,
+        Self::IceMage,
+        Self::FireMage,
+        Self::Bat,
+    ];
 
     pub fn brain(self) -> &'static BrainDefinition {
         match self {
             Self::Warrior => &warrior::WARRIOR,
+            Self::Risen => &risen::RISEN,
             Self::IceMage => &mage::ICE_MAGE,
             Self::FireMage => &mage::FIRE_MAGE,
             Self::Bat => &bat::BAT,
@@ -48,6 +59,7 @@ impl std::fmt::Display for EnemyKind {
     fn fmt(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
         let name = match self {
             Self::Warrior => "Warrior",
+            Self::Risen => "Risen",
             Self::IceMage => "Ice Mage",
             Self::FireMage => "Fire Mage",
             Self::Bat => "Bat",
@@ -69,12 +81,18 @@ pub(super) fn on_spawn_enemies(
     shadows: Res<Shadows>,
     player: Single<Entity, With<Player>>,
     mut map_rng: ResMut<MapRng>,
+    mut camps_spawned: Local<u32>,
 ) {
     let _span = info_span!("enemy::on_spawn_enemies").entered();
-    for &spawn_data in &spawn_enemies.0 {
+    let positions: Vec<Vec2> = spawn_enemies.0.iter().map(|spawn| spawn.position).collect();
+    let camps = group_into_camps(&positions, CAMP_LINK_DISTANCE);
+    let first_camp = *camps_spawned;
+    *camps_spawned += camps.iter().max().map_or(0, |last| last + 1);
+    for (&spawn_data, camp) in spawn_enemies.0.iter().zip(camps) {
         spawn_enemy(
             &mut commands,
             spawn_data,
+            Camp(first_camp + camp),
             &sprites,
             &sprite_layouts,
             &shadows,
@@ -87,6 +105,7 @@ pub(super) fn on_spawn_enemies(
 fn spawn_enemy(
     commands: &mut Commands,
     spawn_data: EnemySpawn,
+    camp: Camp,
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
     shadows: &Shadows,
@@ -95,10 +114,13 @@ fn spawn_enemy(
 ) {
     trace!("Spawning enemy at: {}", spawn_data.position);
 
-    let base = base_enemy(spawn_data.kind, spawn_data.position, player);
+    let base = base_enemy(spawn_data.kind, spawn_data.position, camp, player);
     match spawn_data.kind {
         EnemyKind::Warrior => {
             warrior::spawn_warrior(commands, base, sprites, sprite_layouts, shadows);
+        }
+        EnemyKind::Risen => {
+            risen::spawn_risen(commands, base, sprites, sprite_layouts, shadows);
         }
         EnemyKind::IceMage => {
             mage::spawn_ice_mage(commands, base, sprites, sprite_layouts, shadows);
@@ -139,21 +161,18 @@ pub(super) fn enemy_motion_sources() -> impl SceneList {
     }
 }
 
-/// How far a ground enemy sees. Past the cast range, so a caster at its outer edge keeps its
-/// target in sight.
-const ENEMY_SIGHT_RANGE: f32 = 420.0;
-
 const _: () = assert!(
     CAST_MAX_RANGE + CAST_HYSTERESIS < ENEMY_SIGHT_RANGE,
     "a caster holding the outer cast edge must still see its target"
 );
 
 /// The scene every enemy kind shares; each kind's file adds the rest.
-fn base_enemy(kind: EnemyKind, position: Vec2, player: Entity) -> impl Scene {
+fn base_enemy(kind: EnemyKind, position: Vec2, camp: Camp, player: Entity) -> impl Scene {
     let brain = kind.brain();
     bsn! {
         Enemy
         template(move |_| Ok(kind))
+        template(move |_| Ok(camp))
         template(move |_| Ok(Brain::new(brain)))
         Transform::from_translation({position.extend(ZLayer::OnGround.z())})
         Home [
@@ -196,6 +215,7 @@ fn on_enemy_defeated(
     mut commands: Commands,
     mut defeated_enemy_query: Query<
         (
+            &EnemyKind,
             Option<&Experience>,
             &Transform,
             Option<&Items>,
@@ -206,10 +226,11 @@ fn on_enemy_defeated(
     player_query: Single<(&PlayerAttributes, &mut Player)>,
     item_query: Query<&Item>,
     mut motions: MotionCommands,
+    sprites: Res<SpriteAssets>,
 ) {
     let mut rng = rng();
 
-    if let Ok((experience_to_gain, transform, items, purse)) =
+    if let Ok((kind, experience_to_gain, transform, items, purse)) =
         defeated_enemy_query.get_mut(defeated.entity)
     {
         let (player_attributes, mut player) = player_query.into_inner();
@@ -240,11 +261,21 @@ fn on_enemy_defeated(
             }
         }
 
+        // A warrior leaves its body; a Risen lies where its death ends; mages and bats fade.
+        let lies_for = match kind {
+            EnemyKind::Warrior => {
+                commands.spawn(fallen_soldier(&sprites, transform.translation.xy()));
+                DEATH_SECONDS
+            }
+            EnemyKind::Risen => FALLEN_BODY_SECONDS,
+            EnemyKind::IceMage | EnemyKind::FireMage | EnemyKind::Bat => 2.0,
+        };
+
         // Interruption ends action uses and finite motions only; see `InterruptionState`.
         motions.stop(defeated.entity);
         commands
             .entity(defeated.entity)
-            .insert(Lifespan::new(2.0))
+            .insert(Lifespan::new(lies_for))
             .remove::<(RigidBody, Brain)>()
             .despawn_related::<Children>();
     }

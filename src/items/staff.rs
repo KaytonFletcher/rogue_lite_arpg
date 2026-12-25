@@ -11,7 +11,7 @@ use super::{Item, ItemKind};
 use crate::prelude::*;
 
 /// Farthest target distance at which an AI holder casts a staff.
-pub const STAFF_REACH: f32 = 360.0;
+pub const STAFF_REACH: f32 = 180.0;
 /// Fraction of the standard fireball speed used by both fire mage staffs.
 const MAGE_BOLT_SPEED_FACTOR: f32 = 0.7;
 /// Seconds between the player's flame staff casts.
@@ -25,9 +25,11 @@ const ICE_STAFF_COOLDOWN: f32 = 1.0;
 /// Seconds from the start of a cast to the bolt leaving the staff, about where the cast
 /// animation thrusts forward.
 const STAFF_FIRE_SECONDS: f32 = 0.25;
-/// Seconds from the bolt leaving to the end of the cast; with [`STAFF_FIRE_SECONDS`] this makes up
-/// the staff family's attack time.
-const STAFF_RETURN_SECONDS: f32 = WeaponFamily::Staff.attack_seconds() - STAFF_FIRE_SECONDS;
+/// Seconds a cast lasts, from its start to the staff being back at rest. The cast animation plays
+/// over it.
+pub const STAFF_CAST_SECONDS: f32 = 0.4;
+/// Seconds from the bolt leaving to the end of the cast.
+const STAFF_RETURN_SECONDS: f32 = STAFF_CAST_SECONDS - STAFF_FIRE_SECONDS;
 /// Mana each flame staff cast costs.
 const FLAME_STAFF_MANA_COST: f32 = 6.0;
 /// Mana each single-bolt cast of a fire mage's staff costs.

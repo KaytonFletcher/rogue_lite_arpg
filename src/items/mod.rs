@@ -18,18 +18,14 @@ pub mod prelude {
     pub use super::melee::{axe, freeze_axe, sword};
     pub use super::offhand::{Shield, knight_shield, magic_shield, tome_of_healing};
     pub use super::staff::{
-        STAFF_REACH, fire_staff, ice_staff, mage_fire_staff_fan, mage_fire_staff_single_bolt,
+        STAFF_CAST_SECONDS, STAFF_REACH, fire_staff, ice_staff, mage_fire_staff_fan,
+        mage_fire_staff_single_bolt,
     };
     pub use super::{Item, ItemKind, WeaponFamily};
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((
-        equipment::plugin,
-        lootable::plugin,
-        melee::plugin,
-        offhand::plugin,
-    ));
+    app.add_plugins((equipment::plugin, lootable::plugin, offhand::plugin));
 
     app.add_observer(inventory::on_item_added_to_inventory)
         .add_observer(inventory::on_consume);
@@ -58,7 +54,7 @@ impl Item {
 }
 
 /// Which of a character's weapon animations a mainhand item uses. Characters whose sheets draw
-/// the weapon in hand pick the matching sheet; every holder times its attack animation to it.
+/// the weapon in hand pick the matching sheet.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WeaponFamily {
     /// One-handed slash.
@@ -67,17 +63,6 @@ pub enum WeaponFamily {
     Axe,
     /// Forward cast.
     Staff,
-}
-
-impl WeaponFamily {
-    /// How long one use of a weapon in this family lasts, in seconds. The weapon's own timers
-    /// and the attack animation both read this, so the swing on screen matches the hitbox.
-    pub const fn attack_seconds(self) -> f32 {
-        match self {
-            Self::Sword | Self::Staff => 0.4,
-            Self::Axe => 0.5,
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

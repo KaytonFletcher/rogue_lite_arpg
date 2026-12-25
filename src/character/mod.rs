@@ -12,8 +12,8 @@ use avian2d::prelude::*;
 use bevy::prelude::*;
 
 pub(in crate::character) use self::ability::Allies;
-pub(in crate::character) use self::animation::WeaponSheets;
-use self::animation::{AnimationSheet, CharacterAnimationState, HeldWeapon};
+use self::animation::{AnimationSheet, CharacterAnimationState, FrameCursor, HeldWeapon};
+pub(in crate::character) use self::animation::{CharacterSheet, FacesTarget, WeaponSheets};
 pub(in crate::character) use self::kinematics::{BlockedState, physical_collider};
 use crate::prelude::*;
 
@@ -74,7 +74,8 @@ pub(super) fn plugin(app: &mut App) {
     HeldWeapon,
     Vision,
     ItemCapacity(10),
-    AnimationTimer,
+    FrameCursor,
     AnimationSheet,
+    Poise,
     YSort::from_offset(CHARACTER_FEET_POS_OFFSET))]
 pub struct Character;

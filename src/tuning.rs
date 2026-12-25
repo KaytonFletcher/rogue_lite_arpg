@@ -1,0 +1,195 @@
+//! Every number that decides how a fight feels, in one place.
+//!
+//! Distances are world units (one art pixel each), times are seconds and damage is hit points.
+//! Frames count from 0 here; the Game Bible (Art pipeline 8, Art experiments 8.4 and 8.8) counts
+//! from 1. A swing's frame times come from the art, so its wind-up, damaging frame and recovery
+//! on screen are the ones the rules use.
+//!
+//! What a fight should be (first Moor clearing, 4 warriors, sword):
+//!
+//! | | sword knight | axe knight | warrior | Risen |
+//! |---|---|---|---|---|
+//! | tell before damage | 0.12 | 0.21 | 0.35 down/up, 0.41 sideways | 0.44 |
+//! | damage | 7-11 | 14-20 | 9-13 | 16-22 |
+//! | health | 100 | 100 | 40 | 60 |
+//! | hits to kill it | | | 5 sword, 3 axe | 7 sword, 4 axe |
+
+use crate::interval::Interval;
+use crate::prelude::*;
+
+/// The knight's sword: out fast, a short step in, free to walk or swing again early.
+pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
+    frames: &[0.04, 0.04, 0.04, 0.05, 0.05, 0.05, 0.07, 0.10],
+    strike: [(3, 4), (3, 4), (3, 4), (3, 4)],
+    move_cancel: 6,
+    chain: 7,
+    rest: 0.0,
+    reach: 42.0,
+    half_angle: 70.0,
+    engage_distance: 44.0,
+    move_scale: 0.4,
+    lunge: Lunge {
+        distance: [12.0; 4],
+        frames: (1, 3),
+        along_aim: true,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(7.0, 11.0),
+    },
+    impact: Impact {
+        knockback: 18.0,
+        stagger: 0.22,
+        hit_stop: 0.07,
+        shake: 2.0,
+    },
+};
+
+/// The knight's axe: half again as slow, twice as heavy, and it opens up a crowd.
+pub static KNIGHT_AXE: SwingSpec = SwingSpec {
+    frames: &[0.03, 0.05, 0.06, 0.07, 0.05, 0.07, 0.07, 0.08, 0.08],
+    strike: [(4, 5), (4, 5), (4, 5), (4, 5)],
+    move_cancel: 7,
+    chain: 8,
+    rest: 0.06,
+    reach: 46.0,
+    half_angle: 85.0,
+    engage_distance: 48.0,
+    move_scale: 0.3,
+    lunge: Lunge {
+        distance: [16.0; 4],
+        frames: (2, 4),
+        along_aim: true,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(14.0, 20.0),
+    },
+    impact: Impact {
+        knockback: 34.0,
+        stagger: 0.4,
+        hit_stop: 0.1,
+        shake: 3.0,
+    },
+};
+
+/// The Kingdom warrior's long sword. Frame times, hit frames, cancel frame and root motion are
+/// the Bible's; the blade lands about 30 from his feet.
+pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
+    frames: &[0.12, 0.18, 0.045, 0.06, 0.12, 0.08, 0.08, 0.08, 0.08, 0.24],
+    strike: [(3, 3), (4, 4), (3, 3), (4, 4)],
+    move_cancel: 8,
+    chain: 8,
+    rest: 0.3,
+    reach: 36.0,
+    half_angle: 60.0,
+    engage_distance: 38.0,
+    move_scale: 0.0,
+    lunge: Lunge {
+        distance: [0.0, 12.0, 0.0, 12.0],
+        frames: (3, 6),
+        along_aim: false,
+        held_back_until: Some(7),
+    },
+    damage: Damage::Range {
+        amount: Interval::new(9.0, 13.0),
+    },
+    impact: Impact {
+        knockback: 16.0,
+        stagger: 0.16,
+        hit_stop: 0.06,
+        shake: 3.0,
+    },
+};
+
+/// The Risen's heavy swing: 0.44 s of shaking wind-up, one damaging slot, then 0.33 s in which it
+/// can only drag the blade back. It never cancels.
+pub static RISEN_SWORD: SwingSpec = SwingSpec {
+    frames: &[0.11; 8],
+    strike: [(4, 4); 4],
+    move_cancel: 8,
+    chain: 8,
+    rest: 0.5,
+    reach: 38.0,
+    half_angle: 65.0,
+    engage_distance: 40.0,
+    move_scale: 0.0,
+    lunge: Lunge::NONE,
+    damage: Damage::Range {
+        amount: Interval::new(16.0, 22.0),
+    },
+    impact: Impact {
+        knockback: 28.0,
+        stagger: 0.28,
+        hit_stop: 0.09,
+        shake: 4.0,
+    },
+};
+
+/// How long the shake of a landed blow takes to fade.
+pub const HIT_SHAKE_SECONDS: f32 = 0.12;
+/// Seconds a projectile staggers for.
+pub const PROJECTILE_STAGGER_SECONDS: f32 = 0.12;
+/// After a stagger ends, blows still hurt and push but can't stagger again for this long, so
+/// neither side is held helpless by a fast weapon.
+pub const STAGGER_IMMUNITY_SECONDS: f32 = 0.7;
+/// Seconds the player can't be hurt again after a hit.
+pub const PLAYER_INVULNERABLE_SECONDS: f32 = 0.5;
+/// How long an attack pressed too early waits for the current one to let go.
+pub const ATTACK_BUFFER_SECONDS: f32 = 0.22;
+
+pub const WARRIOR_HEALTH: f32 = 40.0;
+/// Chase speed. The walk cycle is drawn for 64; it plays faster to keep up.
+pub const WARRIOR_SPEED: f32 = 125.0;
+/// Speed the warrior's walk frames are drawn for.
+pub const WARRIOR_STRIDE: f32 = 64.0;
+
+/// Seconds from a warrior's death to it landing on its back, and to its body lying still.
+pub const DEATH_LANDS_SECONDS: f32 = 0.9;
+pub const DEATH_SECONDS: f32 = 1.5;
+/// Seconds a body lies on the ground.
+pub const FALLEN_BODY_SECONDS: f32 = 90.0;
+
+/// Warrior health plus half (Game Bible, Mechanics 4.1).
+pub const RISEN_HEALTH: f32 = WARRIOR_HEALTH * 1.5;
+pub const RISEN_SPEED: f32 = 68.0;
+/// Speed the limp is drawn for.
+pub const RISEN_STRIDE: f32 = 44.0;
+/// Fraction of a blow's knockback and stagger the Risen feels. A blow never stops its swing.
+pub const RISEN_FLINCH: f32 = 0.4;
+/// Distance a Risen keeps while others have their turn.
+pub const RISEN_HOVER_RANGE: Interval = Interval::new(58.0, 84.0);
+
+/// Most melee enemies that may be going for the same target at once.
+pub const MAX_ATTACKERS: usize = 2;
+/// Seconds between two turns starting, so two blades don't come down together.
+pub const TURN_GAP: f32 = 0.55;
+/// Seconds a turn lasts before an enemy that never got close gives it up.
+pub const TURN_TIMEOUT: f32 = 2.5;
+/// Seconds an enemy holds back after its turn.
+pub const TURN_REST: Interval = Interval::new(0.9, 1.7);
+/// The same for an enemy fighting alone.
+pub const LONE_TURN_REST: Interval = Interval::new(0.35, 0.8);
+/// Only enemies this close to the target can be given a turn.
+pub const TURN_DISTANCE: f32 = 170.0;
+
+/// Ring the enemies waiting for a turn circle in: distance from the target.
+pub const CIRCLE_RING: Interval = Interval::new(72.0, 112.0);
+/// How much each enemy's ring may differ from that, so they don't share one track.
+pub const CIRCLE_RING_SPREAD: f32 = 14.0;
+/// How far a warrior steps back after a swing.
+pub const STEP_BACK_RANGE: Interval = Interval::new(48.0, 80.0);
+/// Fraction of chase speed they circle at.
+pub const CIRCLE_PACE: f32 = 0.55;
+/// Distance enemies on the ground keep from each other.
+pub const CROWD_SPACING: f32 = 46.0;
+/// How far ahead they look for obstacles.
+pub const OBSTACLE_LOOKAHEAD: f32 = 42.0;
+
+/// Enemies spawned within this distance of one another share a camp.
+pub const CAMP_LINK_DISTANCE: f32 = 200.0;
+/// An enemy gives up on a target this far from where the enemy spawned.
+pub const CAMP_LEASH: f32 = 420.0;
+/// How far a ground enemy sees. The view reaches 320 to the sides and 180 up and down, so nothing
+/// starts a fight from off screen sideways.
+pub const ENEMY_SIGHT_RANGE: f32 = 240.0;

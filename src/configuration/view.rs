@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bevy_firefly::prelude::{Falloff, FireflyConfig, LightCore, LightmapSize, PointLight2d};
 
-use super::assets::Shadows;
+use super::assets::{FootShadow, Shadows};
 use crate::prelude::*;
 
 pub const CHARACTER_FEET_POS_OFFSET: f32 = -24.0;
@@ -378,14 +378,17 @@ fn draw_camera_debug_gizmos(
         .resolution(64);
 }
 
-/// A soft ellipse under a character's feet, `y_offset` below its center.
-pub fn shadow(shadows: &Shadows, y_offset: f32) -> impl Scene {
-    let mesh = shadows.character.handle.clone();
-    let material = shadows.color.handle.clone();
+/// The [`FootShadow`] of a character whose feet are `feet_height` over its center.
+pub fn shadow(shadows: &Shadows, feet_height: f32) -> impl Scene {
+    let image = shadows.character.handle.clone();
+    let from_feet = FootShadow::SIZE.as_vec2() / 2.0 - FootShadow::FEET;
     bsn! {
-        Mesh2d(mesh)
-        MeshMaterial2d<ColorMaterial>(material)
-        Transform::from_xyz(0.0, y_offset, {ZLayer::SpriteBackground.z()})
+        Sprite { image }
+        Transform::from_xyz(
+            from_feet.x,
+            feet_height - from_feet.y,
+            {ZLayer::SpriteBackground.z()},
+        )
     }
 }
 
