@@ -1,17 +1,16 @@
-use std::collections::BTreeMap;
-
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
 use super::blueprint::{MapBlueprint, MapError, Placement, PlacementKind};
+use super::moor::build_moor;
 use super::placement::{PlaceContext, place};
+use super::reach::standing_room;
 use super::recipe::{MapRecipe, StructureKind, resolved_name};
-use super::recipe_catalog::{RecipeCatalog, load_recipes};
+use super::recipe_catalog::{MapLibrary, RecipeCatalog, load_recipes};
 use super::structures::{
-    Structure, apply_structure, build_empty_square, build_haze, build_mark, build_pond,
-    build_rubble,
+    apply_structure, build_empty_square, build_haze, build_mark, build_pond, build_rubble,
 };
 use crate::prelude::*;
 
@@ -61,7 +60,7 @@ impl NextMap<'_, '_> {
         #[cfg(feature = "dev_tools")]
         let recipe = stressed_recipe.as_ref().unwrap_or(recipe);
         info!("Generating map {} with seed {seed}", recipe.name);
-        let blueprint = build_from_recipe(recipe, seed, &self.catalog.structures)
+        let blueprint = build_from_recipe(recipe, seed, &self.catalog.library)
             .map_err(|error| format!("map {} seed {seed}: {error}", recipe.name))?;
 
         // Despawn every map, so a stray duplicate cleans itself up instead of wedging `set`.
@@ -176,7 +175,7 @@ impl Stage {
     /// This stage's generator for `recipe`: the map seed mixed with the recipe's name on the
     /// stage's own `ChaCha8` stream, so two recipes built from one seed don't share a layout.
     /// Renaming a recipe changes every layout it builds.
-    fn random_generator(self, recipe: &MapRecipe, seed: u64) -> ChaCha8Rng {
+    pub(super) fn random_generator(self, recipe: &MapRecipe, seed: u64) -> ChaCha8Rng {
         let mut random_generator = ChaCha8Rng::seed_from_u64(seed ^ hash_recipe_name(&recipe.name));
         random_generator.set_stream(self as u64);
         random_generator
@@ -197,7 +196,7 @@ fn hash_recipe_name(name: &str) -> u64 {
 pub(super) fn build_from_recipe(
     recipe: &MapRecipe,
     seed: u64,
-    structures: &BTreeMap<String, Structure>,
+    library: &MapLibrary,
 ) -> std::result::Result<MapBlueprint, MapError> {
     let _span = info_span!("map::build_from_recipe").entered();
     let mut size_generator = Stage::Size.random_generator(recipe, seed);
@@ -210,11 +209,12 @@ pub(super) fn build_from_recipe(
         recipe.name.clone(),
         seed,
     );
+    blueprint.next.clone_from(&recipe.next);
     let mut placement_context = PlaceContext::new(blueprint.map_size());
     place_structures(
         recipe,
         seed,
-        structures,
+        library,
         &mut blueprint,
         &mut placement_context,
         &mut Stage::Structures.random_generator(recipe, seed),
@@ -325,7 +325,7 @@ fn check_start_clearance(
 fn place_structures(
     recipe: &MapRecipe,
     seed: u64,
-    structures: &BTreeMap<String, Structure>,
+    library: &MapLibrary,
     blueprint: &mut MapBlueprint,
     placement_context: &mut PlaceContext,
     random_generator: &mut ChaCha8Rng,
@@ -365,20 +365,34 @@ fn place_structures(
                 *shape,
                 random_generator,
             )?,
+            StructureKind::Moor { clearings } => Some(build_moor(
+                blueprint,
+                placement_context,
+                &library.props,
+                *clearings,
+                random_generator,
+            )?),
             StructureKind::Structure(kind) => {
-                let structure = structures
+                let structure = library
+                    .structures
                     .get(kind)
                     .ok_or_else(|| format!("structure {kind:?} is missing from the catalog"))?;
                 let footprint = structure.tiles.size();
-                let placed_origin = place(
-                    &rule,
-                    footprint,
-                    &blueprint.tiles,
-                    placement_context,
-                    random_generator,
-                )?
-                .into_iter()
-                .next();
+                let placed_origin = if footprint == blueprint.map_size() {
+                    // A structure as large as the map is the map: it replaces the border too, and
+                    // leaves its open ground to spawns.
+                    Some(IVec2::ZERO)
+                } else {
+                    place(
+                        &rule,
+                        footprint,
+                        &blueprint.tiles,
+                        placement_context,
+                        random_generator,
+                    )?
+                    .into_iter()
+                    .next()
+                };
                 if let Some(origin) = placed_origin {
                     apply_structure(blueprint, structure, origin).map_err(|error| {
                         format!("failed to place structure {index} ({kind:?}): {error}")
@@ -406,5 +420,6 @@ fn place_structures(
             );
         }
     }
+    placement_context.occupied = standing_room(&blueprint.props, &library.props);
     Ok(())
 }

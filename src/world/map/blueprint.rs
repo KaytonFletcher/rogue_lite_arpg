@@ -4,6 +4,7 @@ use std::fmt;
 use bevy::prelude::*;
 use serde::Deserialize;
 
+use super::props::PropPlacement;
 use super::tiles::{GroundMark, TileGrid, TileKind};
 use crate::prelude::*;
 
@@ -34,6 +35,10 @@ pub struct MapBlueprint {
     pub haze: TileGrid<bool>,
     /// Entity placements associated with this map.
     pub placements: Vec<Placement>,
+    /// Trees, houses and clutter standing on the map.
+    pub props: Vec<PropPlacement>,
+    /// Recipe the exit leads to; `None` draws one by weight.
+    pub next: Option<String>,
     /// Name of the recipe that built this map.
     pub recipe: String,
     /// Seed that drove the whole build: layout, placements and visuals.
@@ -54,6 +59,8 @@ impl MapBlueprint {
             marks: TileGrid::new(map_size, None),
             haze: TileGrid::new(map_size, false),
             placements: Vec::new(),
+            props: Vec::new(),
+            next: None,
             recipe,
             seed,
         }

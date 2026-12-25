@@ -8,7 +8,9 @@ use serde::Deserialize;
 use super::blueprint::{PlacementKind, Zone};
 use super::build::{MapResult, Stage};
 use super::placement::{Anchor, CountRange, DecileRange, PlaceRule, Side};
-use super::structures::{FeatureShape, FeatureSize};
+use super::props::{PropCatalog, PropPlacement};
+use super::spawn::TILE_SIZE;
+use super::structures::{FeatureShape, FeatureSize, Structure, structure_from_glyphs};
 use super::tiles::{GroundMark, TileKind};
 use crate::prelude::*;
 
@@ -33,6 +35,40 @@ pub(super) struct StructureDefinition {
     pub(super) floor: TileKind,
     /// One row per entry, top row first; joined with `'\n'` when the catalog loads.
     pub(super) glyphs: Vec<String>,
+    /// The floor under a placement glyph, where it is not `floor`: `{'X': Deck}`.
+    #[serde(default)]
+    pub(super) floors: BTreeMap<char, TileKind>,
+    /// Props by name, each with the pixels its feet stand on, measured from the glyphs'
+    /// top-left corner: `{"hut": [(192, 306), (310, 404)]}`. Feet may lie outside the glyphs.
+    #[serde(default)]
+    pub(super) props: BTreeMap<String, Vec<(i32, i32)>>,
+    /// Like `props`, drawn mirrored.
+    #[serde(default)]
+    pub(super) props_flipped: BTreeMap<String, Vec<(i32, i32)>>,
+}
+
+impl StructureDefinition {
+    /// Parses the glyphs and looks up the props.
+    pub(super) fn resolve(self, catalog: &PropCatalog) -> std::result::Result<Structure, String> {
+        let mut structure =
+            structure_from_glyphs(self.floor, &self.floors, &self.glyphs.join("\n"))
+                .map_err(|error| format!("invalid structure glyphs: {error}"))?;
+        let height = (structure.tiles.size().y * TILE_SIZE) as i32;
+        for (props, flipped) in [(&self.props, false), (&self.props_flipped, true)] {
+            for (name, feet) in props {
+                let prop = catalog.id(name)?;
+                // A foot is the pixel row it stands on; that row's lower edge is one further.
+                structure
+                    .props
+                    .extend(feet.iter().map(|&(x, y)| PropPlacement {
+                        prop,
+                        foot: IVec2::new(x, height - 1 - y),
+                        flipped,
+                    }));
+            }
+        }
+        Ok(structure)
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -57,6 +93,8 @@ pub(super) struct RecipeEntry {
     /// Region the map belongs to: `zone: Moor`. `Village` when left out.
     #[serde(default)]
     pub(super) zone: Zone,
+    /// Recipe that this map's exit leads to; without it the exit draws a dungeon by weight.
+    pub(super) next: Option<String>,
     /// Shorthand for a square map: `size: 60` sets both size ranges to `(60, 60)`.
     pub(super) size: Option<u32>,
     pub(super) size_x_range: Option<CountRange>,
@@ -76,6 +114,7 @@ pub struct MapRecipe {
     pub(super) name: String,
     pub(super) weight: u32,
     pub(super) zone: Zone,
+    pub(super) next: Option<String>,
     pub(super) size_x_range: CountRange,
     pub(super) size_y_range: CountRange,
     pub(super) floor: TileKind,
@@ -133,6 +172,7 @@ impl RecipeEntry {
             name,
             weight,
             zone: self.zone,
+            next: self.next,
             size_x_range: self
                 .size_x_range
                 .or(square)
@@ -227,6 +267,11 @@ pub(super) enum StructureKind {
         #[serde(default)]
         shape: FeatureShape,
     },
+    /// Fills the whole map with moorland, wherever `at` points: a river along the south, forest
+    /// to the north, and a road that joins this many fighting clearings on its way from a
+    /// landing in the west to a broken gate in the east. Records each clearing's center as
+    /// `Clearing_1` and so on: `Moor(clearings: 4)`.
+    Moor { clearings: u32 },
 }
 
 impl StructureKind {
@@ -239,12 +284,13 @@ impl StructureKind {
             Self::Rubble { .. } => "Rubble",
             Self::Mark { .. } => "Mark",
             Self::Haze { .. } => "Haze",
+            Self::Moor { .. } => "Moor",
         }
     }
 
     pub(super) fn feature_size(&self) -> Option<FeatureSize> {
         match self {
-            Self::Structure(_) => None,
+            Self::Structure(_) | Self::Moor { .. } => None,
             Self::EmptySquare { size }
             | Self::Pond { size, .. }
             | Self::Rubble { size }

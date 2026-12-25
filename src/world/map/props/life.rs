@@ -1,0 +1,186 @@
+use bevy::prelude::*;
+use bevy_firefly::prelude::PointLight2d;
+
+use crate::prelude::*;
+
+pub(super) fn plugin(app: &mut App) {
+    app.add_systems(
+        Update,
+        (
+            (animate_frames, drift_motes, flicker_lights).in_set(VfxSystems::Animate),
+            thin_out_occluders.in_set(VfxSystems::Tint),
+        ),
+    );
+}
+
+/// Loops a prop through its sheet regions: flames, and villagers breathing.
+#[derive(Component)]
+pub(super) struct Frames {
+    pub(super) regions: Vec<Rect>,
+    pub(super) per_second: f32,
+    /// Offset into the loop, in frames.
+    pub(super) phase: f32,
+}
+
+fn animate_frames(time: Res<Time>, mut props: Query<(&Frames, &mut Sprite)>) {
+    for (frames, mut sprite) in &mut props {
+        let frame = (time.elapsed_secs() * frames.per_second + frames.phase) as usize;
+        let region = Some(frames.regions[frame % frames.regions.len()]);
+        if sprite.rect != region {
+            sprite.rect = region;
+        }
+    }
+}
+
+/// Makes a fire's light breathe.
+#[derive(Component)]
+pub(super) struct Flicker {
+    pub(super) phase: f32,
+}
+
+impl Flicker {
+    pub(super) const INTENSITY: f32 = 1.0;
+}
+
+fn flicker_lights(time: Res<Time>, mut lights: Query<(&Flicker, &mut PointLight2d)>) {
+    let seconds = time.elapsed_secs();
+    for (flicker, mut light) in &mut lights {
+        light.intensity = Flicker::INTENSITY
+            + 0.08 * (seconds * 9.0 + flicker.phase).sin()
+            + 0.04 * (seconds * 23.0).sin();
+    }
+}
+
+/// A column of square motes above a fire or a roof.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PlumeKind {
+    /// Embers and thin smoke over an open fire.
+    Fire,
+    /// Smoke from the hearth inside a house.
+    Hearth,
+}
+
+/// One square pixel mote. Its place and color follow from the time alone, so it needs no state.
+#[derive(Component)]
+struct Mote {
+    kind: PlumeKind,
+    index: f32,
+    origin: Vec2,
+}
+
+/// Height a mote is drawn at above its prop.
+const MOTE_Z: f32 = 0.002;
+const FIRE_MOTES: u8 = 7;
+const HEARTH_MOTES: u8 = 6;
+
+/// Spawns a plume rising from `origin`, given relative to `prop`.
+pub(super) fn plume(commands: &mut Commands, prop: Entity, kind: PlumeKind, origin: Vec2) {
+    let count = match kind {
+        PlumeKind::Fire => FIRE_MOTES,
+        PlumeKind::Hearth => HEARTH_MOTES,
+    };
+    for index in 0..count {
+        commands.spawn((
+            Mote {
+                kind,
+                index: f32::from(index),
+                origin,
+            },
+            Sprite::from_color(Color::NONE, Vec2::ONE),
+            Transform::from_translation(origin.extend(MOTE_Z)),
+            ChildOf(prop),
+        ));
+    }
+}
+
+fn drift_motes(time: Res<Time>, mut motes: Query<(&Mote, &mut Transform, &mut Sprite)>) {
+    let seconds = time.elapsed_secs();
+    for (mote, mut transform, mut sprite) in &mut motes {
+        let index = mote.index;
+        let smoke = |alpha: f32| Color::srgba_u8(200, 204, 200, (alpha * 255.0) as u8);
+        let (offset, size, color) = match mote.kind {
+            PlumeKind::Hearth => {
+                let age = (seconds * 0.1 + index / f32::from(HEARTH_MOTES)).fract();
+                let sway = (age * 8.0 + index).sin() * 3.0;
+                let size = if age < 0.3 {
+                    2.0
+                } else if age < 0.7 {
+                    3.0
+                } else {
+                    4.0
+                };
+                (
+                    Vec2::new(age * 22.0 + sway, age * 46.0),
+                    size,
+                    smoke(0.34 * (1.0 - age)),
+                )
+            }
+            PlumeKind::Fire => {
+                let age = (seconds * 0.22 + index / f32::from(FIRE_MOTES)).fract();
+                let sway = (age * 7.0 + index * 2.0).sin() * 5.0 * age;
+                let offset = Vec2::new(sway + age * 9.0, age * 62.0);
+                if mote.index as u8 % 2 == 1 {
+                    let size = if age < 0.4 { 2.0 } else { 3.0 };
+                    (offset, size, smoke(0.30 * (1.0 - age)))
+                } else {
+                    let color = if age < 0.3 {
+                        Color::srgb_u8(255, 210, 122)
+                    } else if age < 0.6 {
+                        Color::srgb_u8(255, 138, 60)
+                    } else {
+                        Color::NONE
+                    };
+                    (offset, 1.0, color)
+                }
+            }
+        };
+        // Whole pixels, like the rest of the art; odd sizes sit half a pixel off.
+        let corner = mote.origin + offset.floor();
+        transform.translation = (corner + size / 2.0).extend(MOTE_Z);
+        sprite.custom_size = Some(Vec2::splat(size));
+        sprite.color = color;
+    }
+}
+
+/// A prop tall enough to hide a character standing behind it.
+#[derive(Component)]
+pub(super) struct Occluder {
+    /// Where it touches the ground, in world units.
+    pub(super) foot: Vec2,
+    /// The sprite's rectangle in world units.
+    pub(super) cover: Rect,
+}
+
+/// How see-through a prop gets while it hides the player.
+const THINNED_ALPHA: f32 = 0.45;
+/// Alpha change per second, so a tree fades in about a tenth of a second.
+const FADE_SPEED: f32 = 6.0;
+/// The player's body, as half-extents around the sprite center.
+const BODY: Vec2 = Vec2::new(9.0, 20.0);
+
+/// Fades tall props that stand in front of the player and cover him.
+fn thin_out_occluders(
+    time: Res<Time>,
+    player: Single<&Transform, With<Player>>,
+    mut props: Query<(&Occluder, &mut Sprite)>,
+) {
+    let center = player.translation.truncate();
+    let feet = center.y + CHARACTER_FEET_POS_OFFSET;
+    let body = Rect::from_center_half_size(center, BODY);
+    let step = FADE_SPEED * time.delta_secs();
+    for (occluder, mut sprite) in &mut props {
+        // Crowns and roofs are narrower than their sprites.
+        let inset = occluder.cover.width() * 0.12;
+        let cover = Rect::from_corners(
+            occluder.cover.min + Vec2::new(inset, 0.0),
+            occluder.cover.max - Vec2::new(inset, 6.0),
+        );
+        let hides_player = feet > occluder.foot.y && !cover.intersect(body).is_empty();
+        let target = if hides_player { THINNED_ALPHA } else { 1.0 };
+        let alpha = sprite.color.alpha();
+        if (alpha - target).abs() > f32::EPSILON {
+            let next = alpha + (target - alpha).clamp(-step, step);
+            sprite.color.set_alpha(next);
+        }
+    }
+}

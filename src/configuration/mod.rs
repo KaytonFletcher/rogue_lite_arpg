@@ -13,7 +13,7 @@ use bevy_firefly::prelude::FireflyPlugin;
 use bevy_tweening::TweeningPlugin;
 
 pub mod prelude {
-    pub use super::assets::{Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets};
+    pub use super::assets::{PropAssets, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets};
     pub use super::physics::GameCollisionLayer;
     pub use super::schedule::{
         AppState, DevPauseState, InGameSystems, MainSystems, PauseState, PlayingState, Restart,
@@ -22,7 +22,7 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::view::CameraGizmos;
     pub use super::view::{
-        CHARACTER_FEET_POS_OFFSET, CameraShake, YSort, ZLayer, point_light, shadow,
+        CHARACTER_FEET_POS_OFFSET, CameraShake, Lantern, YSort, ZLayer, point_light, shadow,
     };
 }
 

@@ -53,4 +53,11 @@ pub struct GameArgs {
                 the window is in the background"
     )]
     pub(super) update_while_unfocused: bool,
+
+    #[cfg(all(feature = "dev_native", not(target_arch = "wasm32")))]
+    #[arg(
+        long,
+        help = "Hold game time still except for the frames a script asks for with game/advance"
+    )]
+    pub(super) lockstep: bool,
 }
