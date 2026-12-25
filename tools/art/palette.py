@@ -75,7 +75,7 @@ VILLAGE = {
 # The moor by the river, sampled further along the same mock: the green has tired, the earth
 # is the village's.
 MOOR = VILLAGE | {
-    "grass": "3c4739 3f4a3b 424f3c 44513f 465340 485142 4d5a49",
+    "grass": "3b4a37 3f4f3a 42533c 44553e 475840 4a5a43 4f6049",
     "tuft": "2a362c 30402e 37433a",
     "flower": "5a6847 7a8050 98985a",
     "stone": "202325 2c3032 383d3f 42484a 4b5153 545a5c 60676a 6d7477",

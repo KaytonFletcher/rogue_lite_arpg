@@ -588,7 +588,7 @@ def leafy_mask(rng, line, dist, near):
 
     # A thin slit between lobes reads as a comb, so close it.
     hanging = normal[near][..., 1] > -0.3
-    for left, right in ((1, 1), (1, 2), (2, 1)):
+    for left, right in ((1, 1), (1, 2), (2, 1), (2, 2)):
         mask |= hanging & shifted(mask, 0, left) & shifted(mask, 0, -right)
 
     # Close pinholes the lobes left behind them.
