@@ -57,8 +57,10 @@ SOURCE_BLADES = {
 #   layer: stand (sorted by foot), flat (on the ground), deck (boards over the shadows)
 #   smoke = height above the foot where hearth smoke leaves the roof
 #   smolder = the same for a burnt thing on ash ground
+#   kindling = where charred wood may still burn: how far to each side, how high above the foot
 #   npc = the shop or trade a villager runs; stroll = (reach, speed, hops per second)
-#   sway: a second frame leans with the wind. sheds: drops leaves. bob: floats
+#   sway: a second frame leans with the wind. bob: floats. blossom: in flower
+#   sheds = petals dropped per second; a tree drops leaves too
 #   light = (height above the foot, radius); fps = frames per second of `name~0..n`
 PROPS = {
     # Buildings
@@ -71,9 +73,10 @@ PROPS = {
     "dock_long": ("dock0", "deck", dict(layer="deck")),
     "dock_short": ("dock1", "deck", dict(layer="deck")),
     # Trees
-    "pine": ("pine", "tree", dict(high=(18, 10), tall=1)),
-    "oak": ("oak", "tree", dict(high=(48, 14), tall=1, sheds=1)),
-    "slim_tree": ("slim", "tree", dict(high=(18, 9), tall=1, sheds=1)),
+    "pine": ("pine", "tree", dict(high=(18, 10), tall=1, sway=1)),
+    "oak": ("oak", "tree", dict(high=(48, 14), tall=1, sheds=0.25, sway=1)),
+    "slim_tree": ("slim", "tree", dict(high=(18, 9), tall=1, sheds=0.4, sway=1)),
+    "blossom_tree": ("slim", "tree", dict(high=(18, 9), tall=1, sheds=4.5, sway=1, blossom=1)),
     "dead_tree": ("large/10", "tree", dict(high=(18, 9), tall=1)),
     "ember_tree": ("large/11", "tree", dict(high=(22, 9), tall=1, light=(24, 28), smolder=40)),
     "thicket": ("thicket", "push", dict(high=(92, 26), tall=1, grass=1)),
@@ -85,23 +88,23 @@ PROPS = {
     "rock_grey": ("rock_grey", "push", dict(low=(18, 8), grass=1)),
     "rock_moss": ("rock_moss", "push", dict(low=(20, 8), grass=1)),
     "cairn": ("village/5", "push", dict(low=(38, 12), grass=1)),
-    "hollow_log": ("wild/13", "push", dict(low=(48, 20), grass=1)),
-    "log": ("battlefield/9", "push", dict(low=(46, 20), grass=1)),
+    "hollow_log": ("wild/13", "push", dict(low=(48, 20), grass=1, kindling=(12, 30))),
+    "log": ("battlefield/9", "push", dict(low=(46, 20), grass=1, kindling=(16, 24))),
     "burrow": ("wild/9", "push", dict(low=(50, 20), grass=1)),
     "stump": ("stump", "push", dict(low=(20, 9), grass=1)),
-    "stump_burnt": ("stump_char", "push", dict(low=(20, 9), grass=1)),
-    "stump_big": ("battlefield/7", "push", dict(high=(40, 16), grass=1)),
+    "stump_burnt": ("stump_char", "push", dict(low=(20, 9), grass=1, kindling=(5, 15))),
+    "stump_big": ("battlefield/7", "push", dict(high=(40, 16), grass=1, kindling=(14, 32))),
     "coppice": ("coppice", "push", dict(low=(18, 8), grass=1)),
     "chopping_block": ("choppingblock", "push", dict(low=(20, 9), grass=1)),
-    "log_pile": ("village/10", "push", dict(low=(52, 16), grass=1)),
+    "log_pile": ("village/10", "push", dict(low=(52, 16), grass=1, kindling=(16, 30))),
     "reed_stack": ("reedstack", "push", dict(low=(46, 18), grass=1)),
-    "ash_heap": ("battlefield/13", "push", dict(smolder=20)),
+    "ash_heap": ("battlefield/13", "push", dict(smolder=20, kindling=(14, 14))),
     # Fences and frames
     "wattle": ("wattle", "fence", dict(low=(56, 8), grass=1)),
     "wattle_low": ("village/7", "fence", dict(low=(56, 8), grass=1)),
-    "barricade": ("barricade", "fence", dict(low=(58, 10), grass=1)),
+    "barricade": ("barricade", "fence", dict(low=(58, 10), grass=1, kindling=(18, 24))),
     "palisade": ("large/5", "fence", dict(high=(78, 12), tall=1, grass=1)),
-    "gate_broken": ("gate_open", "lay", dict(tall=1, grass=1)),
+    "gate_broken": ("gate_open", "lay", dict(tall=1, grass=1, kindling=(20, 36))),
     "stake": ("stake", "lay", dict()),
     "fish_rack": ("fishrack", "lay", dict(low=(54, 8))),
     "fish_rack_full": ("village/2", "lay", dict(low=(54, 8), tall=1)),
@@ -109,7 +112,7 @@ PROPS = {
     "hide_frame": ("village/8", "lay", dict(low=(48, 8), tall=1)),
     "oar_rack": ("village/11", "push", dict(low=(24, 8))),
     "signpost": ("wild/15", "push", dict(low=(14, 8))),
-    "banner": ("banner", "lay", dict(low=(8, 6), tall=1)),
+    "banner": ("banner", "lay", dict(low=(8, 6), tall=1, sway=1)),
     "herb_stake": ("herbstake", "lay", dict()),
     # Village goods
     "spring": ("wild/8", "push", dict(low=(54, 30))),
@@ -122,11 +125,11 @@ PROPS = {
     "crate_row": ("cratesrow", "push", dict(low=(80, 14), grass=1)),
     "barrel": ("barrel", "push", dict(low=(18, 9), grass=1)),
     "crate": ("crate", "push", dict(low=(20, 9), grass=1)),
-    "crate_broken": ("crate_broken", "push", dict(low=(20, 9), grass=1)),
+    "crate_broken": ("crate_broken", "push", dict(low=(20, 9), grass=1, kindling=(6, 16))),
     "sacks": ("sacks", "push", dict(low=(22, 9))),
     "bench": ("bench", "push", dict(low=(50, 8))),
     "cart": ("cart", "push", dict(low=(46, 16), grass=1)),
-    "cart_broken": ("cart_broken", "push", dict(low=(48, 18), grass=1)),
+    "cart_broken": ("cart_broken", "push", dict(low=(48, 18), grass=1, kindling=(16, 34))),
     "canoe": ("large/0", "push", dict(layer="deck", bob=1)),
     "bucket": ("bucket", "push", dict()),
     "sack": ("sack", "push", dict()),
@@ -155,15 +158,15 @@ PROPS = {
     "bush": ("bush1", "push", dict(grass=1)),
     "bush_round": ("bush2", "push", dict(grass=1)),
     "bush_berry": ("bush_berry", "push", dict(grass=1)),
-    "bush_flower": ("bush_flower", "push", dict(grass=1)),
+    "bush_flower": ("bush_flower", "push", dict(grass=1, sheds=0.3)),
     "bush_dry": ("bush_dry", "push", dict()),
-    "bush_burnt": ("bush_burnt", "push", dict()),
-    "shrub_flower": ("wild/3", "push", dict(low=(44, 14), grass=1)),
+    "bush_burnt": ("bush_burnt", "push", dict(kindling=(5, 8))),
+    "shrub_flower": ("wild/3", "push", dict(low=(44, 14), grass=1, sheds=0.5)),
     "reeds": ("village/13", "none", dict(sway=1)),
     "cattail": ("cattail", "none", dict(sway=1)),
     "flowers_blue": ("fl_blue", "push", dict(sway=1)),
     "flowers_yellow": ("fl_yellow", "push", dict(sway=1)),
-    "flowers_white": ("items2/17", "none", dict(sway=1)),
+    "flowers_white": ("items2/17", "none", dict(sway=1, sheds=0.15)),
     "grass_green": ("grass_green", "none", dict(sway=1)),
     "grass_dry": ("grass_dry", "none", dict(sway=1)),
     "grass_dead": ("grass_dead", "none", dict(sway=1)),
@@ -182,7 +185,7 @@ PROPS = {
     "river_stones": ("items2/26", "none", dict(layer="flat")),
     "gravel_heap": ("items2/27", "push", dict()),
     "twigs": ("items2/21", "lying", dict(layer="flat")),
-    "burnt_sticks": ("items2/28", "lying", dict(layer="flat")),
+    "burnt_sticks": ("items2/28", "lying", dict(layer="flat", kindling=(5, 8))),
     "scraps": ("items2/29", "none", dict(layer="flat")),
     # War
     "helm": ("helm", "lying", dict()),
@@ -531,9 +534,27 @@ def lean(sprite):
     return bent
 
 
+# Blossom from its shaded side to the light, for leaves of these brightnesses.
+BLOSSOM = [(48, "5b4147"), (62, "8a6266"), (80, "b98d8c"), (100, "d9b6ae"), (118, "ecdacd")]
+
+
+def in_blossom(sprite):
+    """A tree in flower: its leaves, by how light they are, turned to petals. The darkest stay."""
+    flowering = sprite.copy()
+    red, green, blue = (sprite[..., i].astype(int) for i in range(3))
+    light = (red * 3 + green * 6 + blue) // 10
+    leaves = (sprite[..., 3] > 0) & (green > red + 5) & (green > blue)
+    leaves[round(sprite.shape[0] * 0.65) :] = False
+    for least, colour in BLOSSOM:
+        flowering[leaves & (light >= least), :3] = rgb(colour)
+    return flowering
+
+
 def home_look(looks, page, layout, sources, index, name, source, rule, options):
     keys = [f"{source}~{i}" for i in range(4) if f"{source}~{i}" in layout] or [source]
     frames = {style: [cut(image, layout[key]) for key in keys] for style, image in sources.items()}
+    if options.get("blossom"):
+        frames = {style: [in_blossom(image) for image in images] for style, images in frames.items()}
     if options.get("sway"):
         frames = {style: [*images, lean(images[0])] for style, images in frames.items()}
     blades = None
@@ -668,9 +689,13 @@ def write_ron(entries, shade_rects):
             fields.append(f"smoke: {float(options['smoke'])}")
         if "smolder" in options:
             fields.append(f"smolder: {float(options['smolder'])}")
-        for option, field in (("sway", "sways"), ("sheds", "sheds")):
-            if options.get(option):
-                fields.append(f"{field}: true")
+        if "kindling" in options:
+            spread, height = options["kindling"]
+            fields.append(f"kindling: ({float(spread)}, {float(height)})")
+        if options.get("sway"):
+            fields.append("sways: true")
+        if "sheds" in options:
+            fields.append(f"sheds: {float(options['sheds'])}")
         if "critter" in options:
             fields.append(f"critter: {options['critter']}")
         if options.get("bob"):

@@ -5,14 +5,15 @@ use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 
 use super::critters::Critter;
-use super::life::{Frames, Glow, Moving, Occluder, Sway, glow_image, glow_sprite};
+use super::life::{FIRELIGHT, Frames, Glow, Moving, Occluder, Sway, glow_image, glow_sprite};
 use super::plume::{Plume, PlumeKind};
 use super::{PropArt, PropCatalog, PropLayer, PropPlacement, PropShadow, PropSpec, Solid};
 use crate::prelude::*;
-use crate::world::map::air::Shedding;
 use crate::world::map::blueprint::PlacementKind;
+use crate::world::map::drift::Shedding;
 use crate::world::map::recipe_catalog::RecipeCatalog;
 use crate::world::map::spawn::obstacle;
+use crate::world::map::tile_appearance::tile_variant;
 use crate::world::map::tiles::{TileGrid, TileKind};
 
 /// Heights of what lies on the ground, above every ground layer and under every character shadow.
@@ -24,6 +25,14 @@ const GLOW_Z: f32 = 7.0;
 
 /// Smoke and embers are drawn this far in front of their prop.
 const MOTE_Z: f32 = 0.002;
+
+/// How many of ten charred props still burn, and how far their light reaches.
+const BURNS_OF_10: (u16, u16) = (5, 10);
+const KINDLING_SALT: u32 = 131;
+const KINDLING_REACH: f32 = 34.0;
+const KINDLING_LIGHT: f32 = 0.05;
+/// One burnt tile in this many has a spot that still smolders.
+const SCORCHED_EVERY: u16 = 40;
 
 /// Side of one baked shadow image, in pixels.
 const SHADOW_CHUNK: i32 = 512;
@@ -62,8 +71,10 @@ pub(in crate::world::map) fn spawn_props(
     }
 
     let glow = images.add(glow_image());
+    let scorched = images.add(scorched_image());
     let mut stage = PropStage {
         glow,
+        scorched,
         commands: &mut commands,
         assets: &assets,
         catalog,
@@ -93,12 +104,25 @@ pub(in crate::world::map) fn spawn_props(
     for placement in &blueprint.props {
         stage.spawn(placement);
     }
+    for (tile, ash) in blueprint.ash.iter() {
+        let is_open = matches!(
+            blueprint.tiles.get(tile),
+            Some(TileKind::Grass | TileKind::Ground)
+        );
+        if is_open
+            && ash > 200
+            && tile_variant(blueprint.seed, KINDLING_SALT, tile, SCORCHED_EVERY) == 0
+        {
+            stage.scorch(tile);
+        }
+    }
     Ok(())
 }
 
 /// What every prop of a map is spawned with.
 struct PropStage<'a, 'w, 's> {
     glow: Handle<Image>,
+    scorched: Handle<Image>,
     commands: &'a mut Commands<'w, 's>,
     assets: &'a PropAssets,
     catalog: &'a PropCatalog,
@@ -160,11 +184,13 @@ impl PropStage<'_, '_, '_> {
         if spec.tall {
             prop.insert(Occluder { foot, cover });
         }
-        if spec.sheds && placement.art != PropArt::War {
+        if spec.sheds > 0.0 && placement.art != PropArt::War {
             let crown = Vec2::new(0.6, 0.35) * size;
             prop.insert(Shedding {
                 crown: Rect::from_center_size(center + Vec2::Y * size.y * 0.2, crown),
                 foot: foot.y,
+                is_tree: spec.tall,
+                petals: spec.sheds,
             });
         }
         // Neighbouring fires and villagers must not move in step.
@@ -236,17 +262,33 @@ impl PropStage<'_, '_, '_> {
         if let Some(light) = spec.light {
             let position = from_center(light.height);
             self.commands.spawn((
-                Glow { phase },
+                Glow {
+                    phase,
+                    strength: FIRELIGHT,
+                },
                 glow_sprite(self.glow.clone(), light.radius),
                 Transform::from_translation(position.extend(GLOW_Z - z)),
                 ChildOf(prop),
             ));
         }
-        let plume = |kind, height: f32| Plume {
-            kind,
-            origin: (foot + Vec2::Y * height).round(),
-            z: z + MOTE_Z,
-        };
+        let plume = |kind, height| Plume::new(kind, foot, height, 0.0, z + MOTE_Z);
+        let kindling = spec.kindling.filter(|_| {
+            placement.art == PropArt::War
+                && tile_variant(0, KINDLING_SALT, placement.foot, BURNS_OF_10.1) < BURNS_OF_10.0
+        });
+        if let Some((spread, height)) = kindling {
+            self.commands.spawn((
+                Plume::new(PlumeKind::Kindling, foot, height, spread, z + MOTE_Z),
+                Glow {
+                    phase,
+                    strength: KINDLING_LIGHT,
+                },
+                glow_sprite(self.glow.clone(), KINDLING_REACH),
+                Transform::from_translation((foot + Vec2::Y * height).extend(GLOW_Z)),
+                ChildOf(self.map),
+                DespawnOnExit::<AppState>(AppState::Playing),
+            ));
+        }
         let mut prop = self.commands.entity(prop);
         if let Some(light) = spec.light.filter(|_| look.frames.len() > 1) {
             prop.insert(plume(PlumeKind::Fire, light.height));
@@ -257,6 +299,23 @@ impl PropStage<'_, '_, '_> {
         if let Some(height) = spec.smolder.filter(|_| placement.art == PropArt::War) {
             prop.insert(plume(PlumeKind::Smolder, height));
         }
+    }
+
+    /// Leaves a small black spot on a tile, with the last of a fire in it.
+    fn scorch(&mut self, tile: IVec2) {
+        let foot = self.origin + (tile.as_vec2() + 0.5) * TILE_SIZE as f32;
+        let z = FLAT_Z + 0.05;
+        self.commands.spawn((
+            Name::new("Scorched Ground"),
+            Sprite {
+                flip_x: tile.x % 2 == 0,
+                ..Sprite::from_image(self.scorched.clone())
+            },
+            Transform::from_translation(foot.extend(FLAT_Z)),
+            Plume::new(PlumeKind::Kindling, foot, 0.0, 4.0, z),
+            ChildOf(self.map),
+            DespawnOnExit::<AppState>(AppState::Playing),
+        ));
     }
 
     /// Gives a solid prop its body, unless the ground around its foot already blocks: trees deep
@@ -278,6 +337,26 @@ impl PropStage<'_, '_, '_> {
             matches!(solid, Solid::High(_)),
         ));
     }
+}
+
+/// A ragged patch of burnt ground, thinning out at its edge.
+fn scorched_image() -> Image {
+    const SIZE: IVec2 = IVec2::new(30, 18);
+    let pixels = (0..SIZE.y)
+        .flat_map(|y| (0..SIZE.x).map(move |x| IVec2::new(x, y)))
+        .flat_map(|pixel| {
+            let out = ((pixel.as_vec2() + 0.5) / SIZE.as_vec2() * 2.0 - 1.0).length();
+            // Neighbouring pairs of pixels go together, so it frays in flecks rather than dust.
+            let fleck = IVec2::new(pixel.x / 2, pixel.y);
+            let frays = f32::from(tile_variant(0, KINDLING_SALT, fleck, 100)) / 100.0;
+            match out + frays * 0.45 {
+                ..0.62 => [32, 29, 30, 255],
+                0.62..0.98 => [62, 58, 58, 255],
+                _ => [0; 4],
+            }
+        })
+        .collect();
+    pixel_image(SIZE.as_uvec2(), pixels)
 }
 
 /// Whether every tile a solid prop touches already blocks movement (or lies off the map).

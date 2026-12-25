@@ -7,6 +7,7 @@ use bevy_ecs_tilemap::prelude::*;
 use super::blueprint::{MapBlueprint, PlacementKind};
 use super::ground::{GroundSheets, spawn_ground};
 use super::props::spawn_props;
+use super::sky::spawn_sky;
 use super::tile_appearance::{HAZE_FRAMES, cell_piece, dual_size, haze_piece, mark_piece};
 use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
 use crate::prelude::*;
@@ -23,6 +24,7 @@ pub(super) fn plugin(app: &mut App) {
             populate_map_tiles,
             spawn_colliders,
             spawn_props,
+            spawn_sky,
             spawn_placements,
             transition_to_playing,
         )

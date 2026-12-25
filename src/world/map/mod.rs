@@ -14,8 +14,10 @@
 //!   spawn_colliders    ─▶ merged static rects over blocking runs, and a fence past the edges
 //!   spawn_props        ─▶ prop sprites, villagers, baked shadow layer, colliders (props/)
 //!   spawn_placements   ─▶ player transform │ SpawnEnemies/Chests │ portal Exit
-//!   (while playing)       water.rs: glints, laps, fish │ air.rs: ash, leaves │ props/: flames,
-//!                         smoke, gusts, crows, hens
+//!   spawn_sky          ─▶ cloud shadows and haze over the whole view (sky.rs)
+//!   (while playing)       water.rs: glints, laps, fish │ air.rs: ash │ drift.rs: petals, leaves,
+//!                         embers, gusts │ props/: flames, smoke, swaying plants, crows, hens
+//!                         wind.rs: the one wind that all of these follow
 //!   TileToWorld: tile ◄──► world conversions (single source of truth)
 //! ```
 //!
@@ -45,6 +47,7 @@ mod air;
 mod blueprint;
 mod build;
 mod cart_ruts;
+mod drift;
 mod footing;
 mod ground;
 mod ground_pieces;
@@ -54,11 +57,13 @@ mod props;
 mod reach;
 mod recipe;
 mod recipe_catalog;
+mod sky;
 mod spawn;
 mod structures;
 mod tile_appearance;
 mod tiles;
 mod water;
+mod wind;
 
 use ::bevy::prelude::*;
 
@@ -75,8 +80,10 @@ pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
         air::plugin,
         build::plugin,
+        drift::plugin,
         ground::plugin,
         props::plugin,
+        sky::plugin,
         spawn::plugin,
         water::plugin,
     ));
