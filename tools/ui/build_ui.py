@@ -464,7 +464,7 @@ def icons():
 # --- menus ------------------------------------------------------------------------------------
 
 
-def boards(canvas, x, y, width, height, board, tones, seed, share=0.10):
+def boards(canvas, x, y, width, height, board, tones, seed, share=0.10, joints=True):
     """Horizontal boards with a dark seam, a lit upper edge and grain."""
     base, dark, light = tones
     canvas.box(x, y, width, height, base)
@@ -473,6 +473,8 @@ def boards(canvas, x, y, width, height, board, tones, seed, share=0.10):
         grain(canvas, x, top + 2, width, depth - 3, [dark, dark, light], seed + top, share)
         canvas.box(x, top, width, 1, light)
         canvas.box(x, top + depth - 1, width, 1, OUTLINE)
+        if not joints:
+            continue
         joint = x + (seed * 7 + top * 5) % width
         canvas.box(joint, top, 1, depth, OUTLINE)
         for side in (-2, 2):
@@ -480,66 +482,68 @@ def boards(canvas, x, y, width, height, board, tones, seed, share=0.10):
             canvas.put(nail, top + depth // 2, IRON[2])
 
 
-PANEL, PANEL_BORDER = 64, 12
+PANEL_WIDTH, PANEL_HEIGHT, PANEL_BORDER = 112, 64, 12
 
 
 def panel():
-    """A dark board framed with beams and iron corners, cut in nine."""
-    canvas = Canvas(PANEL, PANEL)
-    inner = PANEL - 2 * PANEL_BORDER
-    canvas.box(0, 0, PANEL, PANEL, OUTLINE)
-    # The middle repeats every `inner` pixels both ways.
-    middle = Canvas(inner, inner)
-    boards(middle, 0, 0, inner, inner, 20, (c("ash", 1), c("ash", 0), WOOD[1]), 4, 0.05)
-    for y in range(6, PANEL - 6):
-        for x in range(6, PANEL - 6):
-            canvas.put(x, y, tuple(int(v) for v in middle.pixels[(y - PANEL_BORDER) % inner, (x - PANEL_BORDER) % inner, :3]))
-    beam = 4
+    """Dark boards framed with beams and iron corners, cut in nine."""
+    canvas = Canvas(PANEL_WIDTH, PANEL_HEIGHT)
+    right, bottom = PANEL_WIDTH - 1, PANEL_HEIGHT - 1
+    inner_width, inner_height = PANEL_WIDTH - 2 * PANEL_BORDER, PANEL_HEIGHT - 2 * PANEL_BORDER
+    canvas.box(0, 0, PANEL_WIDTH, PANEL_HEIGHT, OUTLINE)
+    # The middle repeats both ways.
+    middle = Canvas(inner_width, inner_height)
+    boards(middle, 0, 0, inner_width, inner_height, 20, (c("ash", 1), c("ash", 0), WOOD[1]), 4, 0.05, joints=False)
+    for y in range(6, bottom - 5):
+        for x in range(6, right - 5):
+            pixel = middle.pixels[(y - PANEL_BORDER) % inner_height, (x - PANEL_BORDER) % inner_width, :3]
+            canvas.put(x, y, tuple(int(v) for v in pixel))
     for deep, step in ((1, 4), (2, 3), (3, 3), (4, 2)):
-        canvas.box(deep, deep, PANEL - 2 * deep, 1, WOOD[step])
-        canvas.box(deep, deep, 1, PANEL - 2 * deep, WOOD[step])
-        canvas.box(deep, PANEL - 1 - deep, PANEL - 2 * deep, 1, WOOD[max(1, step - 1)])
-        canvas.box(PANEL - 1 - deep, deep, 1, PANEL - 2 * deep, WOOD[max(1, step - 1)])
+        shaded = WOOD[max(1, step - 1)]
+        canvas.box(deep, deep, PANEL_WIDTH - 2 * deep, 1, WOOD[step])
+        canvas.box(deep, deep, 1, PANEL_HEIGHT - 2 * deep, WOOD[step])
+        canvas.box(deep, bottom - deep, PANEL_WIDTH - 2 * deep, 1, shaded)
+        canvas.box(right - deep, deep, 1, PANEL_HEIGHT - 2 * deep, shaded)
     pick = random.Random(11)
-    for _ in range(26):
-        along, deep, length = PANEL_BORDER + pick.randrange(inner - 5), pick.randrange(1, beam + 1), pick.randrange(2, 6)
-        tone = WOOD[pick.choice((2, 2, 4))]
-        spots = {0: (along, deep, length, 1), 1: (along, PANEL - 1 - deep, length, 1),
-                 2: (deep, along, 1, length), 3: (PANEL - 1 - deep, along, 1, length)}
-        canvas.box(*spots[pick.randrange(4)], tone)
-    canvas.box(5, 5, PANEL - 10, 1, OUTLINE)
-    canvas.box(5, 5, 1, PANEL - 10, OUTLINE)
-    canvas.box(5, PANEL - 6, PANEL - 10, 1, OUTLINE)
-    canvas.box(PANEL - 6, 5, 1, PANEL - 10, OUTLINE)
-    canvas.box(6, 6, PANEL - 12, 1, HOLLOW_SHADE)
-    for right in (False, True):
-        for bottom in (False, True):
-            plate = Canvas(12, 12)
-            for y in range(11):
-                for x in range(11):
-                    if x < 5 or y < 5:
-                        edge = max(x, y) == 10
-                        shade = 2 if x > 0 and y > 0 else 4
-                        if (x in (3, 4) and y > 4) or (y in (3, 4) and x > 4):
-                            shade = 2 if (x == 3 or y == 3) else 1
-                        elif 0 < min(x, y) < 3 and (x + y) % 5 == 0:
-                            shade = 3
-                        plate.put(x, y, IRON[1] if edge else IRON[shade])
-            for x, y in ((2, 2), (8, 2), (2, 8)):
-                plate.put(x, y, IRON[5])
-                plate.put(x + 1, y + 1, IRON[0])
-            for y in range(12):
-                for x in range(12):
-                    if plate.filled(x, y):
-                        colour = tuple(int(v) for v in plate.pixels[y, x, :3])
-                        if (right or bottom) and colour == IRON[4]:
-                            colour = IRON[3] if not (right and bottom) else IRON[1]
-                        canvas.put(PANEL - 2 - x if right else 1 + x, PANEL - 2 - y if bottom else 1 + y, colour)
-    for x in (0, PANEL - 1):
-        for y in (0, PANEL - 1):
+    for _ in range(40):
+        side, deep, length = pick.randrange(4), pick.randrange(1, 5), pick.randrange(3, 8)
+        along = PANEL_BORDER + pick.randrange((inner_width if side < 2 else inner_height) - length)
+        spot = [(along, deep, length, 1), (along, bottom - deep, length, 1),
+                (deep, along, 1, length), (right - deep, along, 1, length)][side]
+        canvas.box(*spot, WOOD[pick.choice((2, 2, 4))])
+    canvas.box(5, 5, PANEL_WIDTH - 10, 1, OUTLINE)
+    canvas.box(5, 5, 1, PANEL_HEIGHT - 10, OUTLINE)
+    canvas.box(5, bottom - 5, PANEL_WIDTH - 10, 1, OUTLINE)
+    canvas.box(right - 5, 5, 1, PANEL_HEIGHT - 10, OUTLINE)
+    canvas.box(6, 6, PANEL_WIDTH - 12, 1, HOLLOW_SHADE)
+    for at_right in (False, True):
+        for at_bottom in (False, True):
+            corner_plate(canvas, at_right, at_bottom)
+    for x in (0, right):
+        for y in (0, bottom):
             canvas.put(x, y, None)
     canvas.save("panel.png")
     return canvas
+
+
+def corner_plate(canvas, at_right, at_bottom):
+    """An L of riveted iron, 11 px long and 5 px deep, over one corner of the canvas."""
+    for y in range(11):
+        for x in range(11):
+            if min(x, y) > 4:
+                continue
+            if max(x, y) == 10 or (min(x, y) == 4 and max(x, y) > 4):
+                shade = 1
+            elif x == 0 or y == 0:
+                shade = 4 if not (at_right or at_bottom) else 1 if at_right and at_bottom else 3
+            else:
+                shade = 3 if (x + y) % 5 == 0 and min(x, y) < 3 else 2
+            if (x, y) in ((2, 2), (8, 2), (2, 8)):
+                shade = 5
+            elif (x, y) in ((3, 3), (9, 3), (3, 9)):
+                shade = 0
+            canvas.put(canvas.width - 2 - x if at_right else 1 + x,
+                       canvas.height - 2 - y if at_bottom else 1 + y, IRON[shade])
 
 
 def beam():

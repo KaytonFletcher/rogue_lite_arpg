@@ -131,7 +131,7 @@ pub fn unpause_hint() -> impl Scene {
     }
 }
 
-/// Dark boards in a wooden frame with iron corners. At least 128 px wide and tall.
+/// Dark boards in a wooden frame with iron corners. At least 224 px wide and 128 px tall.
 pub fn board() -> impl Scene {
     bsn! {
         @sliced_art("ui/panel.png", BorderRect::all(12.0))
