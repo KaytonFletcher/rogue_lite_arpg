@@ -78,9 +78,11 @@ pub(super) fn on_damage_dealt_knockback(
     if stagger <= 0.0 && knocked_back.is_some_and(KnockedBack::is_staggered) {
         return;
     }
-    commands.entity(hit.entity).try_insert(
-        KnockedBack::new(hit.direction.unwrap_or_default(), distance).with_stagger(stagger),
-    );
+    commands.entity(hit.entity).try_insert(KnockedBack::new(
+        hit.direction.unwrap_or_default(),
+        distance,
+        stagger,
+    ));
 }
 
 #[cfg(test)]

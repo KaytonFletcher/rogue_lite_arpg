@@ -1,8 +1,8 @@
 //! Finds the roads on a map and lays two broken cart ruts along each.
 //!
 //! A road is a run of bare earth 2 to 6 cells high that carries on from one column of cells
-//! to the next. Only roads that run across the map get ruts, as on the mock's river road; wider
-//! earth is a yard, and a path up the map is a footpath. `ground.rs` paints the ruts wherever
+//! to the next. Only roads that run across the map get ruts; wider earth is a yard,
+//! and a path up the map is a footpath. `ground.rs` paints the ruts wherever
 //! bare earth shows.
 
 use bevy::math::IVec2;

@@ -1,5 +1,4 @@
 use bevy::asset::RenderAssetUsages;
-use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy_asset_loader::prelude::*;
@@ -59,92 +58,13 @@ pub struct SpriteSheetLayouts {
     pub shield: Handle<TextureAtlasLayout>,
 }
 
-/// Ground pictures of one zone by file name, without the extension.
-pub type GroundFiles = HashMap<AssetFileStem, Handle<Image>>;
-
-/// Holds the images used by the map renderer.
+/// Holds the shared tile atlas used by the map renderer.
 #[derive(AssetCollection, Resource)]
 pub struct TileAssets {
     /// The 16-column map atlas: mark and haze pieces, wall pieces and wood floors. Built by
     /// `tools/tileset/build_atlas.py`; `tile_appearance.rs` holds the layout.
     #[asset(path = "tilesets/tile_atlas.png")]
     pub atlas: Handle<Image>,
-    /// The village's ground art by file name. Built by `tools/tileset/build_ground.py`;
-    /// `map/ground.rs` reads it and then frees the images.
-    #[asset(
-        paths(
-            "tilesets/ground/village/keys.png",
-            "tilesets/ground/village/dirt.png",
-            "tilesets/ground/village/grass.png",
-            "tilesets/ground/village/mud.png",
-            "tilesets/ground/village/stone.png",
-            "tilesets/ground/village/silt.png",
-            "tilesets/ground/village/water0.png",
-            "tilesets/ground/village/water1.png",
-            "tilesets/ground/village/water2.png",
-            "tilesets/ground/village/water3.png",
-            "tilesets/ground/village/pit.png",
-            "tilesets/ground/village/depth_edge.png",
-            "tilesets/ground/village/pit_edge.png",
-            "tilesets/ground/village/shore_edge.png",
-            "tilesets/ground/village/grass_edge.png",
-            "tilesets/ground/village/stone_edge.png",
-            "tilesets/ground/village/mud_edge.png",
-        ),
-        collection(typed, mapped)
-    )]
-    pub village_ground: GroundFiles,
-    /// The moor's ground art, the same files in its own colours.
-    #[asset(
-        paths(
-            "tilesets/ground/moor/keys.png",
-            "tilesets/ground/moor/dirt.png",
-            "tilesets/ground/moor/grass.png",
-            "tilesets/ground/moor/mud.png",
-            "tilesets/ground/moor/stone.png",
-            "tilesets/ground/moor/silt.png",
-            "tilesets/ground/moor/water0.png",
-            "tilesets/ground/moor/water1.png",
-            "tilesets/ground/moor/water2.png",
-            "tilesets/ground/moor/water3.png",
-            "tilesets/ground/moor/pit.png",
-            "tilesets/ground/moor/depth_edge.png",
-            "tilesets/ground/moor/pit_edge.png",
-            "tilesets/ground/moor/shore_edge.png",
-            "tilesets/ground/moor/grass_edge.png",
-            "tilesets/ground/moor/stone_edge.png",
-            "tilesets/ground/moor/mud_edge.png",
-        ),
-        collection(typed, mapped)
-    )]
-    pub moor_ground: GroundFiles,
-    /// War ground, painted over a zone's own wherever its ash rises.
-    #[asset(
-        paths(
-            "tilesets/ground/ash/keys.png",
-            "tilesets/ground/ash/dirt.png",
-            "tilesets/ground/ash/grass.png",
-            "tilesets/ground/ash/mud.png",
-            "tilesets/ground/ash/stone.png",
-            "tilesets/ground/ash/silt.png",
-            "tilesets/ground/ash/water0.png",
-            "tilesets/ground/ash/water1.png",
-            "tilesets/ground/ash/water2.png",
-            "tilesets/ground/ash/water3.png",
-            "tilesets/ground/ash/pit.png",
-            "tilesets/ground/ash/depth_edge.png",
-            "tilesets/ground/ash/pit_edge.png",
-            "tilesets/ground/ash/shore_edge.png",
-            "tilesets/ground/ash/grass_edge.png",
-            "tilesets/ground/ash/stone_edge.png",
-            "tilesets/ground/ash/mud_edge.png",
-        ),
-        collection(typed, mapped)
-    )]
-    pub ash_ground: GroundFiles,
-    /// How early ash takes each pixel, in gray.
-    #[asset(path = "tilesets/ground/ash/spread_mask.png")]
-    pub ash_spread: Handle<Image>,
 }
 
 /// Prop sheets built by `tools/art/pack_props.py`; `config/props.ron` holds their layout.
@@ -226,8 +146,23 @@ pub struct Shadows {
     pub character: FootShadow,
 }
 
+/// A picture made in code from rows of RGBA pixels.
+pub fn pixel_image(size: UVec2, pixels: Vec<u8>) -> Image {
+    Image::new(
+        Extent3d {
+            width: size.x,
+            height: size.y,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+}
+
 /// The soft shadow at a walker's feet: an ellipse smeared down and to the right, the way every
-/// shadow in the world falls. The mock world draws the same 30x14 picture.
+/// shadow in the world falls.
 pub struct FootShadow {
     pub handle: Handle<Image>,
 }
@@ -254,17 +189,7 @@ impl FootShadow {
             .flat_map(|y| (0..Self::SIZE.x as i32).map(move |x| Self::covers(x, y)))
             .flat_map(|covered| if covered { Self::COLOR } else { [0; 4] })
             .collect();
-        Image::new(
-            Extent3d {
-                width: Self::SIZE.x,
-                height: Self::SIZE.y,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            pixels,
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::default(),
-        )
+        pixel_image(Self::SIZE, pixels)
     }
 }
 

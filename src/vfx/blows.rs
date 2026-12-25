@@ -4,7 +4,8 @@
 use bevy::prelude::*;
 
 use super::dust::dust_colors;
-use super::particles::{Burst, Particles, Shape, about};
+use super::particles::{Burst, Particles, about};
+use super::specks::Shape;
 use crate::interval::Interval;
 use crate::prelude::*;
 

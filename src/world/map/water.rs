@@ -7,7 +7,6 @@ use rand::RngExt;
 use super::spawn::TILE_SIZE;
 use super::tile_appearance::tile_variant;
 use crate::prelude::*;
-use crate::world::specks::Specks;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, (move_water, ring_fish).in_set(VfxSystems::Animate));
@@ -165,11 +164,14 @@ const NEXT_FISH: std::ops::Range<f32> = 3.0..9.0;
 
 fn ring_fish(
     time: Res<Time>,
-    river: Single<&RiverLight>,
+    river: Single<Ref<RiverLight>>,
     mut specks: ResMut<Specks>,
     mut wait: Local<f32>,
     mut rings: Local<Option<Rings>>,
 ) {
+    if river.is_added() {
+        *rings = None; // It was on the last map's river.
+    }
     if let Some(fish) = rings.as_mut() {
         fish.age += time.delta_secs() / RINGS_LAST;
         for delay in [0.0, 0.35] {

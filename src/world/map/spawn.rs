@@ -182,33 +182,49 @@ impl MapLayers<'_, '_, '_> {
 /// Collider marker for map geometry that is removed when gameplay ends.
 #[derive(Component, Default, Clone)]
 #[require(DespawnOnExit::<AppState>(AppState::Playing))]
-pub(super) struct MapCollider;
+struct MapCollider;
+
+/// A still body that stops walkers, and projectiles and sight too if it is `high`.
+pub(super) fn obstacle(collider: Collider, center: Vec2, high: bool) -> impl Bundle {
+    let layers = if high {
+        CollisionLayers::new(
+            GameCollisionLayer::HighObstacle,
+            GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
+        )
+    } else {
+        CollisionLayers::new(
+            GameCollisionLayer::LowObstacle,
+            GameCollisionLayer::LOW_OBSTACLE_FILTERS,
+        )
+    };
+    (
+        MapCollider,
+        RigidBody::Static,
+        collider,
+        layers,
+        Transform::from_translation(center.extend(ZLayer::OnGround.z())),
+    )
+}
 
 fn spawn_colliders(
     mut commands: Commands,
     blueprint: Single<&MapBlueprint>,
     coordinates: Res<TileToWorld>,
 ) {
-    fence_map(&mut commands, coordinates.map_size);
+    fence_map(&mut commands, coordinates.world_size());
     for rect in derive_collider_rects(&blueprint.tiles) {
         let (position, size) = coordinates.tile_rectangle_to_world_rectangle(rect);
 
-        commands.spawn_scene(bsn! {
-            MapCollider
-            ~RigidBody::Static
-            ~Collider::rectangle(size.x, size.y)
-            Transform::from_xyz(position.x, position.y, {ZLayer::OnGround.z()})
-            ~CollisionLayers::new(
-                GameCollisionLayer::HighObstacle,
-                GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
-            )
-        });
+        commands.spawn(obstacle(
+            Collider::rectangle(size.x, size.y),
+            position,
+            true,
+        ));
     }
 }
 
 /// Walls just past the map's edges, so roads and rivers can run right up to them.
-fn fence_map(commands: &mut Commands, map_size: UVec2) {
-    let map = (map_size * TILE_SIZE).as_vec2();
+fn fence_map(commands: &mut Commands, map: Vec2) {
     let thickness = TILE_SIZE as f32;
     let reach = (map + thickness) / 2.0;
     for (position, size) in [
@@ -217,15 +233,10 @@ fn fence_map(commands: &mut Commands, map_size: UVec2) {
         (Vec2::new(0.0, -reach.y), Vec2::new(map.x, thickness)),
         (Vec2::new(0.0, reach.y), Vec2::new(map.x, thickness)),
     ] {
-        commands.spawn((
-            MapCollider,
-            RigidBody::Static,
+        commands.spawn(obstacle(
             Collider::rectangle(size.x, size.y),
-            Transform::from_translation(position.extend(ZLayer::OnGround.z())),
-            CollisionLayers::new(
-                GameCollisionLayer::HighObstacle,
-                GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
-            ),
+            position,
+            true,
         ));
     }
 }
@@ -381,8 +392,13 @@ impl TileToWorld {
         self.tile_size.into()
     }
 
+    /// Width and height of the map, in world units.
+    pub fn world_size(&self) -> Vec2 {
+        self.units_per_tile() * self.map_size.as_vec2()
+    }
+
     fn bottom_left_offset(&self) -> Vec2 {
-        self.units_per_tile() * self.map_size.as_vec2() * -0.5
+        self.world_size() * -0.5
     }
 
     /// Returns the tile containing a world-space position, or `None` outside the map.

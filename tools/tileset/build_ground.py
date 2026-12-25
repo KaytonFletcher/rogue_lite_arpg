@@ -8,10 +8,10 @@ The game paints a map's ground once, at load, from these files (`src/world/map/g
   sampled by map position, so nothing in them is ever cut at a tile line.
 - Edge sheets (`grass_edge`, `mud_edge`, `stone_edge`, `shore_edge`, `depth_edge`): 32x32
   tiles of 32px, one piece per shape a border can take through a dual-grid tile.
-- `keys.png`: one pixel per fill, in the order of FILLS, then the colours of river glints and cart ruts. An edge-sheet pixel of a key colour
-  means "show that fill here"; any other opaque pixel is painted as drawn. Because a key is
-  the fill's own main colour, the sheets also read as ordinary tiles in an image editor, and
-  a sheet with no key pixels at all still works.
+- `keys.png`: one pixel per fill, in the order of FILLS, then the colours of river glints and
+  cart ruts. An edge-sheet pixel of a key colour means "show that fill here"; any other opaque
+  pixel is painted as drawn. A key is the fill's own main colour, so the sheets also read as
+  ordinary tiles in an image editor.
 
 Edge pieces. A dual-grid tile sits where four cells meet. Its border shape enters and leaves
 through two tile sides, and each of these crossings is in one of nine states that both
@@ -73,9 +73,7 @@ KEY = {
 }
 
 # Fills a set draws in its own way; everything else is one drawing in each set's colours.
-OWN_FILLS = {"moor": {"grass": "grass_rough"}, "moor_olive": {"grass": "grass_rough"},
-             "ash": {"grass": "grass_ash"}}
-SHIPPED = ("village", "moor", "ash")
+OWN_FILLS = {"moor": {"grass": "grass_rough"}, "ash": {"grass": "grass_ash"}}
 
 # --- wrapping noise -----------------------------------------------------------------------
 
@@ -503,6 +501,12 @@ def curve(first, first_offset, last, last_offset):
     return np.concatenate([p0 + first.heading() * tail, line, p1 + last.heading() * tail[::-1]])
 
 
+def border(first, last):
+    """The border a jittered layer runs along between two crossings."""
+    return curve(first, first.shift + (first.offset - 1) * JITTER,
+                 last, last.shift + (last.offset - 1) * JITTER)
+
+
 def signed_distance(line, inside_point):
     """Distance to `line`, positive on the side of `inside_point`, and the nearest index."""
     points = np.stack([XX, YY], -1)
@@ -531,6 +535,12 @@ _shared = np.random.default_rng(77)
 # Repeats every 32px, so it may touch tile sides; everything else is faded out by WINDOW.
 SHARED_FINE = np.pad(fractal(_shared, T, 6, 2), PAD, mode="wrap")
 SHARED_SOFT = np.pad(fractal(_shared, T, 3, 2), PAD, mode="wrap")
+
+
+def cover_distance(crossings, inside_points):
+    """Distance to the nearest border, positive on the layer's side."""
+    return np.max([signed_distance(border(*pair), inside)[0]
+                   for pair, inside in zip(crossings, inside_points)], axis=0)
 
 
 def own_noise(rng, cells):
@@ -627,8 +637,7 @@ def grass_piece(rng, crossings, inside_points):
     canvas = np.zeros_like(XX, int)
     cover = np.zeros_like(XX, bool)
     for (first, last), inside in zip(crossings, inside_points):
-        line = curve(first, first.shift + (first.offset - 1) * JITTER,
-                     last, last.shift + (last.offset - 1) * JITTER)
+        line = border(first, last)
         dist, near = signed_distance(line, inside)
         cover |= leafy_mask(rng, line, dist, near)
     dirt = ramp_roles(("dirt", 0, 8))
@@ -644,11 +653,7 @@ def grass_piece(rng, crossings, inside_points):
 
 def mud_piece(rng, crossings, inside_points):
     canvas = np.zeros_like(XX, int)
-    dist = np.full_like(XX, -99)
-    for (first, last), inside in zip(crossings, inside_points):
-        line = curve(first, first.shift + (first.offset - 1) * JITTER,
-                     last, last.shift + (last.offset - 1) * JITTER)
-        dist = np.maximum(dist, signed_distance(line, inside)[0])
+    dist = cover_distance(crossings, inside_points)
     field = dist + own_noise(rng, 5) * 7 * WINDOW + SHARED_SOFT * 2
     cover = field > 0
     dirt, mud = ramp_roles(("dirt", 0, 8)), ramp_roles(("mud", 0, 5))
@@ -680,11 +685,7 @@ def loose_stone(rng, canvas, cy, cx, radius, tone):
 
 def stone_piece(rng, crossings, inside_points):
     canvas = np.zeros_like(XX, int)
-    dist = np.full_like(XX, -99)
-    for (first, last), inside in zip(crossings, inside_points):
-        line = curve(first, first.shift + (first.offset - 1) * JITTER,
-                     last, last.shift + (last.offset - 1) * JITTER)
-        dist = np.maximum(dist, signed_distance(line, inside)[0])
+    dist = cover_distance(crossings, inside_points)
     # The outcrop proper stops short of the border, broken in flat facets.
     owner, _, _, _, _ = voronoi(rng, T + 2 * PAD, 8)
     jag = (rng.random(owner.max() + 1) * 2 - 1)[owner] * WINDOW
@@ -792,11 +793,7 @@ def shore_piece(rng, crossings, inside_points):
 
 def depth_piece(rng, crossings, inside_points):
     canvas = np.zeros_like(XX, int)
-    dist = np.full_like(XX, -99)
-    for (first, last), inside in zip(crossings, inside_points):
-        line = curve(first, first.shift + (first.offset - 1) * JITTER,
-                     last, last.shift + (last.offset - 1) * JITTER)
-        dist = np.maximum(dist, signed_distance(line, inside)[0])
+    dist = cover_distance(crossings, inside_points)
     size = T + 2 * PAD
     owner, _, _, _, _ = voronoi(rng, size, 6)
     jag = (rng.random(owner.max() + 1) * 2 - 1)[owner] * WINDOW
@@ -823,8 +820,7 @@ def pit_piece(rng, crossings, inside_points):
     dist = np.full_like(XX, -99)
     ny = np.zeros_like(XX)
     for (first, last), inside in zip(crossings, inside_points):
-        line = curve(first, first.shift + (first.offset - 1) * JITTER,
-                     last, last.shift + (last.offset - 1) * JITTER)
+        line = border(first, last)
         d, near = signed_distance(line, inside)
         tangent = np.gradient(line, axis=0)
         flat = np.abs(tangent[:, 0]) / np.hypot(*tangent.T)  # 1 where the rim runs level
@@ -983,7 +979,7 @@ def main():
     parser.add_argument("--out", default=OUT)
     args = parser.parse_args()
     pictures = roles()
-    for set_name in args.set or SHIPPED:
+    for set_name in args.set or SETS:
         own = {name: picture for name, picture in pictures.items()
                if not name.startswith("grass_") or name == "grass_edge"}
         for name, drawing in OWN_FILLS.get(set_name, {}).items():

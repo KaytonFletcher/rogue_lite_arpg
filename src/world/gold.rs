@@ -9,7 +9,7 @@ pub(super) fn plugin(app: &mut App) {
         Update,
         (
             collect_gold.in_set(InGameSystems::Collision),
-            glint_coins.in_set(VfxSystems::Select),
+            glint_coins.in_set(VfxSystems::Animate),
         ),
     )
     .add_systems(

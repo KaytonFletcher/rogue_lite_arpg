@@ -6,7 +6,7 @@ use super::{
     Experience, HAS_TURN, WAITING_FOR_TURN, enemy_children, enemy_motion_sources, ground_sight_ray,
     spawn_enemy_with_equipment,
 };
-use crate::character::animation::AnimationSheet;
+use crate::character::animation::{AnimationSheet, drawn_with_weapons};
 use crate::character::brain::{
     ACTION_BASELINE_IDLE, Behavior, BrainDefinition, CommitPolicy, HAS_TARGET, IN_MAINHAND_REACH,
     MAINHAND, RETURN_TO_HOME, SEEK_LOST_TARGET, WANDER,
@@ -82,16 +82,13 @@ pub(super) fn spawn_risen(
 }
 
 fn risen(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
-    let sheet = CharacterSheet {
+    let sheets = WeaponSheets::sword_only(CharacterSheet {
         image: sprites.risen_sprite_sheet.clone(),
         layout: sprite_layouts.three_quarter.clone(),
         clips: AnimationSheet::risen(),
-    };
-    let sheets = WeaponSheets::sword_only(sheet);
+    });
     bsn! {
-        @atlas_sprite(sprites.risen_sprite_sheet.clone(), sprite_layouts.three_quarter.clone())
-        ~AnimationSheet::risen()
-        template(move |_| Ok(sheets.clone()))
+        @drawn_with_weapons(sheets)
         ~Kinematics::new(RISEN_SPEED)
         ~Health::new(RISEN_HEALTH)
         Mass(400.0)

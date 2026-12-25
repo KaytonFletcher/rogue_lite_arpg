@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use super::input::{player_actions, player_aim};
 use super::interact::PlayerInteractionRadius;
 use super::{Player, action_bar};
-use crate::character::animation::AnimationSheet;
+use crate::character::animation::{AnimationSheet, drawn_with_weapons};
 use crate::character::{CharacterSheet, WeaponSheets, physical_collider};
 use crate::prelude::*;
 
@@ -24,7 +24,6 @@ pub(super) fn spawn_player(
     game_progress: Res<GameProgress>,
     shadows: Res<Shadows>,
 ) {
-    // He starts with the sword in hand, as in the mock world.
     let sword = commands.spawn_scene(sword(&sprites)).id();
 
     let attributes = game_progress.base_attributes;
@@ -37,11 +36,11 @@ pub(super) fn spawn_player(
     };
     let sheets = WeaponSheets {
         unarmed: lpc_sheet(&sprites.knight_unarmed_sprite_sheet),
-        sword: Some(CharacterSheet {
+        sword: CharacterSheet {
             image: sprites.knight_sword_sprite_sheet.clone(),
             layout: sprite_layouts.three_quarter.clone(),
             clips: AnimationSheet::knight_sword(),
-        }),
+        },
         axe: Some(lpc_sheet(&sprites.knight_axe_sprite_sheet)),
         staff: Some(lpc_sheet(&sprites.knight_staff_sprite_sheet)),
     };
@@ -54,12 +53,7 @@ pub(super) fn spawn_player(
             @player_actions()
             ~Mana::new(100.0, 10.0)
             attributes
-            @atlas_sprite(
-                sprites.knight_sword_sprite_sheet.clone(),
-                sprite_layouts.three_quarter.clone(),
-            )
-            template(move |_| Ok(sheets.clone()))
-            ~AnimationSheet::knight_sword()
+            @drawn_with_weapons(sheets)
             on(on_player_defeated)
             on(action_bar::on_action_failed)
             Items [
@@ -87,10 +81,6 @@ pub(super) fn spawn_player(
                 @physical_collider()
                 --
                 @hurtbox(Vec2::new(24.0, 40.0), GameCollisionLayer::AllyHurtBox)
-                --
-                Lantern
-                @point_light(Color::WHITE, 0.4, 100.0, 5.0)
-                Transform::from_xyz(0.0, CHARACTER_FEET_POS_OFFSET, 0.0)
                 --
                 PlayerInteractionRadius
                 Transform::from_xyz(0.0, CHARACTER_FEET_POS_OFFSET, 0.0)

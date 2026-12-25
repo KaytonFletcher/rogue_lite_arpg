@@ -1,12 +1,11 @@
 //! Fire and frost: what trails a spell, what it does where it ends, and what clings to whoever it
 //! hit. Healing and the war cry are here too.
 
-use bevy::asset::RenderAssetUsages;
 use bevy::ecs::entity_disabling::Disabled;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use super::particles::{Burst, Emitter, Particles, Shape, about};
+use super::particles::{Burst, Emitter, Particles, about};
+use super::specks::Shape;
 use crate::interval::Interval;
 use crate::prelude::*;
 
@@ -276,17 +275,7 @@ pub(super) fn make_glow(mut commands: Commands, mut images: ResMut<Assets<Image>
             [255, 255, 255, opacity]
         })
         .collect();
-    let image = images.add(Image::new(
-        Extent3d {
-            width: SIDE,
-            height: SIDE,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        pixels,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    ));
+    let image = images.add(pixel_image(UVec2::splat(SIDE), pixels));
     commands.insert_resource(GlowPicture(image));
 }
 

@@ -5,7 +5,7 @@ Each animal faces left and has four frames of one size: standing, pecking, then 
 """
 import numpy as np
 
-from palette import c
+from palette import c, drawing
 
 FRAMES = ("stand", "peck", "move0", "move1")
 
@@ -111,16 +111,6 @@ yohlo.y..y.....
 }
 
 
-def draw(text, colours):
-    rows = text.split()
-    image = np.zeros((len(rows), len(rows[0]), 4), np.uint8)
-    for y, row in enumerate(rows):
-        for x, key in enumerate(row):
-            if key != ".":
-                image[y, x] = (*colours[key], 255)
-    return image
-
-
 def crow(standing):
     """The crow's frames, given the mock's standing one, with their feet at the same place."""
     height, width = 14, 21
@@ -128,8 +118,8 @@ def crow(standing):
     h, w = standing.shape[:2]
     left = (width - w) // 2
     stand[height - h :, left : left + w] = standing
-    return [stand] + [draw(CROW[frame], CROW_COLOURS) for frame in FRAMES[1:]]
+    return [stand] + [drawing(CROW[frame].split(), CROW_COLOURS) for frame in FRAMES[1:]]
 
 
 def hen(name):
-    return [draw(HEN[frame], HEN_COLOURS[name]) for frame in FRAMES]
+    return [drawing(HEN[frame].split(), HEN_COLOURS[name]) for frame in FRAMES]

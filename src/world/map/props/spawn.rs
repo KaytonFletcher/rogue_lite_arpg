@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
-use avian2d::prelude::{Collider, CollisionLayers, RigidBody};
-use bevy::asset::RenderAssetUsages;
+use avian2d::prelude::Collider;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::TextureFormat;
 
 use super::critters::Critter;
 use super::life::{Frames, Glow, Moving, Occluder, Sway, glow_image, glow_sprite};
@@ -13,7 +12,7 @@ use crate::prelude::*;
 use crate::world::map::air::Shedding;
 use crate::world::map::blueprint::PlacementKind;
 use crate::world::map::recipe_catalog::RecipeCatalog;
-use crate::world::map::spawn::MapCollider;
+use crate::world::map::spawn::obstacle;
 use crate::world::map::tiles::{TileGrid, TileKind};
 
 /// Heights of what lies on the ground, above every ground layer and under every character shadow.
@@ -141,7 +140,7 @@ impl PropStage<'_, '_, '_> {
         };
 
         let sheet = match placement.art {
-            PropArt::War if spec.has_war_look() => &self.assets.war,
+            PropArt::War if spec.war.is_some() => &self.assets.war,
             PropArt::Faded => &self.assets.faded,
             _ => &self.assets.home,
         };
@@ -218,12 +217,7 @@ impl PropStage<'_, '_, '_> {
                 phase,
                 flipped: placement.flipped,
             });
-            let shadow = if placement.flipped {
-                look.shadow_flipped
-            } else {
-                look.shadow
-            };
-            if let Some(shadow) = shadow {
+            if let Some(shadow) = look.shadow(placement.flipped) {
                 let offset = Vec2::new(shadow.offset.0 as f32, -shadow.offset.1 as f32 + 1.0);
                 let size = shadow.rect.size.as_vec2();
                 let middle = offset + size * Vec2::new(0.5, -0.5);
@@ -275,25 +269,13 @@ impl PropStage<'_, '_, '_> {
             return;
         }
         let size = solid.size().as_vec2();
-        let layers = match solid {
-            Solid::Low(_) => CollisionLayers::new(
-                GameCollisionLayer::LowObstacle,
-                GameCollisionLayer::LOW_OBSTACLE_FILTERS,
-            ),
-            Solid::High(_) => CollisionLayers::new(
-                GameCollisionLayer::HighObstacle,
-                GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
-            ),
-        };
         let corner = CORNER.min(size.min_element() / 2.0 - 1.0);
         let core = size - 2.0 * corner;
         let center = foot + Vec2::new(0.0, size.y / 2.0);
-        self.commands.spawn((
-            MapCollider,
-            RigidBody::Static,
+        self.commands.spawn(obstacle(
             Collider::round_rectangle(core.x, core.y, corner),
-            layers,
-            Transform::from_translation(center.extend(ZLayer::OnGround.z())),
+            center,
+            matches!(solid, Solid::High(_)),
         ));
     }
 }
@@ -350,12 +332,7 @@ fn bake_shadows(
             continue; // It carries its shadow along.
         }
         let look = spec.look(placement.art);
-        let shadow = if placement.flipped {
-            look.shadow_flipped
-        } else {
-            look.shadow
-        };
-        let Some(PropShadow { rect, offset }) = shadow else {
+        let Some(PropShadow { rect, offset }) = look.shadow(placement.flipped) else {
             continue;
         };
         // The foot is the bottom edge of its pixel row, so that row sits just above it.
@@ -386,17 +363,7 @@ fn bake_shadows(
     chunks
         .into_iter()
         .map(|((x, y), pixels)| {
-            let image = Image::new(
-                Extent3d {
-                    width: side as u32,
-                    height: side as u32,
-                    depth_or_array_layers: 1,
-                },
-                TextureDimension::D2,
-                pixels,
-                TextureFormat::Rgba8UnormSrgb,
-                RenderAssetUsages::RENDER_WORLD,
-            );
+            let image = pixel_image(UVec2::splat(SHADOW_CHUNK as u32), pixels);
             (IVec2::new(x, y), image)
         })
         .collect()

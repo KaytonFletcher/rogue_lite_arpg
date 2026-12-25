@@ -45,11 +45,11 @@ pub(in crate::character) struct CharacterSheet {
 /// Sheets for a character whose art draws the weapon in hand: one per weapon family it can hold,
 /// plus `unarmed` for an empty hand. While a family with a sheet is held, its sheet is shown and
 /// the item's own sprite is hidden so the weapon isn't drawn twice. A family without a sheet
-/// falls back to `unarmed` with the item sprite drawn on top, as before.
+/// falls back to `unarmed` with the item sprite drawn on top.
 #[derive(Component, Clone, Debug)]
 pub(in crate::character) struct WeaponSheets {
     pub unarmed: CharacterSheet,
-    pub sword: Option<CharacterSheet>,
+    pub sword: CharacterSheet,
     pub axe: Option<CharacterSheet>,
     pub staff: Option<CharacterSheet>,
 }
@@ -59,7 +59,7 @@ impl WeaponSheets {
     pub fn sword_only(sheet: CharacterSheet) -> Self {
         Self {
             unarmed: sheet.clone(),
-            sword: Some(sheet),
+            sword: sheet,
             axe: None,
             staff: None,
         }
@@ -68,10 +68,24 @@ impl WeaponSheets {
     /// The sheet that draws `family` in hand, if there is one.
     fn drawing(&self, family: WeaponFamily) -> Option<&CharacterSheet> {
         match family {
-            WeaponFamily::Sword => self.sword.as_ref(),
+            WeaponFamily::Sword => Some(&self.sword),
             WeaponFamily::Axe => self.axe.as_ref(),
             WeaponFamily::Staff => self.staff.as_ref(),
         }
+    }
+}
+
+/// The look of a character drawn by `sheets`, who starts out with a sword in hand.
+pub(in crate::character) fn drawn_with_weapons(sheets: WeaponSheets) -> impl Scene {
+    let CharacterSheet {
+        image,
+        layout,
+        clips,
+    } = sheets.sword.clone();
+    bsn! {
+        @atlas_sprite(image, layout)
+        ~{clips}
+        template(move |_| Ok(sheets.clone()))
     }
 }
 

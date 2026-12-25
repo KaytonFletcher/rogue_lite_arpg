@@ -11,7 +11,7 @@
 //! - The ground is painted once, when the map spawns, instead of drawn as tilemap layers. An edge
 //!   piece only says *where* grass is; the grass itself is one large picture read by map position.
 //!   That is what keeps fills from being cut at tile lines, and it can't be done with tiles that
-//!   carry their own pixels. It also replaces some 5 tiles per cell with a few dozen sprites.
+//!   carry their own pixels.
 //! - A pixel of a sheet is drawn as it is, unless it has one of the colours in `keys.png`; then
 //!   that fill shows. Any sheet with the same piece order can be dropped in.
 //! - Where a map's `ash` field rises, the same shapes are painted from the `ash` sheets instead.
@@ -20,11 +20,11 @@
 //! - Edge pieces are read through a slow drift of a few pixels, so no border runs straight.
 //! - Collision stays on the cell grid (`spawn.rs`). Borders are drawn within about 8px of it.
 
-use bevy::asset::RenderAssetUsages;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use bevy::render::render_resource::TextureFormat;
 use bevy::tasks::ComputeTaskPool;
+use bevy_asset_loader::prelude::*;
 
 use super::blueprint::{MapBlueprint, Zone};
 use super::cart_ruts::CartRuts;
@@ -36,7 +36,10 @@ use super::water::RiverLight;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(OnExit(AppState::AssetLoading), read_ground_sheets);
+    app.configure_loading_state(
+        LoadingStateConfig::new(AppState::AssetLoading).load_collection::<GroundImages>(),
+    )
+    .add_systems(OnExit(AppState::AssetLoading), read_ground_sheets);
 }
 
 /// Width and height of a painted ground sprite, in map pixels.
@@ -49,6 +52,46 @@ const CLEAR: u8 = 0;
 // ---------------------------------------------------------------------------
 // Sheets
 // ---------------------------------------------------------------------------
+
+/// The ground pictures by path under `tilesets/ground`, without the extension. Built by
+/// `tools/tileset/build_ground.py`, the same files in every folder: one for each zone, and `ash`.
+#[derive(Resource)]
+struct GroundImages(HashMap<String, Handle<Image>>);
+
+impl GroundImages {
+    fn get<'a>(&self, path: &str, images: &'a Assets<Image>) -> Result<&'a Image> {
+        let image = self.0.get(path).and_then(|handle| images.get(handle));
+        image.ok_or_else(|| format!("ground picture {path}.png is not loaded").into())
+    }
+}
+
+impl AssetCollection for GroundImages {
+    fn create(world: &mut World) -> Self {
+        let server = world.resource::<AssetServer>();
+        let paths = ["village", "moor", "ash"].into_iter().flat_map(|folder| {
+            let fills = FILLS.iter().map(|(_, name)| *name);
+            let names = fills.chain(EDGE_FILES).chain(["keys"]);
+            names.map(move |name| format!("{folder}/{name}"))
+        });
+        let paths = paths.chain([ASH_SPREAD.to_owned()]);
+        Self(
+            paths
+                .map(|path| {
+                    let image = server.load(format!("tilesets/ground/{path}.png"));
+                    (path, image)
+                })
+                .collect(),
+        )
+    }
+
+    fn load(world: &mut World) -> Vec<UntypedHandle> {
+        let images = Self::create(world).0.into_values();
+        images.map(Handle::untyped).collect()
+    }
+}
+
+/// Ranks how early ash takes each pixel, in gray.
+const ASH_SPREAD: &str = "ash/spread_mask";
 
 /// Pictures that wrap, in the order of the colours in `keys.png`.
 #[derive(Clone, Copy, Debug)]
@@ -217,18 +260,12 @@ struct ZoneSheets {
 }
 
 impl ZoneSheets {
-    fn read(sources: &GroundFiles, images: &Assets<Image>) -> Result<Self> {
+    fn read(folder: &str, sources: &GroundImages, images: &Assets<Image>) -> Result<Self> {
         let mut palette = Palette::default();
         let mut read_sheet = |name: &str| -> Result<Picture> {
-            let handle = sources
-                .get(name)
-                .ok_or_else(|| format!("ground sheet {name}.png is not listed in TileAssets"))?;
-            let image = images
-                .get(handle)
-                .ok_or_else(|| format!("ground sheet {name}.png is not loaded"))?;
-            palette
-                .read(image)
-                .map_err(|error| format!("ground sheet {name}.png: {error}").into())
+            let path = format!("{folder}/{name}");
+            let picture = palette.read(sources.get(&path, images)?);
+            picture.map_err(|error| format!("ground picture {path}.png: {error}").into())
         };
         let key_row = read_sheet("keys")?;
         let [.., glint, rut] = key_row.pixels[..] else {
@@ -313,7 +350,7 @@ impl Palette {
     }
 }
 
-/// Ground art of every zone, decoded once from [`TileAssets`].
+/// Ground art of every zone, decoded once from [`GroundImages`].
 #[derive(Resource)]
 pub(super) struct GroundSheets {
     village: ZoneSheets,
@@ -334,30 +371,24 @@ impl GroundSheets {
     }
 }
 
-/// Decodes the ground art and frees the images: only the painted chunks go to the GPU.
+/// Decodes the ground art and lets go of the images: only the painted chunks go to the GPU.
 fn read_ground_sheets(
     mut commands: Commands,
-    tiles: Res<TileAssets>,
-    mut images: ResMut<Assets<Image>>,
+    sources: Res<GroundImages>,
+    images: Res<Assets<Image>>,
 ) -> Result {
     commands.insert_resource(GroundSheets {
-        village: ZoneSheets::read(&tiles.village_ground, &images)?,
-        moor: ZoneSheets::read(&tiles.moor_ground, &images)?,
-        ash: ZoneSheets::read(&tiles.ash_ground, &images)?,
-        ash_spread: read_mask(&tiles.ash_spread, &images)?,
+        village: ZoneSheets::read("village", &sources, &images)?,
+        moor: ZoneSheets::read("moor", &sources, &images)?,
+        ash: ZoneSheets::read("ash", &sources, &images)?,
+        ash_spread: read_mask(sources.get(ASH_SPREAD, &images)?)?,
     });
-    images.remove(&tiles.ash_spread);
-    for files in [&tiles.village_ground, &tiles.moor_ground, &tiles.ash_ground] {
-        for handle in files.values() {
-            images.remove(handle);
-        }
-    }
+    commands.remove_resource::<GroundImages>();
     Ok(())
 }
 
 /// Reads a gray picture as plain values.
-fn read_mask(handle: &Handle<Image>, images: &Assets<Image>) -> Result<Picture> {
-    let image = images.get(handle).ok_or("the ash mask is not loaded")?;
+fn read_mask(image: &Image) -> Result<Picture> {
     let data = image.data.as_ref().ok_or("the ash mask lost its pixels")?;
     let texel = data.len() / (image.width() * image.height()) as usize;
     Ok(Picture {
@@ -631,22 +662,11 @@ pub(super) fn spawn_ground(
 
     let north_west = map_pixels.as_vec2() * Vec2::new(-0.5, 0.5);
     for (origin, size, pixels) in chunks {
-        let image = Image::new(
-            Extent3d {
-                width: size.x,
-                height: size.y,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            pixels,
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::RENDER_WORLD,
-        );
         let middle = origin.as_vec2() + size.as_vec2() / 2.0;
         let position = north_west + middle * Vec2::new(1.0, -1.0);
         commands.spawn((
             Name::new("Ground Chunk"),
-            Sprite::from_image(images.add(image)),
+            Sprite::from_image(images.add(pixel_image(size, pixels))),
             Transform::from_translation(position.extend(0.0)),
             ChildOf(map),
             DespawnOnExit::<AppState>(AppState::Playing),

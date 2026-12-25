@@ -5,7 +5,6 @@ use rand::RngExt;
 use serde::Deserialize;
 
 use crate::prelude::*;
-use crate::world::specks::Specks;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, move_critters.in_set(VfxSystems::Animate));
@@ -212,7 +211,7 @@ fn move_critters(
     mut critters: Query<(&mut Critter, &mut Transform, &mut Sprite), Without<Player>>,
 ) {
     let player_feet = player.translation.truncate() + Vec2::Y * CHARACTER_FEET_POS_OFFSET;
-    let map_height = map.map_size.y as f32 * map.tile_size.y;
+    let map_height = map.world_size().y;
     for (mut critter, mut transform, mut sprite) in &mut critters {
         let is_gone = matches!(critter.doing, Doing::Away | Doing::Fly { .. });
         if !is_gone && !specks.seen().contains(critter.foot) {

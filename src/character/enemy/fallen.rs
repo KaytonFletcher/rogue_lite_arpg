@@ -1,4 +1,4 @@
-//! What a defeated enemy leaves on the ground: a warrior becomes the mock world's fallen soldier.
+//! What a defeated enemy leaves on the ground: a warrior becomes a fallen soldier.
 
 use bevy::prelude::*;
 

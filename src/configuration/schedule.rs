@@ -79,8 +79,9 @@ pub(super) fn plugin(app: &mut App) {
         Update,
         (
             VfxSystems::Select,
-            VfxSystems::Animate,
-            VfxSystems::Tint,
+            // The systems in these two each draw entities of their own.
+            VfxSystems::Animate.ambiguous_with(VfxSystems::Animate),
+            VfxSystems::Tint.ambiguous_with(VfxSystems::Tint),
             VfxSystems::Particles,
         )
             .chain()
@@ -156,7 +157,8 @@ pub enum VfxSystems {
     Animate,
     /// Overrides sprite colors, such as hit flashes, on top of the animated frame.
     Tint,
-    /// Throws and moves particles, once everything that throws them has moved.
+    /// Throws and moves particles, once everything that throws them has moved, then shows every
+    /// speck drawn this frame.
     Particles,
 }
 

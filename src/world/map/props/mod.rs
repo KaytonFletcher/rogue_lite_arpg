@@ -192,6 +192,16 @@ pub struct PropLook {
     shadow_flipped: Option<PropShadow>,
 }
 
+impl PropLook {
+    fn shadow(&self, flipped: bool) -> Option<PropShadow> {
+        if flipped {
+            self.shadow_flipped
+        } else {
+            self.shadow
+        }
+    }
+}
+
 /// What a prop looks like and how it behaves, from `props.ron`.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -240,10 +250,6 @@ impl PropSpec {
             (PropArt::War, Some(war)) => war,
             _ => &self.look,
         }
-    }
-
-    pub fn has_war_look(&self) -> bool {
-        self.war.is_some()
     }
 
     /// Whether it moves about, and so carries its shadow along.

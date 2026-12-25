@@ -1,7 +1,6 @@
 use bevy::prelude::*;
 
 use crate::prelude::*;
-use crate::world::specks::Specks;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, draw_plumes.in_set(VfxSystems::Animate));
