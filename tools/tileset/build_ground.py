@@ -215,25 +215,20 @@ def grass_fill(rng, size=512, rough=False):
 
 
 def rough_grass(rng, picture, g):
-    """What open moor has over village turf: tussocks, dry blades and field stones."""
+    """What the open moor has over village turf: more tussocks, dry blades, field stones."""
     size = picture.shape[0]
-    t, straw = ramp_roles(("tuft", 0, 2)), ramp_roles(("straw", 0, 2))
-    s = ramp_roles(("stone", 0, 7))
-    for y, x in drift_points(rng, size, 330, 8, 0.05):  # tussocks: a fan of blades, dark foot
-        width = int(rng.integers(4, 10))
-        rows = []
+    t, f, s = (ramp_roles((name, 0, last)) for name, last in (("tuft", 2), ("flower", 2), ("stone", 7)))
+    for y, x in drift_points(rng, size, 90, 8, 0.05):  # tussocks: a fan of blades, dark foot
+        width = int(rng.integers(3, 8))
+        rows = [(1, i, t[0]) for i in range(1, width - 1)]
         for i in range(width):
-            tall = int(rng.integers(1, 5)) if 0 < i < width - 1 else 1
+            tall = int(rng.integers(1, 4)) if 0 < i < width - 1 else 1
             rows += [(-j, i, t[2] if j else t[1]) for j in range(tall)]
-            if tall > 2:
-                rows.append((-tall, i, g[6]))
-        rows += [(1, i, t[0]) for i in range(1, width - 1)]
         stamp(picture, y, x, rows)
-    for y, x in drift_points(rng, size, 420, 10, 0.05):  # dead blades, all bent downwind
-        length = int(rng.integers(2, 5))
-        tone = straw[1] if rng.random() < 0.75 else straw[2]
-        stamp(picture, y, x, [(-i, i // 2, tone) for i in range(length)] + [(1, 0, t[2])])
-    for y, x in drift_points(rng, size, 34, 7, 0.1):  # field stones
+    for y, x in drift_points(rng, size, 110, 10, 0.05):  # dry blades, all bent downwind
+        length = int(rng.integers(2, 4))
+        stamp(picture, y, x, [(-i, i // 2, f[1] if i else f[0]) for i in range(length)])
+    for y, x in drift_points(rng, size, 14, 7, 0.1):  # field stones
         wide = int(rng.integers(2, 6))
         stamp(picture, y, x, [(0, i, s[5]) for i in range(1, wide)]
               + [(1, i, s[4]) for i in range(wide + 1)]
@@ -250,8 +245,8 @@ def ash_fill(rng, size=512):
     bare = mosaic(rng, drifted(rng, fractal(rng, size, 4, 4, 0.55), 40), 5)
     picture = np.where(bare > np.quantile(bare, 0.80), g[1], picture)
     picture = np.where(bare > np.quantile(bare, 0.92), g[0], picture)
-    for cells, share, step in ((14, 0.93, 0), (22, 0.95, 1), (17, 0.96, 5)):
-        patch = mosaic(rng, fractal(rng, size, cells, 3, 0.45), 3)
+    for cells, share, step in ((14, 0.94, 0), (26, 0.93, 1), (34, 0.95, 0), (20, 0.95, 5)):
+        patch = mosaic(rng, drifted(rng, fractal(rng, size, cells, 3, 0.45), 40), 3)
         picture = np.where(patch > np.quantile(patch, share), g[step], picture)
     picture = despeckle(picture, 3)
     t, f = ramp_roles(("tuft", 0, 2)), ramp_roles(("flower", 0, 2))
@@ -261,18 +256,22 @@ def ash_fill(rng, size=512):
                               [(-i, i, g[5]) for i in range(int(rng.integers(3, 7)))],
                               [(0, 0, f[2])]][rng.integers(4)])
     for y, x in drift_points(rng, size, 16, 6, 0.1):  # what is left of the green
-        r = rng.uniform(1.5, 3.6)
-        stamp(picture, y, x, [(dy, dx, t[1] if dy < r * 0.4 else t[0]) for dy in range(-4, 5)
-                              for dx in range(-4, 5) if np.hypot(dy, dx * 0.8) < r])
+        for _ in range(int(rng.integers(1, 4))):
+            cy, cx = rng.integers(-5, 6, 2)
+            r, lean = rng.uniform(1.2, 3.2), rng.uniform(-0.8, 0.8)
+            stamp(picture, y + cy, x + cx,
+                  [(dy, dx, t[1 + (rng.random() < 0.1)]) for dy in range(-4, 5)
+                   for dx in range(-4, 5) if np.hypot(dy + lean * dx, dx * 0.8) < r])
     return picture
 
 
 def splotch_mask(rng, size=512):
     """How early ash takes each spot, as rank 0..255: a share `a` of the picture is below `a`.
     Splotches of every size, with ragged little edges."""
-    field = (fractal(rng, size, 9, 2, 0.6) + fractal(rng, size, 24, 2, 0.6) * 0.75
-             + fractal(rng, size, 60, 1) * 0.22)
-    field = mosaic(rng, field, 2.6)
+    field = (fractal(rng, size, 13, 2, 0.5) * 0.55 + fractal(rng, size, 40, 2, 0.5)
+             + fractal(rng, size, 75, 1) * 0.5)
+    field = drifted(rng, field, 14)
+    field = mosaic(rng, field, 2.2)
     order = np.argsort(np.argsort(field.ravel(), kind="stable")).reshape(field.shape)
     return (order * 256 // order.size).astype(np.uint8)
 
@@ -285,7 +284,7 @@ def dirt_fill(rng, size=512):
     loam = mosaic(rng, fractal(rng, size, 6, 3), 8)
     cool = ramp_roles(("loam", 0, 2))
     lift = np.clip((picture - d[2]) // 2, 0, 2)
-    picture = np.where(loam > 0.5, cool[lift], picture)
+    picture = np.where(loam > 0.58, cool[lift], picture)
     picture = despeckle(picture, 5)
     for y, x in drift_points(rng, size, 260, 9, -0.1):  # dents
         stamp(picture, y, x, [[(0, 0, d[1]), (0, 1, d[1]), (1, 1, d[2])], [(0, 0, d[1])],
@@ -587,10 +586,10 @@ def leafy_mask(rng, line, dist, near):
             sx, sy = c - n * r * push * back - n * 1.5 * back
             mask |= np.hypot(XX - sx, (YY - sy) / 1.12) < r * (1 - 0.12 * back)
 
-    # A slit one or two pixels wide between lobes reads as a comb, so close it.
+    # A thin slit between lobes reads as a comb, so close it.
     hanging = normal[near][..., 1] > -0.3
-    for step in (1, 1, 2):
-        mask |= hanging & shifted(mask, 0, 1) & shifted(mask, 0, -step)
+    for left, right in ((1, 1), (1, 2), (2, 1)):
+        mask |= hanging & shifted(mask, 0, left) & shifted(mask, 0, -right)
 
     # Close pinholes the lobes left behind them.
     open_ground, count = ndimage.label(~mask)
@@ -807,9 +806,9 @@ def torn_line(rng, count, reach):
     line = np.zeros(count)
     at = 0
     while at < count:
-        wide = int(rng.integers(3, 9))
-        peak = rng.uniform(0.25, 1.0) * reach * (rng.random() < 0.75)
-        lean = rng.uniform(0.2, 0.8)
+        wide = int(rng.integers(4, 11))
+        peak = rng.uniform(0.35, 1.0) * reach * (rng.random() < 0.7)
+        lean = rng.choice([0.08, 0.3, 0.7, 0.92])
         t = (np.arange(wide) + 0.5) / wide
         line[at:at + wide] = (np.minimum(t / lean, (1 - t) / (1 - lean)) * peak)[:count - at]
         at += wide
@@ -831,14 +830,19 @@ def pit_piece(rng, crossings, inside_points):
         dist = np.maximum(dist, d)
     size = T + 2 * PAD
     # The far rim is torn upward in long slits; the near rim keeps short teeth.
-    far, close = torn_line(rng, size, 10), torn_line(rng, size, 5)
-    side = torn_line(rng, size, 6)
+    far, close = torn_line(rng, size, 12), torn_line(rng, size, 7)
+    side = torn_line(rng, size, 8)
     reach = np.where(ny > 0.35, far[None, :], np.where(ny < -0.35, close[None, :], side[:, None]))
     hole = dist + (reach - 2 + own_noise(rng, 4) * 5) * WINDOW > 0
+    parts, count = ndimage.label(hole)
+    for index in range(1, count + 1):
+        if (parts == index).sum() < 80 and not ((parts == index) & (WINDOW == 0)).any():
+            hole &= parts != index
     lip = ndimage.binary_dilation(hole, iterations=1) & ~hole
-    outer = ndimage.binary_dilation(hole, iterations=2) & ~hole & ~lip
+    outer = ndimage.binary_dilation(hole, iterations=3) & ~hole & ~lip
     g, r = ramp_roles(("grass", 0, 6)), ramp_roles(("rift", 0, 6))
-    canvas[outer] = g[1]
+    canvas[outer] = g[2]
+    canvas[outer & shifted(outer | lip, 0, 1) & shifted(outer | lip, 1, 0)] = g[1]
     canvas[lip] = g[6]
     canvas[shifted(hole, 1, 0) & lip] = g[0]  # under the near rim's own edge
     canvas[hole] = KEY["pit"]
@@ -847,14 +851,12 @@ def pit_piece(rng, crossings, inside_points):
     for y in range(1, size):
         drop[y] = np.where(hole[y], np.where(hole[y - 1], drop[y - 1] + 1, 1), 0)
     drop[0] = 99
-    top_open = ~hole[0]
     started = np.cumsum(~hole, axis=0) > 0
-    column = np.repeat(rng.uniform(0.6, 1.5, size), rng.integers(1, 5, size))[:size]
+    column = np.repeat(rng.uniform(0.6, 1.6, size), rng.integers(2, 7, size))[:size]
     depth = drop / column[None, :]
     wall = hole & started & (drop > 0) & (ny > -0.2)
     for limit, step in ((10, 1), (7, 2), (4.4, 3), (1.9, 4)):
         canvas[wall & (depth < limit)] = r[step]
-    del top_open
     # A few living blades cling to the wall.
     ys, xs = np.nonzero(wall & (drop > 2) & (drop < 9) & (WINDOW > 0.6))
     if len(ys) and rng.random() < 0.3:
