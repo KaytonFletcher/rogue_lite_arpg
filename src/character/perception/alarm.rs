@@ -38,13 +38,17 @@ pub(in crate::character) fn group_into_camps(positions: &[Vec2], link_distance: 
     camps.into_iter().flatten().collect()
 }
 
+/// Marks a location hint that a camp member was told rather than noticed. It isn't passed on.
+#[derive(Component)]
+pub(super) struct Secondhand;
+
 /// When one enemy notices someone, tells the rest of its camp where. They come to that spot, and
 /// notice for themselves once they see.
 pub(super) fn on_noticed_alert_camp(
     added: On<Add<LocationHintOf>>,
     mut commands: Commands,
     time: Res<Time<Virtual>>,
-    location_hints: Query<(&LocationHintOf, &SubjectHintOf, &Transform)>,
+    location_hints: Query<(&LocationHintOf, &SubjectHintOf, &Transform), Without<Secondhand>>,
     camps: Query<(Entity, &Camp, &Health), Without<LocationHints>>,
     noticers: Query<&Camp>,
 ) {
@@ -60,19 +64,16 @@ pub(super) fn on_noticed_alert_camp(
         if members_camp != camp || member == hint_of.character || health.is_dead() {
             continue;
         }
-        // Each alert sets off this observer again before the next one is applied, so look once
-        // more whether the member already knows.
+        // Two of the camp may notice in the same frame, so look once more whether this one knows.
         commands.queue(move |world: &mut World| {
             let is_unaware = world
                 .get_entity(member)
                 .is_ok_and(|member| !member.contains::<LocationHints>());
             if is_unaware && world.get_entity(subject).is_ok() {
-                world.spawn(location_hint(
-                    member,
-                    subject,
-                    position,
-                    now,
-                    LocationHintSight { in_sight: false },
+                let unseen = LocationHintSight { in_sight: false };
+                world.spawn((
+                    location_hint(member, subject, position, now, unseen),
+                    Secondhand,
                 ));
             }
         });
