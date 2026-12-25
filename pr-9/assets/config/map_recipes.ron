@@ -24,8 +24,8 @@ RecipeFile(
         ],
     ),
     structures: {
-        // The home village. North is forest, the river runs along the
-        // south, and the exit is the end of the dock.
+        // The home village. North is forest, the river runs along the south, and the exit is the
+        // end of the dock.
         "Village": (
             floor: Grass,
             glyphs: [
@@ -295,8 +295,8 @@ RecipeFile(
                 ),
             ],
         ),
-        // From the edge of the village to the spring: farmland, then ash, the
-        // Kingdom's camp and the battlefield. The exit is the broken gate in the north-east.
+        // From the edge of the village to the spring: farmland, then ash, the Kingdom's camp and
+        // the battlefield. The exit is the broken gate in the north-east.
         "Moor": (
             floor: Grass,
             glyphs: [
@@ -363,12 +363,11 @@ RecipeFile(
                 (Exit, (69, 4)),
                 (PlayerStart, (4, 14)),
                 // One picket on the road out of the village.
-                (Enemy(Warrior), (15, 11)),
-                // Two patrols where the grass is scorched.
+                (Enemy(Warrior), (12, 11)),
+                // A patrol where the grass is scorched, and a straggler behind it.
                 (Enemy(Warrior), (25, 12)),
                 (Enemy(Warrior), (27, 10)),
-                (Enemy(Warrior), (36, 11)),
-                (Enemy(Warrior), (37, 13)),
+                (Enemy(Warrior), (38, 12)),
                 // The camp around the brazier.
                 (Enemy(Warrior), (47, 7)),
                 (Enemy(Warrior), (46, 11)),
@@ -833,6 +832,8 @@ RecipeFile(
             // The first combat zone, drawn by hand.
             name: "Moor",
             zone: Moor,
+            // The way out leads home.
+            next: "HubTown",
             weight: 20,
             size_x_range: (76, 76),
             size_y_range: (27, 27),
