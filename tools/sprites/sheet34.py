@@ -1,7 +1,7 @@
 """Packs the approved 3/4 characters (knight, Kingdom warrior, Risen) into the sheets the game
 reads. Their blade smears are drawn by draw_fx.py.
 
-python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets [--check people.webp layout.json]
+python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
 
 pixellab34/ holds the PixelLab strips exactly as its read-only tools returned them: `join --as
 rows` sheets for the bodies (an 18px label header, frames on flat slate). fallen_warrior.png is the
@@ -13,7 +13,6 @@ pipeline 8). One sheet is 10 columns by 13 rows: idle, walk and attack in the or
 up, left, then the one-direction death.
 """
 import argparse
-import json
 import os
 
 import numpy as np
@@ -86,36 +85,10 @@ def save(array, path):
     print(path, array.shape[1], "x", array.shape[0])
 
 
-def trimmed(cell):
-    ys, xs = np.nonzero(cell[..., 3])
-    cut = cell[ys.min():ys.max() + 1, xs.min():xs.max() + 1].copy()
-    cut[cut[..., 3] == 0] = 0
-    return cut
-
-
-def check(frames, people, layout):
-    """Compares against the mock world's character sheet where it holds the same frames."""
-    atlas = np.array(Image.open(people).convert("RGBA"))
-    chars = json.load(open(layout))["chars"]
-    names = dict(S="south", E="east", N="north", W="west")
-    for key, (y, size, count, _) in chars.items():
-        who, state, letter = key.split(".")
-        if (state, names[letter], 0) not in frames.get(who, {}):
-            continue
-        differing = 0
-        for c in range(count):
-            # The mock pads some canvases differently, so compare the trimmed pictures.
-            mock = trimmed(atlas[y:y + size, c * size:(c + 1) * size])
-            ours = trimmed(frames[who][state, names[letter], c])
-            differing += int((mock != ours).any(-1).sum()) if mock.shape == ours.shape else 10**6
-        print(f"{key:18} {count} frames, {differing} px differ")
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source")
     parser.add_argument("assets")
-    parser.add_argument("--check", nargs=2, metavar=("PEOPLE", "LAYOUT"))
     args = parser.parse_args()
     bodies = {who: load_bodies(os.path.join(args.source, who), spec)
               for who, spec in BODIES.items()}
@@ -127,8 +100,6 @@ def main():
         save(pack(frames), os.path.join(args.assets, OUTPUTS[who]))
     save(np.array(Image.open(os.path.join(args.source, "fx/fallen_warrior.png"))),
          os.path.join(args.assets, "enemies/fallen_warrior.png"))
-    if args.check:
-        check(bodies, *args.check)
 
 
 if __name__ == "__main__":

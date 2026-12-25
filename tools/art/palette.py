@@ -29,6 +29,18 @@ def c(name, step):
     return PAL[name][step]
 
 
+def drawing(rows, colours):
+    """Rows of letters as RGBA pixels, each letter a key of `colours`; `.` is clear."""
+    import numpy as np
+
+    image = np.zeros((len(rows), len(rows[0]), 4), np.uint8)
+    for y, row in enumerate(rows):
+        for x, letter in enumerate(row):
+            if letter != ".":
+                image[y, x] = (*colours[letter], 255)
+    return image
+
+
 def srgb_to_oklab(rgb):
     """(..., 3) uint8 sRGB to (..., 3) float OKLab, for perceptual colour distance."""
     import numpy as np
@@ -49,9 +61,7 @@ def srgb_to_oklab(rgb):
 #
 # The ground of each zone has its own colours, at most SET_SIZE of them, sampled from the
 # approved mock world (option NC). Every set has the same ramps with the same step counts, so
-# one drawing serves them all. A zone the mock doesn't show can take the village's ramps turned
-# to a new hue at the same lightness and matched saturation (`turn_hue`), so that it never
-# reads as the village with the lights down.
+# one drawing serves them all.
 
 SET_SIZE = 96
 
@@ -98,92 +108,15 @@ ASH = MOOR | {
     "foam": "3c4644 4a5354 5a6466 727c7e",
 }
 
-# The olive moor of the third tile build: same lightness, new hue. Not shipped; build it with
-# `build_ground.py --set moor_olive`.
-# Ramp: (hue in degrees, chroma scale) in OKLCh; hue None keeps the ramp as it is.
-OLIVE_TURN = {
-    "grass": (109, 1.0),
-    "tuft": (112, 1.0),
-    "flower": (330, 0.6),
-    "dirt": (77, 1.0),
-    "loam": (70, 1.0),
-    "straw": (84, 1.0),
-    "mud": (70, 1.2),
-    "silt": (88, 1.0),
-    "bank": (72, 0.9),
-    "water": (212, 1.0),
-    "shallow": (100, 1.0),
-    "foam": (220, 1.0),
-    "stone": (245, 0.5),
-    "rift": (None, 1.0),
-}
-
-
-def oklab_to_srgb(lab):
-    """(..., 3) float OKLab to (..., 3) float sRGB in 0..1, unclipped."""
-    import numpy as np
-
-    m2 = np.array([[1.0, 0.3963377774, 0.2158037573],
-                   [1.0, -0.1055613458, -0.0638541728],
-                   [1.0, -0.0894841775, -1.2914855480]])
-    m1 = np.array([[4.0767416621, -3.3077115913, 0.2309699292],
-                   [-1.2684380046, 2.6097574011, -0.3413193965],
-                   [-0.0041960863, -0.7034186147, 1.7076147010]])
-    lin = ((np.asarray(lab, float) @ m2.T) ** 3) @ m1.T
-    lin = np.maximum(lin, 0)
-    return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
-
-
-def hsv_saturation(rgb01):
-    """HSV saturation of one sRGB colour."""
-    high = max(rgb01)
-    return (high - min(rgb01)) / high if high > 0 else 0.0
-
-
-def turn_hue(colour, hue, scale):
-    """`colour` at the same lightness with a new OKLCh hue. Its chroma lands half way between
-    keeping OKLab chroma and keeping HSV saturation: the first alone looks flat in greens,
-    the second alone makes red earth far too strong."""
-    import math
-
-    lightness, a, b = srgb_to_oklab(colour)
-    chroma = math.hypot(a, b) * scale
-    want = hsv_saturation([v / 255 for v in colour]) * scale
-    direction = (math.cos(math.radians(hue)), math.sin(math.radians(hue)))
-
-    def at(value):
-        return oklab_to_srgb([lightness, direction[0] * value, direction[1] * value])
-
-    low, high = 0.0, 0.2
-    for _ in range(40):
-        middle = (low + high) / 2
-        if hsv_saturation(at(middle)) < want:
-            low = middle
-        else:
-            high = middle
-    rgb01 = at((chroma + low) / 2)
-    return tuple(int(round(min(max(v, 0), 1) * 255)) for v in rgb01)
-
-
 def _ramps(ramps):
     return {name: [rgb(h) for h in ramp.split()] for name, ramp in ramps.items()}
 
 
-def _turned(ramps, turns):
-    turned = {}
-    for name, ramp in ramps.items():
-        hue, scale = turns[name]
-        turned[name] = ramp if hue is None else [turn_hue(col, hue, scale) for col in ramp]
-    return turned
-
-
 SETS = {"village": _ramps(VILLAGE), "moor": _ramps(MOOR), "ash": _ramps(ASH)}
-SETS["moor_olive"] = _turned(SETS["village"], OLIVE_TURN)
 for _name, _set in SETS.items():
     assert [len(r) for r in _set.values()] == [len(r) for r in SETS["village"].values()], (
         f"{_name} must have the village's ramps, step for step")
-for _name, _ramps in SETS.items():
-    assert sum(len(r) for r in _ramps.values()) <= SET_SIZE, f"{_name} set is over {SET_SIZE}"
+    assert sum(len(r) for r in _set.values()) <= SET_SIZE, f"{_name} set is over {SET_SIZE}"
 
 
 def set_colours(name):

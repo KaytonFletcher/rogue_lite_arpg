@@ -13,8 +13,9 @@ Layout (32px tiles, 16 columns; `src/world/map/tile_appearance.rs` mirrors these
 
 Grass, earth, stone and water are not here: `build_ground.py` draws them.
 
-A transition tile paints only its mark; the rest is transparent, so the ground shows through. Every edge is cut from one tileable noise field, so two tiles that share a
-corner pair always meet without a seam. Alpha is 0 or 255 and every pixel is on the palette.
+A transition tile paints only its mark; the rest is transparent, so the ground shows through.
+Every edge is cut from one tileable noise field, so two tiles that share a corner pair always
+meet without a seam. Alpha is 0 or 255 and every pixel is on the palette.
 """
 import os
 import sys

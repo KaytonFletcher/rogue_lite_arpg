@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "art"))
-from palette import ALL, PAL, c, srgb_to_oklab  # noqa: E402
+from palette import ALL, PAL, c, drawing, srgb_to_oklab  # noqa: E402
 
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + 1 / 32
 CELL = 128
@@ -120,17 +120,6 @@ def smear_sheet():
 # --- pictures drawn by hand --------------------------------------------------------------------
 
 
-def picture(art, colours):
-    """Turns rows of letters into pixels; a space is clear."""
-    width = max(len(row) for row in art)
-    cell = np.zeros((len(art), width, 4), np.uint8)
-    for y, row in enumerate(art):
-        for x, letter in enumerate(row):
-            if letter != " " and letter != ".":
-                cell[y, x] = (*colours[letter], 255)
-    return cell
-
-
 def centred(cell, width, height):
     out = np.zeros((height, width, 4), np.uint8)
     top, left = (height - cell.shape[0]) // 2, (width - cell.shape[1]) // 2
@@ -157,7 +146,7 @@ METALS = {
 
 
 def coin_sheet():
-    return np.concatenate([np.concatenate([centred(picture(frame, metal), 10, 10)
+    return np.concatenate([np.concatenate([centred(drawing(frame, metal), 10, 10)
                                            for frame in COIN], axis=1)
                            for metal in METALS.values()])
 
@@ -184,7 +173,7 @@ POTION_COLOURS = dict(o=c("earth", 0), k=c("earth", 3), h=c("earth", 5), g=c("ri
 
 
 def potion():
-    return centred(picture(POTION, POTION_COLOURS), 32, 32)
+    return centred(drawing(POTION, POTION_COLOURS), 32, 32)
 
 
 # --- spells ------------------------------------------------------------------------------------
@@ -247,7 +236,7 @@ ICE = dict(o=c("river", 1), d=c("river", 2), s=c("river", 3), m=c("river", 4), l
 
 
 def ice_bolt_sheet():
-    return np.concatenate([centred(picture(frame, ICE), 64, 32) for frame in ICE_BOLT], axis=1)
+    return np.concatenate([centred(drawing(frame, ICE), 64, 32) for frame in ICE_BOLT], axis=1)
 
 
 GROUNDED_ICE = [
@@ -337,7 +326,7 @@ def main():
         (potion(), "items/health_potion.png"),
         (fireball_sheet(), "projectiles/fireball.png"),
         (ice_bolt_sheet(), "projectiles/ice_bolt.png"),
-        (picture(GROUNDED_ICE, ICE), "vfx/grounded_ice.png"),
+        (drawing(GROUNDED_ICE, ICE), "vfx/grounded_ice.png"),
         *[(in_palette(os.path.join(args.assets, f"items/{name}.png")), f"items/{name}.png")
           for name in ITEMS],
     ]:

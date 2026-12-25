@@ -26,6 +26,7 @@ import numpy as np
 from PIL import Image
 
 import critters
+from palette import rgb
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -55,8 +56,8 @@ SOURCE_BLADES = {
 #   tall: fades while it covers the player. grass: blades over the foot on grass ground.
 #   layer: stand (sorted by foot), flat (on the ground), deck (boards over the shadows)
 #   smoke = height above the foot where hearth smoke leaves the roof
-#   npc = the shop or trade a villager runs; stroll = (reach, speed, hops per second)
 #   smolder = the same for a burnt thing on ash ground
+#   npc = the shop or trade a villager runs; stroll = (reach, speed, hops per second)
 #   sway: a second frame leans with the wind. sheds: drops leaves. bob: floats
 #   light = (height above the foot, radius); fps = frames per second of `name~0..n`
 PROPS = {
@@ -458,10 +459,6 @@ def load(name):
     return np.array(Image.open(os.path.join(SOURCE, name)).convert("RGBA"))
 
 
-def hexes(ramp):
-    return [tuple(int(colour[i : i + 2], 16) for i in (0, 2, 4)) for colour in ramp]
-
-
 class Page:
     """One sheet layout, shared by every style that uses the same drawings."""
 
@@ -548,7 +545,8 @@ def home_look(looks, page, layout, sources, index, name, source, rule, options):
         for style, image in sources.items():
             index_map = grown if grown is not None else drawn_blades(
                 cut(image, drawn), height, width, SOURCE_BLADES[style])
-            blades[style] = with_blades(frames[style][0], index_map, hexes(BLADES[style]))
+            ramp = [rgb(blade) for blade in BLADES[style]]
+            blades[style] = with_blades(frames[style][0], index_map, ramp)
     return looks.look(page, name, frames, blades, rule, SHADE["home"],
                       options.get("layer") == "flat")
 
