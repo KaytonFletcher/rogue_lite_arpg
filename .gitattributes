@@ -24,4 +24,6 @@ assets/vfx/dust_puff.png -filter -diff -merge binary
 assets/ui/*.png -filter -diff -merge binary
 assets/ui/*.ttf binary
 assets/coin.png -filter -diff -merge binary
+assets/items/sword.png -filter -diff -merge binary
+assets/items/axe.png -filter -diff -merge binary
 assets/items/health_potion.png -filter -diff -merge binary
