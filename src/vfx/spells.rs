@@ -152,9 +152,9 @@ pub static FLAMES: Burst = Burst {
         Shape::Dot,
     ],
     colors: FIRE,
-    seconds: Interval::new(0.3, 0.55),
+    seconds: Interval::new(0.2, 0.38),
     speed: Interval::new(0.0, 6.0),
-    rise: Interval::new(18.0, 40.0),
+    rise: Interval::new(24.0, 48.0),
     height: Interval::new(0.0, 26.0),
     scatter: 9.0,
     ..Burst::NONE
@@ -260,9 +260,9 @@ impl Element {
 pub(super) struct GlowPicture(Handle<Image>);
 
 pub(super) fn make_glow(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    const SIDE: u32 = 46;
+    const SIDE: u32 = 40;
     /// Opacity from the rim in.
-    const STEPS: [u8; 3] = [18, 34, 58];
+    const STEPS: [u8; 3] = [12, 24, 44];
     let middle = SIDE as f32 / 2.0;
     let pixels = (0..SIDE * SIDE)
         .flat_map(|index| {
@@ -310,19 +310,27 @@ pub(super) fn dress_spells(
     }
 }
 
+/// Where a spell leaves from, seen from the middle of whoever casts it: this far along its aim,
+/// this high.
+const CAST_REACH: f32 = 14.0;
+const CAST_HEIGHT: f32 = 8.0;
+
 /// Sparks at the staff or mouth a spell leaves from.
 pub(super) fn on_cast(
     cast: On<FireProjectiles>,
     mut particles: ResMut<Particles>,
     sources: Query<&Projectiles>,
     templates: Query<&Element, Allow<Disabled>>,
+    casters: Query<&Transform>,
 ) {
     if let Ok(projectiles) = sources.get(cast.source)
-        && let Some(element) = templates
-            .iter_many(projectiles.iter())
-            .find_map(Result::ok)
+        && let Ok(caster) = casters.get(cast.holder)
+        && let Some(element) = templates.iter_many(projectiles.iter()).find_map(Result::ok)
     {
-        let below = cast.position - Vec2::new(0.0, FLIGHT);
+        let hand = caster.translation.xy()
+            + cast.aim_direction.normalize_or_zero() * CAST_REACH
+            + Vec2::new(0.0, CAST_HEIGHT);
+        let below = hand - Vec2::new(0.0, FLIGHT);
         particles.throw(element.cast(), below, FLIGHT, cast.aim_direction);
     }
 }

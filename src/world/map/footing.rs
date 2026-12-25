@@ -11,20 +11,19 @@ use super::tiles::TileKind;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Footing {
     Earth,
+    /// Churned earth, and the wet edge of the river.
     Mud,
     Grass,
     /// Any ground the war has buried in ash.
     Ash,
     /// Cobbles and boards, which hold little dust.
     Hard,
-    /// The river's edge, ankle deep.
-    Shallows,
 }
 
 /// Ash covering more of the ground than this, of 255, is what feet meet.
 const ASH_UNDERFOOT: u8 = 110;
-/// How far the painted shore reaches out from the river's tiles.
-const SHORE: f32 = 7.0;
+/// How far from the river's tiles the ground is wet.
+const SHORE: f32 = 14.0;
 
 /// Tells what lies at a place of the current map.
 #[derive(SystemParam)]
@@ -55,7 +54,7 @@ impl Ground<'_, '_> {
             .unwrap_or(0);
         match here {
             Some(TileKind::Cobblestone | TileKind::Wood | TileKind::Deck) => Footing::Hard,
-            _ if is_wet => Footing::Shallows,
+            _ if is_wet => Footing::Mud,
             _ if ash > ASH_UNDERFOOT => Footing::Ash,
             Some(TileKind::Grass | TileKind::Thicket) => Footing::Grass,
             Some(TileKind::Mud) => Footing::Mud,

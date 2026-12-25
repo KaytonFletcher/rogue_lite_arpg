@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use super::particles::{Burst, Particles, Shape, about};
+use super::particles::{Burst, Particles, Shape};
 use crate::interval::Interval;
 use crate::prelude::*;
 
@@ -27,14 +27,9 @@ pub fn dust_colors(footing: Footing) -> &'static [Color] {
         Color::srgb_u32(0x49_3326),
     ];
     const ASH: &[Color] = &[
-        Color::srgb_u32(0x8F_857D),
-        Color::srgb_u32(0x72_6862),
-        Color::srgb_u32(0x57_4B4E),
-    ];
-    const SPRAY: &[Color] = &[
-        Color::srgb_u32(0x8F_B5AC),
-        Color::srgb_u32(0x69_908D),
-        Color::srgb_u32(0x48_6C6E),
+        Color::srgb_u32(0xAE_B5BD),
+        Color::srgb_u32(0x80_8790),
+        Color::srgb_u32(0x80_8790),
     ];
     const SOD: &[Color] = &[
         Color::srgb_u32(0x64_4B3A),
@@ -49,7 +44,6 @@ pub fn dust_colors(footing: Footing) -> &'static [Color] {
     match footing {
         Footing::Earth => EARTH,
         Footing::Ash | Footing::Hard => ASH,
-        Footing::Shallows => SPRAY,
         Footing::Grass => SOD,
         Footing::Mud => MUD,
     }
@@ -80,8 +74,8 @@ pub static LANDING: Burst = Burst {
 };
 static FOOTFALL: Burst = Burst {
     count: 1,
-    shapes: &[Shape::Clod, Shape::Puff3, Shape::Wisp2],
-    seconds: Interval::new(0.22, 0.34),
+    shapes: &[Shape::Clod, Shape::Puff3, Shape::Puff3, Shape::Wisp2],
+    seconds: Interval::new(0.3, 0.42),
     speed: Interval::new(3.0, 10.0),
     rise: Interval::new(4.0, 9.0),
     drag: 3.0,
@@ -89,9 +83,9 @@ static FOOTFALL: Burst = Burst {
 };
 /// Clods and blades of grass flicked up by a step.
 static FLICKED: Burst = Burst {
-    count: 1,
+    count: 2,
     shapes: &[Shape::Blade, Shape::Dot],
-    colors: &[Color::srgb_u32(0x63_6438), Color::srgb_u32(0x3D_4A29)],
+    colors: &[Color::srgb_u32(0x88_804F), Color::srgb_u32(0x63_6438)],
     seconds: Interval::new(0.25, 0.45),
     speed: Interval::new(8.0, 28.0),
     rise: Interval::new(30.0, 55.0),
@@ -103,24 +97,6 @@ static MUD_CLODS: Burst = Burst {
     colors: &[Color::srgb_u32(0x3B_3237), Color::srgb_u32(0x2F_1D14)],
     ..FLICKED
 };
-static RIPPLE: Burst = Burst {
-    count: 1,
-    shapes: &[Shape::Ripple1, Shape::Ripple2, Shape::Ripple3],
-    colors: &[
-        Color::srgb_u32(0x8F_B5AC),
-        Color::srgb_u32(0x69_908D),
-        Color::srgb_u32(0x48_6C6E),
-    ],
-    seconds: about(0.45),
-    ..Burst::NONE
-};
-static SPLASH: Burst = Burst {
-    count: 3,
-    shapes: &[Shape::Dot],
-    colors: &[Color::srgb_u32(0xB8_DACD), Color::srgb_u32(0x69_908D)],
-    ..FLICKED
-};
-
 /// Kicks up dust behind a fighter as it pushes off into a lunge.
 pub(super) fn kick_up_dust(
     mut particles: ResMut<Particles>,
@@ -214,10 +190,6 @@ pub(super) fn follow_steps(
                     }
                     Footing::Grass => particles.throw(&FLICKED, foot, 0.0, Vec2::ZERO),
                     Footing::Mud => particles.throw(&MUD_CLODS, foot, 0.0, Vec2::ZERO),
-                    Footing::Shallows => {
-                        particles.throw(&RIPPLE, foot, 0.0, Vec2::ZERO);
-                        particles.throw(&SPLASH, foot, 0.0, Vec2::ZERO);
-                    }
                     Footing::Hard => {}
                 }
             }

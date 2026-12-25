@@ -1,7 +1,7 @@
 //! Damage and healing as short numbers over a head: they pop up, hold and are gone.
 
 use bevy::prelude::*;
-use bevy::sprite::Text2dShadow;
+use bevy::sprite::{Anchor, Text2dShadow};
 
 use crate::prelude::*;
 
@@ -10,6 +10,8 @@ const SHOWN: f32 = 0.62;
 const FADES: f32 = 0.16;
 /// Height of a number's resting place over its owner's center.
 const OVER_HEAD: f32 = 32.0;
+/// Size of one digit of the font at its own size, with the gap after it.
+const DIGIT: Vec2 = Vec2::new(6.0, 12.0);
 /// Room one number takes up, so that its neighbor stays readable.
 const ROOM: Vec2 = Vec2::new(15.0, 11.0);
 /// Places a number may take around the first, nearest first: beside each other, then above.
@@ -32,6 +34,8 @@ pub(super) struct WaitingNumbers(Vec<(Vec2, String, Color)>);
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct FloatingNumber {
     rest: Vec2,
+    /// Its top left corner, seen from there.
+    corner: Vec2,
     age: f32,
 }
 
@@ -117,20 +121,27 @@ pub(super) fn show_numbers(
         taken.push(number.rest);
         transform.translation = place(&number);
         let opacity = number.opacity();
-        if color.alpha() != opacity {
+        if color.alpha() > opacity {
             color.set_alpha(opacity);
             shadow.color.set_alpha(opacity);
         }
     }
     for (center, text, color) in waiting.0.drain(..) {
         let rest = free_place(center + Vec2::new(0.0, OVER_HEAD), &taken);
+        // Hung from its top left corner, so that every pixel of the font meets one of the screen.
+        let corner = Vec2::new(-(DIGIT.x * text.len() as f32 / 2.0).round(), DIGIT.y / 2.0);
         taken.push(rest);
-        let number = FloatingNumber { rest, age: 0.0 };
+        let number = FloatingNumber {
+            rest,
+            corner,
+            age: 0.0,
+        };
         let transform = Transform::from_translation(place(&number));
         commands.spawn_scene(bsn! {
             Name::new("Floating number")
             @world_text(text, 1.0, color)
             ~{number}
+            ~{Anchor::TOP_LEFT}
             ~{transform}
             ~{DespawnOnExit(AppState::Playing)}
         });
@@ -138,7 +149,7 @@ pub(super) fn show_numbers(
 }
 
 fn place(number: &FloatingNumber) -> Vec3 {
-    (number.rest + Vec2::new(0.0, number.rise())).extend(ZLayer::InAir.z())
+    (number.rest + number.corner + Vec2::new(0.0, number.rise())).extend(ZLayer::InAir.z())
 }
 
 #[cfg(test)]
@@ -171,6 +182,7 @@ mod tests {
     fn a_number_settles_where_it_belongs_and_fades_at_the_end() {
         let at = |age: f32| FloatingNumber {
             rest: Vec2::ZERO,
+            corner: Vec2::ZERO,
             age,
         };
         assert!(at(0.0).rise() < at(0.07).rise(), "pops up");
