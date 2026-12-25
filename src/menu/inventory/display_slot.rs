@@ -3,7 +3,6 @@ use bevy::prelude::*;
 use super::display_case::UpdateDisplayCase;
 use crate::prelude::*;
 
-const HOVER_COLOR: Color = Color::srgba(1.0, 1.0, 1.0, 0.3);
 pub(super) const VALUE_WIDTH: f32 = 60.0;
 pub(super) const EQUIP_SLOT_WIDTH: f32 = 150.0;
 
@@ -18,33 +17,21 @@ pub(super) struct ItemDisplayed(Entity);
 /// Makes building display slots easier.
 pub(super) struct DisplaySlotContext {
     pub item: Entity,
-    pub name: String,   // Owned string
-    pub kind: ItemKind, // Just store what you need
-    pub value: u32,     // Just store what you need
+    pub name: String,
+    pub icon: Icon,
+    pub value: u32,
     pub equipment_slot: Option<EquipmentSlot>,
     pub equipped: bool,
 }
 
 /// A single "slot" in a display case, representing one item in the inventory.
-pub(super) fn display_slot(icons: &GameIcons, context: DisplaySlotContext) -> impl Scene {
+pub(super) fn display_slot(context: DisplaySlotContext) -> impl Scene {
     let equip_slot = context
         .equipment_slot
         .map_or("-".to_string(), |slot| slot.to_string());
-    let icon = match context.kind {
-        ItemKind::Melee => icons.melee.clone(),
-        ItemKind::Staff => icons.staff.clone(),
-        ItemKind::Potion => icons.potion.clone(),
-        ItemKind::Tome => icons.spell_book.clone(),
-        ItemKind::Shield => icons.shield.clone(),
-    };
     let equipped_icon = context.equipped.then(|| {
-        let image = icons.equip.clone();
         bsn_list! {
-            ImageNode { image }
-            Node {
-                width: px(16),
-                height: px(16),
-            }
+            @icon(Icon::Equipped)
             Pickable::IGNORE
         }
     });
@@ -54,9 +41,10 @@ pub(super) fn display_slot(icons: &GameIcons, context: DisplaySlotContext) -> im
         DisplaySlotOf(item)
         Node {
             width: px(900),
-            height: px(32),
-            padding: px(5),
-            column_gap: px(5),
+            height: px(48),
+            flex_shrink: 0.0,
+            padding: {px(8).horizontal()},
+            column_gap: px(8),
             align_items: AlignItems::Center,
         }
         Pickable { should_block_lower: false }
@@ -64,14 +52,10 @@ pub(super) fn display_slot(icons: &GameIcons, context: DisplaySlotContext) -> im
         on(on_slot_hover)
         on(on_slot_done_hovering)
         Children [
-            ImageNode { image: icon }
-            Node {
-                width: px(30),
-                height: px(30),
-            }
+            @icon({context.icon})
             Pickable::IGNORE
             --
-            @text(context.name, SMALL_FONT_SIZE)
+            @text(context.name, BODY_FONT_SIZE)
             Pickable::IGNORE
             --
             {equipped_icon}
@@ -79,11 +63,11 @@ pub(super) fn display_slot(icons: &GameIcons, context: DisplaySlotContext) -> im
             @spacer()
             Pickable::IGNORE
             --
-            @text(equip_slot, SMALL_FONT_SIZE)
+            @text(equip_slot, BODY_FONT_SIZE)
             @width(EQUIP_SLOT_WIDTH)
             Pickable::IGNORE
             --
-            @text({context.value.to_string()}, SMALL_FONT_SIZE)
+            @text({context.value.to_string()}, BODY_FONT_SIZE)
             @width(VALUE_WIDTH)
             Pickable::IGNORE
         ]
@@ -133,7 +117,7 @@ fn on_slot_hover(
     mut item_slot: Query<&mut BackgroundColor, With<DisplaySlotOf>>,
 ) {
     if let Ok(mut background_color) = item_slot.get_mut(pointer_over.entity) {
-        background_color.0 = HOVER_COLOR;
+        background_color.0 = ROW_HOVER_COLOR;
     }
 }
 

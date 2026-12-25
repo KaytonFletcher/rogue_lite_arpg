@@ -1,3 +1,4 @@
+mod art;
 mod primitives;
 mod screens;
 
@@ -6,14 +7,20 @@ use bevy::prelude::*;
 use crate::prelude::*;
 
 pub mod prelude {
+    pub use super::art::{
+        ART_SCALE, ASH_COLOR, BONE_COLOR, DAMAGE_COLOR, GOLD_COLOR, HEALING_COLOR, ICON_PIXELS,
+        Icon, art_px, cord, cropped_art, icon, sliced_art, world_text,
+    };
     pub use super::primitives::{
-        BACKGROUND_COLOR, BODY_FONT_SIZE, ButtonColors, CAPTION_FONT_SIZE, DARK_GRAY_ALPHA_COLOR,
-        ROW_COLOR, SMALL_FONT_SIZE, button, menu_button, menu_footer, menu_screen, muted_text,
-        panel, spacer, text, unpause_hint, width,
+        BACKGROUND_COLOR, BODY_FONT_SIZE, ROW_COLOR, ROW_HOVER_COLOR, board, menu_button,
+        menu_footer, menu_screen, muted_text, panel, small_button, spacer, text, unpause_hint,
+        width,
     };
 }
 
 pub(super) fn plugin(app: &mut App) {
+    app.add_plugins(art::plugin);
+
     // Loading, start and game over screens
     app.add_systems(OnEnter(AppState::SpawnMap), screens::load_screen.spawn())
         .add_systems(

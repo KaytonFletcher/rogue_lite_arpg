@@ -10,8 +10,7 @@ pub(super) fn plugin(app: &mut App) {
             .load_collection::<SpriteAssets>()
             .load_collection::<SpriteSheetLayouts>()
             .load_collection::<TileAssets>()
-            .load_collection::<Shadows>()
-            .load_collection::<GameIcons>(),
+            .load_collection::<Shadows>(),
     );
 }
 
@@ -126,22 +125,6 @@ pub struct SpriteAssets {
     pub game_guide_sprite_sheet: Handle<Image>,
     #[asset(path = "npcs/stat_trainer.png")]
     pub stat_trainer_sprite_sheet: Handle<Image>,
-}
-
-#[derive(AssetCollection, Resource)]
-pub struct GameIcons {
-    #[asset(path = "icons/equip_marker.png")]
-    pub equip: Handle<Image>,
-    #[asset(path = "icons/potion.png")]
-    pub potion: Handle<Image>,
-    #[asset(path = "icons/spell-book.png")]
-    pub spell_book: Handle<Image>,
-    #[asset(path = "icons/shield.png")]
-    pub shield: Handle<Image>,
-    #[asset(path = "icons/sword-brandish.png")]
-    pub melee: Handle<Image>,
-    #[asset(path = "icons/wizard-staff.png")]
-    pub staff: Handle<Image>,
 }
 
 #[derive(AssetCollection, Resource)]

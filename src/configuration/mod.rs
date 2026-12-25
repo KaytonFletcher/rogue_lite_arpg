@@ -13,7 +13,7 @@ use bevy_firefly::prelude::FireflyPlugin;
 use bevy_tweening::TweeningPlugin;
 
 pub mod prelude {
-    pub use super::assets::{GameIcons, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets};
+    pub use super::assets::{Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets};
     pub use super::physics::GameCollisionLayer;
     pub use super::schedule::{
         AppState, DevPauseState, InGameSystems, MainSystems, PauseState, PlayingState, Restart,

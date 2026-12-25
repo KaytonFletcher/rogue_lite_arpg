@@ -57,7 +57,7 @@ fn ring_effect() -> impl Scene {
         LevelUpEffect
         // Each ring owns its material, so fading one leaves the others alone.
         Mesh2d(asset_value(Circle::new(LEVEL_UP_RING_START_RADIUS)))
-        MeshMaterial2d<ColorMaterial>(asset_value(Color::srgba(1.0, 0.9, 0.0, 0.7)))
+        MeshMaterial2d<ColorMaterial>(asset_value(GOLD_COLOR.with_alpha(0.7)))
         Transform::from_translation({Vec2::ZERO.extend(ZLayer::BehindSprite.z())})
         Lifespan::new(LEVEL_UP_ANIMATION_DURATION)
     }
@@ -67,9 +67,7 @@ fn ring_effect() -> impl Scene {
 fn level_up_text() -> impl Scene {
     bsn! {
         LevelUpText
-        Text2d("Level up!")
-        TextFont { font_size: FontSize::Px(24.0) }
-        TextColor(Color::srgb(1.0, 0.84, 0.0))
+        @world_text("Level up!", 2.0, GOLD_COLOR)
         Transform::from_xyz(0.0, 60.0, {ZLayer::BehindSprite.z()})
         Lifespan::new(LEVEL_UP_ANIMATION_DURATION)
     }
