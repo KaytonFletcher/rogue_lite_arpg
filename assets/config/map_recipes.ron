@@ -24,8 +24,8 @@ RecipeFile(
         ],
     ),
     structures: {
-        // The home village. North is forest, the river runs along the
-        // south, and the exit is the end of the dock.
+        // The home village. North is forest, the river runs along the south, and the exit is the
+        // end of the dock.
         "Village": (
             floor: Grass,
             glyphs: [
@@ -295,8 +295,8 @@ RecipeFile(
                 ),
             ],
         ),
-        // From the edge of the village to the spring: farmland, then ash, the
-        // Kingdom's camp and the battlefield. The exit is the broken gate in the north-east.
+        // From the edge of the village to the spring: farmland, then ash, the Kingdom's camp and
+        // the battlefield. The exit is the broken gate in the north-east.
         "Moor": (
             floor: Grass,
             glyphs: [
