@@ -5,14 +5,7 @@
 //! from 1. A swing's frame times come from the art, so its wind-up, damaging frame and recovery
 //! on screen are the ones the rules use.
 //!
-//! What a fight should be (first Moor clearing, 4 warriors, sword):
-//!
-//! | | sword knight | axe knight | warrior | Risen |
-//! |---|---|---|---|---|
-//! | tell before damage | 0.12 | 0.21 | 0.35 down/up, 0.41 sideways | 0.44 |
-//! | damage | 7-11 | 14-20 | 9-13 | 16-22 |
-//! | health | 100 | 100 | 40 | 60 |
-//! | hits to kill it | | | 5 sword, 3 axe | 7 sword, 4 axe |
+//! With average blows a warrior falls to 6 of the sword or 3 of the axe, a Risen to 9 or 5.
 
 use crate::interval::Interval;
 use crate::prelude::*;

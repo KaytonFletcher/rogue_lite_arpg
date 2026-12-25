@@ -156,7 +156,8 @@ pub enum VfxSystems {
     Animate,
     /// Overrides sprite colors, such as hit flashes, on top of the animated frame.
     Tint,
-    /// Throws and moves particles, once everything that throws them has moved.
+    /// Throws and moves particles, once everything that throws them has moved, then shows every
+    /// speck drawn this frame.
     Particles,
 }
 
