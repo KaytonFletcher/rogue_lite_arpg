@@ -203,12 +203,15 @@ def grass_fill(rng, size=512, rough=False):
          (1, 3, mid)],
         [(0, 0, g[0]), (0, 1, g[0]), (1, 1, g[1])],
     ]
-    for y, x in drift_points(rng, size, 400, 7, -0.1):
+    for y, x in drift_points(rng, size, 640, 8, -0.15):
         stamp(picture, y, x, tufts[rng.integers(len(tufts))])
+    for y, x in drift_points(rng, size, 260, 9, 0.0):  # single blades catching the light
+        stamp(picture, y, x, [(0, 0, g[6]), (-1, 0, g[6]), (1, 0, g[0])] if rng.random() < 0.5
+              else [(0, 0, g[0]), (0, 1, g[0])])
     if rough:
         rough_grass(rng, picture, g)
     f = ramp_roles(("flower", 0, 2))
-    for y, x in drift_points(rng, size, 150, 9, 0.1):
+    for y, x in drift_points(rng, size, 220, 9, 0.05):
         stamp(picture, y, x, [(0, 0, f[0]), (0, 2, f[1]), (1, 1, f[2] if rng.random() < .3 else f[1])]
               if rng.random() < 0.5 else [(0, 0, f[1]), (1, 1, f[0])])
     return picture
