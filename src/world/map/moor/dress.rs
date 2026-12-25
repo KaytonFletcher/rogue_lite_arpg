@@ -42,6 +42,64 @@ const FORCED: Fit = Fit {
     ..LOOSE
 };
 
+/// What stands in a ring around a clearing's floor: the prop, its angle in degrees from the east,
+/// and how far out it stands, 1 being on the ring.
+fn ring_of(theme: Theme) -> &'static [(&'static str, f32, f32)] {
+    match theme {
+        Theme::Farm => &[
+            ("cart", 150.0, 1.0),
+            ("chopping_block", 175.0, 1.0),
+            ("stump", 205.0, 1.0),
+            ("rock_moss", 235.0, 1.0),
+            ("log_pile", 300.0, 1.0),
+            ("hollow_log", 325.0, 1.0),
+        ],
+        Theme::Stones => &[
+            ("boulders", 12.0, 1.05),
+            ("standing_stone", 35.0, 1.0),
+            ("standing_stone", 62.0, 1.0),
+            ("standing_stone", 90.0, 1.0),
+            ("standing_stone", 118.0, 1.0),
+            ("standing_stone", 146.0, 1.0),
+            ("cairn", 168.0, 1.0),
+            ("boulder", 200.0, 1.0),
+            ("boulder", 245.0, 1.05),
+            ("low_stone", 325.0, 1.0),
+        ],
+        Theme::Felled => &[
+            ("cart_broken", 8.0, 1.0),
+            ("stump", 25.0, 0.9),
+            ("stump", 50.0, 1.1),
+            ("log", 65.0, 0.85),
+            ("stump", 80.0, 1.05),
+            ("coppice", 105.0, 0.95),
+            ("log_pile", 120.0, 1.05),
+            ("stump", 135.0, 0.85),
+            ("log", 160.0, 1.0),
+            ("stump", 195.0, 1.0),
+            ("stump", 215.0, 1.1),
+            ("log", 300.0, 1.0),
+            ("stump", 320.0, 0.95),
+            ("crate_broken", 350.0, 0.95),
+        ],
+        Theme::Camp => &[
+            ("tent", 62.0, 1.05),
+            ("tent", 100.0, 1.05),
+            ("tent", 140.0, 1.08),
+            ("brazier", 85.0, 0.6),
+            ("banner", 80.0, 0.8),
+            ("banner", 170.0, 0.95),
+            ("chest_looted", 45.0, 0.78),
+            ("crate_row", 28.0, 1.0),
+            ("barrel", 12.0, 1.0),
+            ("crates", 345.0, 0.95),
+            ("barricade", 198.0, 1.0),
+            ("barricade", 222.0, 1.0),
+            ("barricade", 318.0, 1.0),
+        ],
+    }
+}
+
 /// Places props on painted ground.
 pub(super) struct Dresser<'a> {
     pub(super) land: &'a Land,
@@ -179,60 +237,7 @@ impl Dresser<'_> {
         let turn = |angle: f32| if mirrored { 180.0 - angle } else { angle };
         let side = if mirrored { -1.0 } else { 1.0 };
         let center = clearing.center;
-        let rings: &[(&str, f32, f32)] = match theme {
-            Theme::Farm => &[
-                ("cart", 150.0, 1.0),
-                ("chopping_block", 175.0, 1.0),
-                ("stump", 205.0, 1.0),
-                ("rock_moss", 235.0, 1.0),
-                ("log_pile", 300.0, 1.0),
-                ("hollow_log", 325.0, 1.0),
-            ],
-            Theme::Stones => &[
-                ("boulders", 12.0, 1.05),
-                ("standing_stone", 35.0, 1.0),
-                ("standing_stone", 62.0, 1.0),
-                ("standing_stone", 90.0, 1.0),
-                ("standing_stone", 118.0, 1.0),
-                ("standing_stone", 146.0, 1.0),
-                ("cairn", 168.0, 1.0),
-                ("boulder", 200.0, 1.0),
-                ("boulder", 245.0, 1.05),
-                ("low_stone", 325.0, 1.0),
-            ],
-            Theme::Felled => &[
-                ("cart_broken", 8.0, 1.0),
-                ("stump", 25.0, 0.9),
-                ("stump", 50.0, 1.1),
-                ("log", 65.0, 0.85),
-                ("stump", 80.0, 1.05),
-                ("coppice", 105.0, 0.95),
-                ("log_pile", 120.0, 1.05),
-                ("stump", 135.0, 0.85),
-                ("log", 160.0, 1.0),
-                ("stump", 195.0, 1.0),
-                ("stump", 215.0, 1.1),
-                ("log", 300.0, 1.0),
-                ("stump", 320.0, 0.95),
-                ("crate_broken", 350.0, 0.95),
-            ],
-            Theme::Camp => &[
-                ("tent", 62.0, 1.05),
-                ("tent", 100.0, 1.05),
-                ("tent", 140.0, 1.08),
-                ("brazier", 85.0, 0.6),
-                ("banner", 80.0, 0.8),
-                ("banner", 170.0, 0.95),
-                ("chest_looted", 45.0, 0.78),
-                ("crate_row", 28.0, 1.0),
-                ("barrel", 12.0, 1.0),
-                ("crates", 345.0, 0.95),
-                ("barricade", 198.0, 1.0),
-                ("barricade", 222.0, 1.0),
-                ("barricade", 318.0, 1.0),
-            ],
-        };
-        for &(name, angle, stretch) in rings {
+        for &(name, angle, stretch) in ring_of(theme) {
             // Tents, crates and banners have a front; what the woods and farms leave does not.
             let fit = if theme == Theme::Camp && name != "barricade" {
                 FRONT

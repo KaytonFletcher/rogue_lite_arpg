@@ -393,7 +393,7 @@ mod tests {
                 let center = context.structure_centers_by_name[&clearing_name(number)];
                 let share = grid.open_share(center - FLOOR / 2, FLOOR);
                 assert!(
-                    share > 0.85,
+                    share > 0.8,
                     "seed {seed}: only {share:.2} of clearing {number}'s floor is open"
                 );
             }

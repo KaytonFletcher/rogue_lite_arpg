@@ -66,9 +66,18 @@ enum Fill {
     Pit,
 }
 
-/// File names of the [`Fill`] pictures, in the same order.
-const FILL_FILES: [&str; 10] = [
-    "dirt", "grass", "mud", "stone", "silt", "water0", "water1", "water2", "water3", "pit",
+/// Every [`Fill`] with the name of its picture, in declaration order.
+const FILLS: [(Fill, &str); 10] = [
+    (Fill::Dirt, "dirt"),
+    (Fill::Grass, "grass"),
+    (Fill::Mud, "mud"),
+    (Fill::Stone, "stone"),
+    (Fill::Silt, "silt"),
+    (Fill::Shallows, "water0"),
+    (Fill::River, "water1"),
+    (Fill::DeepRiver, "water2"),
+    (Fill::Channel, "water3"),
+    (Fill::Pit, "pit"),
 ];
 
 /// Sheets of edge pieces.
@@ -209,22 +218,10 @@ struct ZoneSheets {
 }
 
 impl ZoneSheets {
-    fn read(files: &GroundFiles, images: &Assets<Image>) -> Result<Self> {
-        const FILLS: [Fill; 10] = [
-            Fill::Dirt,
-            Fill::Grass,
-            Fill::Mud,
-            Fill::Stone,
-            Fill::Silt,
-            Fill::Shallows,
-            Fill::River,
-            Fill::DeepRiver,
-            Fill::Channel,
-            Fill::Pit,
-        ];
+    fn read(sources: &GroundFiles, images: &Assets<Image>) -> Result<Self> {
         let mut palette = Palette::default();
-        let mut read = |name: &str| -> Result<Picture> {
-            let handle = files
+        let mut read_sheet = |name: &str| -> Result<Picture> {
+            let handle = sources
                 .get(name)
                 .ok_or_else(|| format!("ground sheet {name}.png is not listed in TileAssets"))?;
             let image = images
@@ -234,23 +231,23 @@ impl ZoneSheets {
                 .read(image)
                 .map_err(|error| format!("ground sheet {name}.png: {error}").into())
         };
-        let key_row = read("keys")?;
+        let key_row = read_sheet("keys")?;
         let [.., glint, rut] = key_row.pixels[..] else {
             return Err("keys.png is too short".into());
         };
         if key_row.pixels.len() != FILLS.len() + 2 {
             return Err("keys.png needs one pixel per fill, then the glints and ruts".into());
         }
-        let fills = FILL_FILES
+        let fills = FILLS
             .iter()
-            .map(|name| read(name))
+            .map(|(_, name)| read_sheet(name))
             .collect::<Result<_>>()?;
         let edges = EDGE_FILES
             .iter()
-            .map(|name| read(name))
+            .map(|name| read_sheet(name))
             .collect::<Result<_>>()?;
         let mut keys = vec![None; palette.colors.len()];
-        for (fill, &index) in FILLS.into_iter().zip(&key_row.pixels) {
+        for ((fill, _), &index) in FILLS.into_iter().zip(&key_row.pixels) {
             keys[usize::from(index)] = Some(fill);
         }
         let [red, green, blue, _] = palette.colors[usize::from(glint)];
@@ -612,7 +609,7 @@ pub(super) fn spawn_ground(
     images: &mut Assets<Image>,
 ) {
     let _span = info_span!("map::spawn_ground").entered();
-    let cells = GroundCells::new(&blueprint.tiles, blueprint.seed);
+    let cells = GroundCells::new(&blueprint.tiles, blueprint.seed).with_beaches(&blueprint.ash);
     let painter = GroundPainter::new(sheets, blueprint, &cells);
     let map_pixels = painter.size;
     let origins: Vec<UVec2> = (0..map_pixels.y)

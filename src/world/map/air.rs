@@ -47,12 +47,12 @@ fn drop_ash(
             .and_then(|tile| map.ash.get(tile));
         if ash.is_some_and(|ash| ash > ASHEN) {
             // Every fifth flake is a bigger, darker scrap of soot.
-            let (side, color) = if index % 5.0 == 0.0 {
+            let (width, color) = if index % 5.0 == 0.0 {
                 (2.0, Color::srgba_u8(62, 64, 68, 150))
             } else {
                 (1.0, Color::srgba_u8(205, 205, 205, 190))
             };
-            specks.draw(place, Vec2::splat(side), ASH_Z, color);
+            specks.draw(place, Vec2::splat(width), ASH_Z, color);
         }
     }
 }

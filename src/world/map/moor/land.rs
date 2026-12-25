@@ -85,14 +85,14 @@ impl Land {
         let noise = Noise::roll(random_generator);
         let mut random = |low: f32, high: f32| random_generator.random_range(low..high);
         // Clearings lie by turns north and south of the middle, so the road winds.
-        let mut side = if random(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
+        let mut northward = if random(0.0, 1.0) < 0.5 { -1.0 } else { 1.0 };
         let clearings: Vec<_> = (0..clearings)
             .map(|index| {
-                side = -side;
+                northward = -northward;
                 Clearing {
                     center: Vec2::new(
                         19.0 + spacing * index as f32 + random(-2.0, 2.0),
-                        22.0 + side * random(1.0, 3.2),
+                        22.0 + northward * random(1.0, 3.2),
                     ),
                     reach: random(9.6, 10.8),
                     above: random(6.8, 7.8),

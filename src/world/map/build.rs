@@ -6,7 +6,7 @@ use rand_chacha::ChaCha8Rng;
 use super::blueprint::{MapBlueprint, MapError, Placement, PlacementKind};
 use super::moor::build_moor;
 use super::placement::{PlaceContext, place};
-use super::reach::standing_room;
+use super::reach::{WalkGrid, standing_room};
 use super::recipe::{MapRecipe, StructureKind, resolved_name};
 use super::recipe_catalog::{MapLibrary, RecipeCatalog, load_recipes};
 use super::structures::{
@@ -422,5 +422,9 @@ fn place_structures(
         }
     }
     placement_context.occupied = standing_room(&blueprint.props, &library.props);
+    if !blueprint.props.is_empty() {
+        let grid = WalkGrid::new(blueprint, &library.props);
+        placement_context.occupied.extend(grid.cut_off_tiles());
+    }
     Ok(())
 }

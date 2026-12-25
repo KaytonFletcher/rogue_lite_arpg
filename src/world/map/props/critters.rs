@@ -1,3 +1,5 @@
+use std::f32::consts::PI;
+
 use bevy::prelude::*;
 use rand::RngExt;
 use serde::Deserialize;
@@ -109,6 +111,63 @@ impl Critter {
         self.hop_to(to, lasts);
     }
 
+    /// Carries on for `seconds`. Returns the frame to show and the height above the ground.
+    fn go_on(&mut self, seconds: f32, home_in_view: bool) -> (usize, f32) {
+        self.spent += seconds;
+        let spent = self.spent;
+        let mut random = rand::rng();
+        match self.doing {
+            Doing::Rest { until } => {
+                if spent > until {
+                    self.idle();
+                }
+                (STAND, 0.0)
+            }
+            Doing::Peck { until } => {
+                if spent > until {
+                    self.start(Doing::Rest {
+                        until: random.random_range(0.5..2.5),
+                    });
+                }
+                let is_down = (spent * 2.0).fract() < 0.5;
+                (if is_down { PECK } else { STAND }, 0.0)
+            }
+            Doing::Hop { from, to, lasts } => {
+                let along = (spent / lasts).min(1.0);
+                self.foot = from.lerp(to, along);
+                if along >= 1.0 {
+                    self.start(Doing::Rest {
+                        until: random.random_range(0.4..2.0),
+                    });
+                }
+                match self.kind {
+                    CritterKind::Crow => (STAND, ((along * PI).sin() * 3.0).round()),
+                    CritterKind::Hen => {
+                        let steps = if lasts < 0.5 { 14.0 } else { 7.0 };
+                        (MOVE[(spent * steps) as usize % 2], 0.0)
+                    }
+                }
+            }
+            Doing::Fly { velocity } => {
+                self.foot.x += velocity.x * seconds;
+                if spent > FLIGHT {
+                    self.start(Doing::Away);
+                }
+                (
+                    MOVE[(spent * 9.0) as usize % 2],
+                    (velocity.y * spent).round(),
+                )
+            }
+            Doing::Away => {
+                if spent > STAYS_AWAY && !home_in_view {
+                    self.foot = self.home;
+                    self.start(Doing::Rest { until: 1.0 });
+                }
+                (STAND, 0.0)
+            }
+        }
+    }
+
     fn flee(&mut self, from_player: Vec2) {
         let side = if from_player.x < 0.0 { -1.0 } else { 1.0 };
         match self.kind {
@@ -159,100 +218,46 @@ fn move_critters(
         if !is_gone && !specks.seen().contains(critter.foot) {
             continue;
         }
-        critter.spent += time.delta_secs();
-        let spent = critter.spent;
         let from_player = critter.foot - player_feet;
         let is_calm = matches!(critter.doing, Doing::Rest { .. } | Doing::Peck { .. });
         if is_calm && from_player.length() < shy_of(critter.kind) {
             critter.flee(from_player);
         }
+        let home_in_view = specks.seen().contains(critter.home);
+        let (frame, height) = critter.go_on(time.delta_secs(), home_in_view);
 
-        let mut height = 0.0;
-        let mut frame = STAND;
-        match critter.doing {
-            Doing::Rest { until } => {
-                if spent > until {
-                    critter.idle();
-                }
-            }
-            Doing::Peck { until } => {
-                if (spent * 4.0) as u32 % 2 == 0 {
-                    frame = PECK;
-                }
-                if spent > until {
-                    critter.start(Doing::Rest {
-                        until: rand::rng().random_range(0.5..2.5),
-                    });
-                }
-            }
-            Doing::Hop { from, to, lasts } => {
-                let along = (spent / lasts).min(1.0);
-                critter.foot = from.lerp(to, along).round();
-                match critter.kind {
-                    CritterKind::Crow => height = (along * std::f32::consts::PI).sin() * 3.0,
-                    CritterKind::Hen => {
-                        let pace = 26.0 * from.distance(to) / 18.0 / lasts.max(0.5);
-                        frame = MOVE[(spent * pace.clamp(6.0, 14.0)) as usize % 2];
-                    }
-                }
-                if along >= 1.0 {
-                    critter.start(Doing::Rest {
-                        until: rand::rng().random_range(0.4..2.0),
-                    });
-                }
-            }
-            Doing::Fly { velocity } => {
-                height = velocity.y * spent;
-                critter.foot.x += velocity.x * time.delta_secs();
-                frame = MOVE[(spent * 9.0) as usize % 2];
-                if spent > FLIGHT {
-                    critter.start(Doing::Away);
-                }
-            }
-            Doing::Away => {
-                if spent > STAYS_AWAY && !specks.seen().contains(critter.home) {
-                    critter.foot = critter.home;
-                    critter.start(Doing::Rest { until: 1.0 });
-                }
-            }
-        }
-
-        let shown = if matches!(critter.doing, Doing::Away) {
-            0.0
-        } else {
-            1.0
-        };
-        if sprite.color.alpha() != shown {
-            sprite.color.set_alpha(shown);
-        }
-        let size = critter.frames[frame].size();
         // Fliers pass over everything that stands.
-        let z = if matches!(critter.doing, Doing::Fly { .. }) {
+        let is_flying = matches!(critter.doing, Doing::Fly { .. });
+        let z = if is_flying {
             ZLayer::InAir.z()
         } else {
             ZLayer::OnGround.z() - YSort::sort_depth(critter.foot.y, map_height)
         };
-        let middle = critter.foot + Vec2::new(0.0, (size.y / 2.0 + height).round());
-        transform.translation = middle.extend(z);
-        sprite.rect = Some(critter.frames[frame]);
+        let region = critter.frames[frame];
+        let foot = critter.foot.round();
+        // Frames of an odd width stand with their middle column on the foot.
+        let middle = Vec2::new(region.width() % 2.0 / 2.0, region.height() / 2.0 + height);
+        transform.translation = (foot + middle).extend(z);
+        sprite.rect = Some(region);
         sprite.flip_x = critter.faces_right;
-        if shown > 0.0 {
-            // Higher up, a smaller and fainter shadow further from the sun.
-            let shade = Color::srgba_u8(6, 10, 18, 77).with_alpha(0.3 / (1.0 + height / 30.0));
-            let away = Vec2::new((height * 0.8).round(), -(height * 0.1).round());
-            let corner = critter.foot + away;
-            specks.draw(
-                corner - Vec2::new(4.0, 1.0),
-                Vec2::new(10.0, 2.0),
-                SHADOW_Z,
-                shade,
-            );
-            specks.draw(
-                corner - Vec2::new(2.0, 2.0),
-                Vec2::new(9.0, 1.0),
-                SHADOW_Z,
-                shade,
-            );
+        let is_away = matches!(critter.doing, Doing::Away);
+        sprite.color.set_alpha(if is_away { 0.0 } else { 1.0 });
+        if !is_away {
+            // The higher it is, the fainter its shadow and the further from the sun.
+            let shade = Color::srgb_u8(6, 10, 18).with_alpha(0.3 / (1.0 + height / 30.0));
+            let shadow = foot + Vec2::new(height * 0.8, height * -0.1);
+            for (corner, width) in [
+                ((-4.0, 0.0), 8.0),
+                ((-3.0, -1.0), 10.0),
+                ((-1.0, -2.0), 8.0),
+            ] {
+                specks.draw(
+                    shadow + Vec2::from(corner),
+                    Vec2::new(width, 1.0),
+                    SHADOW_Z,
+                    shade,
+                );
+            }
         }
     }
 }

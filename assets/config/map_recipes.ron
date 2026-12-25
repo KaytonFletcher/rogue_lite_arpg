@@ -371,7 +371,7 @@ RecipeFile(
                 (PlayerStart, (4, 14)),
                 (Enemy(Warrior), (63, 15)),
                 (Enemy(Warrior), (59, 16)),
-                (Enemy(Warrior), (48, 17)),
+                (Enemy(Warrior), (47, 17)),
             ],
             props: [
                 (

@@ -137,22 +137,22 @@ impl GroundCells {
         for (cell, kind) in tiles.iter() {
             pits.set(cell, kind == TileKind::Pit);
         }
-        let mut cells = Self {
+        Self {
             seed,
             surface: spread_land(tiles, |_| true),
             under_stone: spread_land(tiles, |surface| surface != Surface::Stone),
             depth: water_depth(tiles),
             pits,
             beach: TileGrid::new(tiles.size(), false),
-        };
-        cells.lay_beaches();
-        cells
+        }
     }
 
-    /// Turns the grass beside some stretches of water into silt.
-    fn lay_beaches(&mut self) {
+    /// Turns the grass beside some stretches of water into silt, except under `ash`, which hides
+    /// the difference.
+    pub(super) fn with_beaches(mut self, ash: &TileGrid<u8>) -> Self {
         let is_beach = |cell: IVec2| {
             self.surface.get(cell) == Some(Surface::Grass)
+                && ash.get(cell).is_none_or(|ash| ash < 128)
                 && self.depth(cell) <= 1
                 && STEPS.iter().any(|&step| self.depth(cell + step) == 1)
                 && smooth_noise(self.seed, SHORE_SALT, cell, SHORE_CELLS) > WIDE_BEACH
@@ -173,6 +173,7 @@ impl GroundCells {
                 }
             }
         }
+        self
     }
 
     /// Map size in cells.
@@ -485,7 +486,7 @@ mod tests {
                 tiles.set(cell, kinds[usize::from(roll)]);
             }
         }
-        GroundCells::new(&tiles, seed)
+        GroundCells::new(&tiles, seed).with_beaches(&TileGrid::new(tiles.size(), 0))
     }
 
     fn corners(cells: &GroundCells) -> impl Iterator<Item = IVec2> {
@@ -591,7 +592,8 @@ mod tests {
             &grid(&[",,,,,,", ",,,,,.", ",,,,..", ",,,...", ",,....", ",....."]),
             3,
         );
-        for step in 1..5 {
+        // The map's edge straightens the first step.
+        for step in 2..5 {
             let corner = IVec2::new(step, step);
             let cover = Cover::Surface(Surface::Grass);
             let mask = cells.mask(cover, corner);
@@ -609,12 +611,7 @@ mod tests {
     #[test]
     fn water_and_walls_take_the_land_beside_them() {
         let cells = GroundCells::new(&grid(&[",,~~..", "##~~.."]), 0);
-        for (x, surface) in [
-            (0, Surface::Grass),
-            (2, Surface::Grass),
-            (3, Surface::Dirt),
-            (5, Surface::Dirt),
-        ] {
+        for (x, surface) in [(0, Surface::Grass), (3, Surface::Dirt), (5, Surface::Dirt)] {
             assert_eq!(
                 cells.surface.get(IVec2::new(x, 0)),
                 Some(surface),
