@@ -1,33 +1,48 @@
 use std::f32::consts::{FRAC_PI_4, FRAC_PI_8};
 use std::time::Duration;
 
+use avian2d::prelude::SpatialQuery;
 use bevy::prelude::*;
 use bevy_tweening::lens::TransformRotateZLens;
 use bevy_tweening::{Tween, TweenAnim};
 
+use super::equipment::{DirectionalPoses, EquipmentPose};
 use super::{Item, ItemKind};
 use crate::prelude::*;
 
-pub(super) fn plugin(app: &mut App) {
-    app.add_systems(
-        Update,
-        (
-            tick_casting_timer.in_set(InGameSystems::DespawnEntities),
-            fire_projectile_on_casting_end.in_set(SimulationSystems::Act),
-        ),
-    );
-}
-
 /// Farthest target distance at which an AI holder casts a staff.
-pub const STAFF_REACH: f32 = 360.0;
-/// Fraction of the standard fireball speed used by the fire mage's single-bolt staff.
-const MAGE_SINGLE_BOLT_SPEED_FACTOR: f32 = 0.7;
-/// Fraction of the standard fireball speed used by the fire mage's three-bolt staff.
-const MAGE_FAN_SPEED_FACTOR: f32 = 0.2;
+pub const STAFF_REACH: f32 = 180.0;
+/// Fraction of the standard fireball speed used by both fire mage staffs.
+const MAGE_BOLT_SPEED_FACTOR: f32 = 0.7;
+/// Seconds between the player's flame staff casts.
+const FLAME_STAFF_COOLDOWN: f32 = 0.5;
+/// Seconds between a fire mage's single-bolt volleys, leaving time to sidestep or step in between.
+const MAGE_FLAME_STAFF_COOLDOWN: f32 = 1.1;
+/// Seconds between a fire mage's three-bolt volleys: three times the bolts, fired half as often.
+const MAGE_FAN_STAFF_COOLDOWN: f32 = 2.2;
+/// Seconds between ice staff casts.
+const ICE_STAFF_COOLDOWN: f32 = 1.0;
+/// Seconds from the start of a cast to the bolt leaving the staff, about where the cast
+/// animation thrusts forward.
+const STAFF_FIRE_SECONDS: f32 = 0.25;
+/// Seconds a cast lasts, from its start to the staff being back at rest. The cast animation plays
+/// over it.
+pub const STAFF_CAST_SECONDS: f32 = 0.4;
+/// Seconds from the bolt leaving to the end of the cast.
+const STAFF_RETURN_SECONDS: f32 = STAFF_CAST_SECONDS - STAFF_FIRE_SECONDS;
+/// Mana each flame staff cast costs.
+const FLAME_STAFF_MANA_COST: f32 = 6.0;
+/// Mana each single-bolt cast of a fire mage's staff costs.
+const MAGE_FLAME_STAFF_MANA_COST: f32 = 10.0;
+/// Mana each fan cast of a fire mage's staff costs: twice a single bolt, since it casts half as
+/// often.
+const MAGE_FAN_STAFF_MANA_COST: f32 = 2.0 * MAGE_FLAME_STAFF_MANA_COST;
+/// Mana each ice staff cast costs.
+const ICE_STAFF_MANA_COST: f32 = 15.0;
 
 pub fn fire_staff(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
     bsn! {
-        @flame_staff_core(sprites)
+        @flame_staff_core(sprites, FLAME_STAFF_COOLDOWN, FLAME_STAFF_MANA_COST)
         Name::new("Staff of Flames")
         Projectiles [
             @fireball(sprites, sprite_layouts, -FRAC_PI_8)
@@ -44,9 +59,9 @@ pub fn mage_fire_staff_single_bolt(
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
 ) -> impl Scene {
-    let speed = FIREBALL_SPEED * MAGE_SINGLE_BOLT_SPEED_FACTOR;
+    let speed = FIREBALL_SPEED * MAGE_BOLT_SPEED_FACTOR;
     bsn! {
-        @flame_staff_core(sprites)
+        @flame_staff_core(sprites, MAGE_FLAME_STAFF_COOLDOWN, MAGE_FLAME_STAFF_MANA_COST)
         Name::new("Staff of Flames")
         Projectiles [
             @fireball_with_speed(sprites, sprite_layouts, 0.0, speed)
@@ -59,9 +74,9 @@ pub fn mage_fire_staff_fan(
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
 ) -> impl Scene {
-    let speed = FIREBALL_SPEED * MAGE_FAN_SPEED_FACTOR;
+    let speed = FIREBALL_SPEED * MAGE_BOLT_SPEED_FACTOR;
     bsn! {
-        @flame_staff_core(sprites)
+        @flame_staff_core(sprites, MAGE_FAN_STAFF_COOLDOWN, MAGE_FAN_STAFF_MANA_COST)
         Name::new("Staff of Wildfire")
         Projectiles [
             @fireball_with_speed(sprites, sprite_layouts, -FRAC_PI_8, speed)
@@ -73,40 +88,52 @@ pub fn mage_fire_staff_fan(
     }
 }
 
-/// Shared layout, item data, sprite, and cast observers for every flame staff.
-fn flame_staff_core(sprites: &SpriteAssets) -> impl Scene {
+/// Shared item data, sprite and cast for every flame staff, casting every `seconds_between_casts`
+/// for `mana_cost` mana.
+fn flame_staff_core(
+    sprites: &SpriteAssets,
+    seconds_between_casts: f32,
+    mana_cost: f32,
+) -> impl Scene {
     bsn! {
-        @staff(sprites.fire_staff.clone(), 0.5)
-        Staff { fire_time: 0.1, return_time: 0.1 }
+        @staff(sprites.fire_staff.clone(), seconds_between_casts)
         ~Item::new(1340, ItemKind::Staff)
-        ManaCost(6.0)
+        ManaCost(mana_cost)
     }
 }
 
 pub fn ice_staff(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
     bsn! {
-        @staff(sprites.ice_staff.clone(), 1.0)
+        @staff(sprites.ice_staff.clone(), ICE_STAFF_COOLDOWN)
         Name::new("Staff of Ice")
-        Staff { fire_time: 0.15, return_time: 0.15 }
         ~Item::new(2050, ItemKind::Staff)
-        // big mana cost
-        ManaCost(15.0)
+        ManaCost(ICE_STAFF_MANA_COST)
         Projectiles [
             @icebolt(sprites, sprite_layouts, 0.0)
         ]
     }
 }
 
-/// What every staff shares: a mainhand item drawn with `image` that swings and casts its
-/// projectiles every `cooldown` seconds.
-fn staff(image: Handle<Image>, cooldown: f32) -> impl Scene {
+/// What every staff shares: a mainhand item drawn with `image` that casts its projectiles every
+/// `seconds_between_casts`. A cast winds up by swinging toward the target for
+/// [`STAFF_FIRE_SECONDS`], fires, then swings back for [`STAFF_RETURN_SECONDS`].
+fn staff(image: Handle<Image>, seconds_between_casts: f32) -> impl Scene {
+    // The cooldown starts when the staff fires, at the end of its wind-up.
+    let cooldown = (seconds_between_casts - STAFF_FIRE_SECONDS).max(0.0);
+    let family = WeaponFamily::Staff;
     bsn! {
         Staff { source_offset: Vec2::new(0.0, 26.0) }
-        ~Equippable::new(EquipmentSlot::Mainhand, cooldown, &STAFF_EQUIPMENT_POSES)
-            .with_reach(STAFF_REACH)
+        family
+        ~Equippable::new(EquipmentSlot::Mainhand, &STAFF_EQUIPMENT_POSES)
+        ~Cooldown::new(cooldown)
+        ActionWindup { seconds: STAFF_FIRE_SECONDS }
+        ~{ActionUseStyle::Timed { seconds: STAFF_RETURN_SECONDS }}
+        ~{Reach(STAFF_REACH)}
+        Attack
         Sprite { image }
-        on(on_start_staff)
-        on(on_stop_staff)
+        on(on_staff_cast_started)
+        on(on_staff_took_effect)
+        on(on_staff_finished)
     }
 }
 
@@ -114,8 +141,6 @@ fn staff(image: Handle<Image>, cooldown: f32) -> impl Scene {
 struct Staff {
     /// X, y offset relative to center of staff sprite where projectiles should be spawned.
     source_offset: Vec2,
-    fire_time: f32,
-    return_time: f32,
 }
 
 static STAFF_EQUIPMENT_POSES: DirectionalPoses = DirectionalPoses {
@@ -125,159 +150,95 @@ static STAFF_EQUIPMENT_POSES: DirectionalPoses = DirectionalPoses {
     right: EquipmentPose::above(4.0, -8.0, -50.0),
 };
 
-#[derive(Component)]
-struct Casting {
-    fire_time: Timer,
-    return_time: Timer,
-}
-
-impl Casting {
-    pub fn new(fire_time: f32, return_time: f32) -> Self {
-        let mut casting = Self {
-            fire_time: Timer::from_seconds(fire_time, TimerMode::Once),
-            return_time: Timer::from_seconds(return_time, TimerMode::Once),
-        };
-
-        casting.return_time.pause();
-
-        casting
-    }
-}
-
-/// Start observer: begins the cast (projectiles fire later in `fire_projectile_on_casting_end`).
-fn on_start_staff(
-    staff_used: On<StartUsingEquipment>,
+/// Swings the staff toward its holder's facing and back, with a spark at its tip.
+fn on_staff_cast_started(
+    added: On<Add<ActionSourceInUse>>,
     mut commands: Commands,
-    staff_query: Query<(&Staff, &Transform), With<Projectiles>>,
+    staff_query: Query<(&Staff, &Transform, &ActionSourceInUse)>,
+    action_uses: Query<&ActionInUseOf>,
     holder_query: Query<&FacingDirection>,
-) {
-    let Ok((staff, staff_transform)) = staff_query.get(staff_used.item) else {
-        warn!("Unable to cast staff, no projectiles");
-        return;
-    };
-
-    let Ok(facing_direction) = holder_query.get(staff_used.holder) else {
-        warn!("Tried to fire staff with holder missing facing direction");
-        return;
+) -> Result {
+    let (staff, staff_transform, source_in_use) = staff_query.get(added.entity)?;
+    let action_use = source_in_use.get();
+    let &ActionInUseOf { holder } = action_uses.get(action_use)?;
+    let Ok(facing_direction) = holder_query.get(holder) else {
+        return Ok(());
     };
 
     let staff_rotation = staff_transform.rotation.to_euler(EulerRot::ZYX).0;
-
     let swing_angle = match facing_direction {
         FacingDirection::Up | FacingDirection::Right => -FRAC_PI_4,
         FacingDirection::Down | FacingDirection::Left => FRAC_PI_4,
     };
+    let swing_toward = Tween::new(
+        EaseFunction::BackIn,
+        Duration::from_secs_f32(STAFF_FIRE_SECONDS),
+        TransformRotateZLens {
+            start: staff_rotation,
+            end: staff_rotation + swing_angle,
+        },
+    );
+    let swing_back = Tween::new(
+        EaseFunction::CubicOut,
+        Duration::from_secs_f32(STAFF_RETURN_SECONDS),
+        TransformRotateZLens {
+            start: staff_rotation + swing_angle,
+            end: staff_rotation,
+        },
+    );
 
-    commands.entity(staff_used.item).insert((
-        EquipmentInUse,
-        Casting::new(staff.fire_time, staff.return_time),
-        TweenAnim::new(
-            // Swing
-            Tween::new(
-                EaseFunction::BackIn,
-                Duration::from_secs_f32(staff.fire_time),
-                TransformRotateZLens {
-                    start: staff_rotation,
-                    end: staff_rotation + swing_angle,
-                },
-            )
-            // Return
-            .then(Tween::new(
-                EaseFunction::CubicOut,
-                Duration::from_secs_f32(staff.return_time),
-                TransformRotateZLens {
-                    start: staff_rotation + swing_angle,
-                    end: staff_rotation,
-                },
-            )),
-        )
-        .with_destroy_on_completed(true),
-    ));
-
-    // A spark at the tip while the cast winds up.
     let tip = staff.source_offset.extend(ZLayer::AboveSprite.z());
-    let staff_entity = staff_used.item;
+    let staff_entity = added.entity;
     commands.spawn_scene(bsn! {
         @point_light(Color::WHITE, 10.0, 3.0, 1.0)
         Transform::from_translation(tip)
         ChildOf(staff_entity)
+        ~{ActionUsePartOf { action_use }}
     });
-}
-
-fn tick_casting_timer(casting_query: Query<&mut Casting>, time: Res<Time>) {
-    for mut casting in casting_query {
-        casting.return_time.tick(time.delta());
-        casting.fire_time.tick(time.delta());
-    }
-}
-
-fn fire_projectile_on_casting_end(
-    mut commands: Commands,
-    staff_query: Query<(
-        Entity,
-        &Staff,
-        &mut Casting,
-        &Projectiles,
-        &ItemOf,
-        &Transform,
-    )>,
-    holder_query: Query<(&Transform, &Vision, Option<&TargetInfo>, &CombatSide)>,
-) {
-    for (staff_entity, staff, mut casting, projectiles, item_of, staff_transform) in staff_query {
-        if !casting.fire_time.is_finished() {
-            continue;
-        }
-
-        let Ok((holder_transform, holder_vision, target_info, side)) =
-            holder_query.get(item_of.holder)
-        else {
-            warn!("Tried to fire staff with holder missing aim position or transform");
-            continue;
-        };
-
-        // Time to fire, then we return
-        if casting.return_time.is_paused() {
-            casting.return_time.unpause();
-
-            let rotated_source_offset =
-                (staff_transform.rotation * staff.source_offset.extend(0.0)).truncate();
-            let holder_relative_source_position =
-                staff_transform.translation.truncate() + rotated_source_offset;
-
-            // If no target ditance default to sane value away from holder
-            let target_angle: Vec2 = (holder_vision.aim_direction
-                * target_info.map_or(100., |t| t.distance))
-                - holder_relative_source_position;
-
-            // Staff is child of holder so position is relative, need to add holder transform for
-            // global position
-            let world_starting_position =
-                holder_transform.translation.truncate() + holder_relative_source_position;
-
-            for projectile_entity in projectiles.iter() {
-                commands.trigger(FireProjectile {
-                    item: projectile_entity,
-                    side: *side,
-                    holder: Some(item_of.holder),
-                    position: world_starting_position,
-                    aim_direction: target_angle,
-                });
-            }
-        }
-
-        // Return complete, cast attack is finished; the stop observer owns the removal.
-        if casting.return_time.is_finished() {
-            commands.trigger(StopUsingEquipment {
-                item: staff_entity,
-                holder: item_of.holder,
-            });
-        }
-    }
-}
-
-fn on_stop_staff(stop: On<StopUsingEquipment>, mut commands: Commands) {
     commands
-        .entity(stop.item)
-        .remove::<(EquipmentInUse, Casting, TweenAnim)>()
-        .despawn_children();
+        .entity(staff_entity)
+        .insert(TweenAnim::new(swing_toward.then(swing_back)).with_destroy_on_completed(true));
+    Ok(())
+}
+
+/// Fires the staff's projectiles from its tip at the end of its swing toward the target.
+fn on_staff_took_effect(
+    took_effect: On<ActionTookEffect>,
+    mut commands: Commands,
+    staff_query: Query<(&Staff, &Transform)>,
+    holder_query: Query<(&Transform, &Vision)>,
+    spatial_query: SpatialQuery,
+) -> Result {
+    let (staff, staff_transform) = staff_query.get(took_effect.source)?;
+    let Ok((holder_transform, holder_vision)) = holder_query.get(took_effect.holder) else {
+        return Ok(());
+    };
+
+    let holder_relative_source_position = staff_transform
+        .transform_point(staff.source_offset.extend(0.0))
+        .xy();
+
+    let target_angle: Vec2 =
+        holder_vision.aim_direction * holder_vision.aim_distance - holder_relative_source_position;
+
+    // Staff is child of holder so position is relative, need to add holder transform for
+    // global position
+    let holder_position = holder_transform.translation.truncate();
+    let world_starting_position = pull_back_from_walls(
+        &spatial_query,
+        holder_position + Vec2::Y * CHARACTER_FEET_POS_OFFSET,
+        holder_position + holder_relative_source_position,
+    );
+
+    commands.trigger(FireProjectiles {
+        source: took_effect.source,
+        holder: took_effect.holder,
+        position: world_starting_position,
+        aim_direction: target_angle,
+    });
+    Ok(())
+}
+
+fn on_staff_finished(finished: On<ActionFinished>, mut commands: Commands) {
+    commands.entity(finished.source).try_remove::<TweenAnim>();
 }

@@ -207,17 +207,6 @@ impl TileRect {
     pub fn checked_max_exclusive(&self) -> Option<IVec2> {
         self.min.checked_add(self.size.as_ivec2())
     }
-
-    /// Returns whether the rectangle contains the tile coordinate.
-    pub fn contains(&self, tile_index: IVec2) -> bool {
-        let Some(max_exclusive) = self.checked_max_exclusive() else {
-            return false;
-        };
-        tile_index.x >= self.min.x
-            && tile_index.y >= self.min.y
-            && tile_index.x < max_exclusive.x
-            && tile_index.y < max_exclusive.y
-    }
 }
 
 /// A tile material or special map marker.
@@ -230,12 +219,20 @@ pub enum TileKind {
     Water,
     Cobblestone,
     DeadZone, // Marker for DO NOT RENDER for empty space in the map
+    /// Wet churned earth. Drawn over the dirt; walks like ground.
+    Mud,
+    /// Walkable boards over water. The ground draws it as water; a dock sprite goes on top.
+    Deck,
+    /// Forest edge. The ground draws it as grass, but it blocks movement and spawns.
+    Thicket,
+    /// Torn hole in the war ground, black all the way down. Blocks movement and spawns.
+    Pit,
 }
 
 impl TileKind {
     /// Every tile kind. `from_glyph` searches this list, so a new kind must be added here
     /// as well as to `glyph`.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Wood,
         Self::Ground,
         Self::Grass,
@@ -243,6 +240,10 @@ impl TileKind {
         Self::Water,
         Self::Cobblestone,
         Self::DeadZone,
+        Self::Mud,
+        Self::Deck,
+        Self::Thicket,
+        Self::Pit,
     ];
 
     /// Returns the glyph used to encode this tile.
@@ -255,6 +256,10 @@ impl TileKind {
             Self::Water => '~',
             Self::Cobblestone => 'c',
             Self::DeadZone => '_',
+            Self::Mud => 'm',
+            Self::Deck => '=',
+            Self::Thicket => '%',
+            Self::Pit => 'o',
         }
     }
 
@@ -272,7 +277,10 @@ impl TileKind {
 
     /// Returns whether this tile blocks ground placement.
     pub fn blocks_ground(self) -> bool {
-        matches!(self, Self::Wall | Self::Water | Self::DeadZone)
+        matches!(
+            self,
+            Self::Wall | Self::Water | Self::DeadZone | Self::Thicket | Self::Pit
+        )
     }
 
     /// Returns whether this tile should be rendered.
@@ -284,4 +292,19 @@ impl TileKind {
     pub fn can_spawn(self) -> bool {
         !self.blocks_ground() && self.should_render()
     }
+}
+
+/// A mark painted over the ground on its own layer. It changes how the ground looks, not
+/// whether it can be walked on or spawned on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum GroundMark {
+    /// Torn earth: a broken lip, a dark wall and a sick seam at the bottom.
+    Fissure,
+    /// Burnt ground: ash that thins into scattered flecks.
+    Scorch,
+}
+
+impl GroundMark {
+    /// Every ground mark, in draw order.
+    pub const ALL: [Self; 2] = [Self::Fissure, Self::Scorch];
 }

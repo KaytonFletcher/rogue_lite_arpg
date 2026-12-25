@@ -1,0 +1,257 @@
+//! Every number that decides how a fight feels, in one place.
+//!
+//! Distances are world units (one art pixel each), times are seconds and damage is hit points.
+//! Frames count from 0 here; the Game Bible (Art pipeline 8, Art experiments 8.4 and 8.8) counts
+//! from 1. A swing's frame times come from the art, so its wind-up, damaging frame and recovery
+//! on screen are the ones the rules use.
+//!
+//! With average blows a warrior falls to 6 of the sword or 3 of the axe, a Risen to 9 or 5.
+//!
+//! What a fight should cost of the knight's 100 health. A masher walks at the nearest enemy and
+//! swings without a pause; a careful player steps out of reach when a blade goes up and comes
+//! back while it is being drawn back.
+//!
+//! | sword against | mashing | careful |
+//! |---|---|---|
+//! | 1 warrior | 10-15, trading blows | 0-10 |
+//! | 2 warriors | 20-40 | 5-25 |
+//! | 4 warriors | 60-100, often dead, 12 s | 25-50, 25-40 s |
+//! | 1 Risen | 30-40 | 0-10 |
+//! | 3 warriors and a Risen | 80-110 | 25-60 |
+
+use crate::interval::Interval;
+use crate::prelude::*;
+
+/// The knight's sword: out fast, a short step in, free to walk or swing again early.
+pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
+    frames: &[0.04, 0.04, 0.04, 0.05, 0.05, 0.05, 0.07, 0.10],
+    commit: 8,
+    strike: [(3, 4), (3, 4), (3, 4), (3, 4)],
+    move_cancel: 6,
+    chain: 7,
+    reach: 42.0,
+    half_angle: 70.0,
+    engage_distance: 44.0,
+    move_scale: 0.4,
+    lunge: Lunge {
+        distance: [12.0; 4],
+        frames: (1, 3),
+        along_aim: true,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(7.0, 11.0),
+    },
+    impact: Impact {
+        knockback: 18.0,
+        stagger: 0.22,
+        hit_stop: 0.07,
+        shake: 2.0,
+        is_heavy: false,
+    },
+};
+
+/// The knight's axe: half again as slow, twice as heavy, and it opens up a crowd.
+pub static KNIGHT_AXE: SwingSpec = SwingSpec {
+    frames: &[0.03, 0.05, 0.06, 0.07, 0.05, 0.07, 0.07, 0.08, 0.08],
+    commit: 9,
+    strike: [(4, 5), (4, 5), (4, 5), (4, 5)],
+    move_cancel: 7,
+    chain: 9,
+    reach: 46.0,
+    half_angle: 85.0,
+    engage_distance: 48.0,
+    move_scale: 0.3,
+    lunge: Lunge {
+        distance: [16.0; 4],
+        frames: (2, 4),
+        along_aim: true,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(14.0, 20.0),
+    },
+    impact: Impact {
+        knockback: 34.0,
+        stagger: 0.4,
+        hit_stop: 0.1,
+        shake: 3.0,
+        is_heavy: true,
+    },
+};
+
+/// The Kingdom warrior's long sword. Hit frames, cancel frame, root motion and frame times are the
+/// Bible's, but the blade starts to rise 0.03 s slower, so there is time to see it and step away.
+/// Only a blow in that first frame stops it.
+pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
+    frames: &[0.15, 0.18, 0.045, 0.06, 0.12, 0.08, 0.08, 0.08, 0.08, 0.24],
+    commit: 1,
+    strike: [(3, 3), (4, 4), (3, 3), (4, 4)],
+    move_cancel: 8,
+    chain: 8,
+    reach: 36.0,
+    half_angle: 60.0,
+    engage_distance: 38.0,
+    move_scale: 0.0,
+    lunge: Lunge {
+        distance: [0.0, 12.0, 0.0, 12.0],
+        frames: (3, 6),
+        along_aim: false,
+        held_back_until: Some(7),
+    },
+    damage: Damage::Range {
+        amount: Interval::new(9.0, 13.0),
+    },
+    impact: Impact {
+        knockback: 16.0,
+        stagger: 0.16,
+        hit_stop: 0.06,
+        shake: 3.0,
+        is_heavy: false,
+    },
+};
+
+/// The Risen's heavy swing: 0.44 s of shaking wind-up, one damaging slot, then 0.33 s in which it
+/// can only drag the blade back. It never cancels.
+pub static RISEN_SWORD: SwingSpec = SwingSpec {
+    frames: &[0.11; 8],
+    commit: 0,
+    strike: [(4, 4); 4],
+    move_cancel: 8,
+    chain: 8,
+    reach: 38.0,
+    half_angle: 65.0,
+    engage_distance: 40.0,
+    move_scale: 0.0,
+    lunge: Lunge::NONE,
+    damage: Damage::Range {
+        amount: Interval::new(16.0, 22.0),
+    },
+    impact: Impact {
+        knockback: 28.0,
+        stagger: 0.28,
+        hit_stop: 0.09,
+        shake: 4.0,
+        is_heavy: true,
+    },
+};
+
+/// How long the shake of a landed blow takes to fade.
+pub const HIT_SHAKE_SECONDS: f32 = 0.16;
+/// How far a blow throws the camera along with it, in art pixels: at least this, more for every
+/// hit point it took, and never more than the last.
+pub const KICK: f32 = 2.0;
+pub const KICK_PER_DAMAGE: f32 = 0.2;
+pub const MOST_KICK: f32 = 9.0;
+/// Seconds until the camera has swung back.
+pub const KICK_SECONDS: f32 = 0.22;
+/// Shake and kick of a blow the player takes, against one he deals.
+pub const HURT_JOLT: f32 = 1.4;
+
+/// How long the edge of the view stays red after it, in seconds.
+pub const HURT_EDGE_SECONDS: f32 = 0.25;
+/// Shares of the player's health: a blow of at least the first, or one that leaves less than the
+/// second, reddens the edge twice as deep.
+pub const BIG_HURT: f32 = 0.18;
+pub const NEAR_DEATH: f32 = 0.25;
+
+/// The knight's third blow in a row lands harder. It hurts no more than the others.
+pub const HEAVY_EVERY: u32 = 3;
+/// Seconds after a swing may chain within which the next one still counts as in a row.
+pub const COMBO_GAP: f32 = 0.35;
+/// Its shake, kick and knockback, against those of a plain blow, and its hit-stop.
+pub const HEAVY_JOLT: f32 = 1.5;
+pub const HEAVY_SHOVE: f32 = 1.2;
+pub const HEAVY_HIT_STOP: f32 = 0.10;
+
+/// The same for the blow that kills. Its victim is thrown this much farther than a living one.
+pub const KILL_JOLT: f32 = 1.6;
+pub const KILL_SHOVE: f32 = 1.7;
+pub const KILL_HIT_STOP: f32 = 0.14;
+/// After the last enemy of a fight falls, time runs this slow for this many real seconds.
+pub const LAST_KILL_SPEED: f32 = 0.3;
+pub const LAST_KILL_SECONDS: f32 = 0.15;
+/// Distance from the player within which another enemy means that the fight goes on.
+pub const FIGHT_RANGE: f32 = 340.0;
+
+/// Health fraction below which wounds show and drip.
+pub const BLEEDS_BELOW: f32 = 0.55;
+/// Ground a bleeding fighter covers from one drop to the next, from its first drop to near death.
+pub const DRIP_SPACING: (f32, f32) = (26.0, 9.0);
+/// How badly the player shows his wounds and drips, against an enemy as hurt as he is.
+pub const PLAYER_GORE: f32 = 0.35;
+/// Most stains on the ground at once; the oldest make room.
+pub const MOST_STAINS: usize = 250;
+/// Seconds a projectile staggers for.
+pub const PROJECTILE_STAGGER_SECONDS: f32 = 0.12;
+/// After a stagger ends, blows still hurt and push but can't stagger again for this long, so
+/// neither side is held helpless by a fast weapon.
+pub const STAGGER_IMMUNITY_SECONDS: f32 = 0.9;
+/// Fraction of a blow's knockback felt by a fighter whose swing goes on through it.
+pub const COMMITTED_SHOVE: f32 = 0.3;
+/// Seconds the player can't be hurt again after a hit.
+pub const PLAYER_INVULNERABLE_SECONDS: f32 = 0.5;
+/// How long an attack pressed too early waits for the current one to let go.
+pub const ATTACK_BUFFER_SECONDS: f32 = 0.22;
+
+pub const WARRIOR_HEALTH: f32 = 50.0;
+/// Chase speed. The walk cycle is drawn for 64; it plays faster to keep up.
+pub const WARRIOR_SPEED: f32 = 125.0;
+/// Seconds a warrior holds back after its turn.
+pub const WARRIOR_REST: Interval = Interval::new(0.5, 1.1);
+/// Speed the warrior's walk frames are drawn for.
+pub const WARRIOR_STRIDE: f32 = 64.0;
+
+// How each death plays: seconds of every frame before the one it ends and stays on. Hold the blow,
+// go down fast. The body lands with the last of them.
+pub static WARRIOR_FALL: [f32; 6] = [0.14, 0.07, 0.07, 0.05, 0.13, 0.07];
+pub static RISEN_FALL: [f32; 5] = [0.14, 0.09, 0.09, 0.08, 0.08];
+pub static KNIGHT_FALL: [f32; 6] = [0.16, 0.09, 0.09, 0.08, 0.16, 0.09];
+pub static LPC_FALL: [f32; 5] = [0.13, 0.08, 0.08, 0.08, 0.1];
+pub static BAT_FALL: [f32; 2] = [0.1, 0.14];
+
+/// Warrior health plus half (Game Bible, Mechanics 4.1).
+pub const RISEN_HEALTH: f32 = WARRIOR_HEALTH * 1.5;
+pub const RISEN_SPEED: f32 = 68.0;
+/// Speed the limp is drawn for.
+pub const RISEN_STRIDE: f32 = 44.0;
+/// Fraction of a blow's knockback and stagger the Risen feels.
+pub const RISEN_FLINCH: f32 = 0.4;
+/// Seconds a Risen drags its blade before the next swing. Blows don't hurry it.
+pub const RISEN_REST: Interval = Interval::new(1.0, 1.6);
+/// Distance a Risen keeps while others have their turn.
+pub const RISEN_HOVER_RANGE: Interval = Interval::new(58.0, 84.0);
+
+/// Most melee enemies that may be going for the same target at once.
+pub const MAX_ATTACKERS: usize = 2;
+/// Seconds between two turns starting, so two blades don't come down together.
+pub const TURN_GAP: f32 = 0.45;
+/// Seconds a turn lasts before an enemy that never got close gives it up.
+pub const TURN_TIMEOUT: f32 = 2.5;
+/// Seconds until a warrior that was just hurt may answer, however long it meant to rest.
+pub const ANSWER_DELAY: f32 = 0.2;
+/// World units by which an enemy opposite the one already going in is preferred as the second.
+pub const FLANK_BIAS: f32 = 40.0;
+/// Only enemies this close to the target can be given a turn.
+pub const TURN_DISTANCE: f32 = 170.0;
+
+/// Ring the enemies waiting for a turn circle in: distance from the target.
+pub const CIRCLE_RING: Interval = Interval::new(72.0, 112.0);
+/// How much each enemy's ring may differ from that, so they don't share one track.
+pub const CIRCLE_RING_SPREAD: f32 = 14.0;
+/// How far a warrior steps back after a swing.
+pub const STEP_BACK_RANGE: Interval = Interval::new(48.0, 80.0);
+/// Fraction of chase speed they circle at.
+pub const CIRCLE_PACE: f32 = 0.55;
+/// Distance enemies on the ground keep from each other.
+pub const CROWD_SPACING: f32 = 46.0;
+/// How far ahead they look for obstacles.
+pub const OBSTACLE_LOOKAHEAD: f32 = 42.0;
+
+/// Enemies spawned within this distance of one another share a camp.
+pub const CAMP_LINK_DISTANCE: f32 = 200.0;
+/// An enemy gives up on a target this far from where the enemy spawned.
+pub const CAMP_LEASH: f32 = 420.0;
+/// How far a ground enemy sees. The view reaches 320 to the sides and 180 up and down, so nothing
+/// starts a fight from off screen sideways.
+pub const ENEMY_SIGHT_RANGE: f32 = 240.0;

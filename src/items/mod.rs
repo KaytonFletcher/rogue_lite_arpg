@@ -1,52 +1,34 @@
 use bevy::prelude::*;
 
-use crate::prelude::*;
-
-mod consumable;
 mod equipment;
 mod inventory;
 mod lootable;
-mod magnet;
 mod melee;
-mod shield;
+mod offhand;
 mod staff;
-mod tome;
 
 pub mod prelude {
-    pub use super::consumable::{Consumable, Consume, health_potion};
-    pub use super::equipment::prelude::{
-        DirectionalPoses, Equip, EquipmentInUse, EquipmentPose, EquipmentRead, EquipmentSlot,
-        EquipmentUsage, EquipmentUseFailed, EquipmentUseFailure, EquipmentUseFinished,
-        EquipmentUseSucceeded, Equippable, Equipped, Mainhand, Offhand, StartUsingEquipment,
-        StopUsingEquipment, Unequip,
+    pub use super::equipment::{
+        Equip, EquipmentSlot, Equippable, Equipped, Mainhand, Offhand, Unequip,
     };
-    pub use super::inventory::{ItemCapacity, ItemOf, Items};
+    pub use super::inventory::{
+        CarriedItems, Consumable, Consume, ItemCapacity, ItemOf, Items, health_potion,
+    };
     pub use super::lootable::DropItem;
-    pub use super::magnet::Magnet;
-    pub use super::melee::prelude::{axe, freeze_axe, sword};
-    pub use super::shield::{ProjectileReflection, knight_shield, magic_shield};
+    pub use super::melee::{axe, freeze_axe, sword};
+    pub use super::offhand::{Shield, knight_shield, magic_shield, tome_of_healing};
     pub use super::staff::{
-        STAFF_REACH, fire_staff, ice_staff, mage_fire_staff_fan, mage_fire_staff_single_bolt,
+        STAFF_CAST_SECONDS, STAFF_REACH, fire_staff, ice_staff, mage_fire_staff_fan,
+        mage_fire_staff_single_bolt,
     };
-    pub use super::tome::tome_of_healing;
-    pub use super::{Item, ItemKind};
+    pub use super::{Item, ItemKind, WeaponFamily};
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((
-        equipment::plugin,
-        lootable::plugin,
-        melee::plugin,
-        shield::plugin,
-        staff::plugin,
-    ));
+    app.add_plugins((equipment::plugin, lootable::plugin, offhand::plugin));
 
-    app.add_systems(
-        FixedUpdate,
-        magnet::update_magnet_locations.in_set(MainSystems::InGame),
-    )
-    .add_observer(inventory::on_item_added_to_inventory)
-    .add_observer(consumable::on_consume);
+    app.add_observer(inventory::on_item_added_to_inventory)
+        .add_observer(inventory::on_consume);
 }
 
 /// This is the base component for all items in the game. If you have a new concept that will be
@@ -71,10 +53,37 @@ impl Item {
     }
 }
 
-#[derive(Clone, Copy)]
+/// Which of a character's weapon animations a mainhand item uses. Characters whose sheets draw
+/// the weapon in hand pick the matching sheet.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum WeaponFamily {
+    /// One-handed slash.
+    Sword,
+    /// Overhead chop.
+    Axe,
+    /// Forward cast.
+    Staff,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemKind {
     Melee,
     Staff,
     Potion,
     Tome,
+    Shield,
+}
+
+impl ItemKind {
+    /// One-word label for debug displays.
+    #[cfg(feature = "dev")]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Melee => "Melee",
+            Self::Staff => "Staff",
+            Self::Potion => "Potion",
+            Self::Tome => "Tome",
+            Self::Shield => "Shield",
+        }
+    }
 }

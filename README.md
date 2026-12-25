@@ -25,7 +25,8 @@ Web builds need the [Bevy CLI](https://github.com/TheBevyFlock/bevy_cli) and the
 
 ## Map seed
 
-The `MAP_SEED` environment variable fixes the map layout and enemy placement:
+The `MAP_SEED` environment variable fixes the map layout and enemy placement. Two recipes given
+one seed still build different layouts.
 
 ```sh
 MAP_SEED=7 cargo run                                       # bash
@@ -104,20 +105,8 @@ cargo tracy -- --stress <enemies> [options]   # profiling build
 
 Starts the game in a small arena. The player is invincible, and the enemies surround the player.
 The game divides the enemies equally between the enemy kinds and drops the remainder. The start
-screen is skipped, and vsync is off.
-
-| Option | Default | Description |
-| --- | --- | --- |
-| `--stress <n>` | Normal game | Total enemies |
-| `--seconds <n>` | Run until closed | After a 5 s warm-up, measure for this many seconds, write a summary line, then quit |
-| `--engagement <mode>` | `all` | How enemies find the player. See below |
-| `--player <script>` | `still` | How the player moves: `still`, `circle` or `strafe` |
-
-| `--engagement` | Enemies | Use it for |
-| --- | --- | --- |
-| `all` | Target the player from spawn | Repeatable A/B runs. Every run has the same fight |
-| `sight` | Attack when they see the player, as in normal play | Realistic fights. The load changes between runs |
-| `none` | Cannot see and only wander | The cost of the crowd without combat |
+screen is skipped, and vsync is off. `cargo run -- --help` describes every flag, including the
+`--engagement` modes and `--player` scripts.
 
 With `--seconds`, the game writes one summary line to the log and appends it to
 `runs/stress_summary.txt`. The line contains:
@@ -152,7 +141,8 @@ tracy-profiler runs/baseline.tracy          # open the capture
 
 Run `tracy-profiler` with no file and click Connect to see a live view.
 
-**Requires:** Tracy v0.14.0 tools on `PATH`. This version matches `tracy-client` 0.18.5.
+**Requires:** Tracy v0.14 tools on `PATH`. This version matches `tracy-client` 0.19.0, which
+bundles Tracy 0.14.1.
 
 A capture contains:
 
@@ -163,14 +153,34 @@ A capture contains:
 The profiling build has no console. To read a panic, redirect stderr:
 `target/profiling/baba_yaga 2> panic.log`.
 
+### Reading a capture
+
+- **Find the thread that sets the frame first.** With pipelined rendering, a frame takes as long
+  as the slower of the main thread (`update`) and the render thread (`sub app{name=RenderApp}`). A
+  render-side gain doesn't change the frame time while the main thread is slower.
+- **Fixed-step frames are the p99** when the main thread sets the frame. `FixedMain` runs at
+  64 Hz, so at high frame rates only some frames run physics. Compare its time per call with the
+  time per frame of everything else.
+- **`Time<Real>` trails by two frames.** With pipelined rendering its delta measures the main frame
+  two before the current one.
+- **A mean above 1 for `game/physics/fixed_steps`** means the simulation can't keep up: each slow
+  frame runs more fixed steps, which makes the next one slower still.
+- **The `decide::...` spans** open several times per decision, which inflates the AI's share of a
+  capture with many enemies.
+- **A schedule's time doesn't add up to its children** when the missing systems run on worker
+  threads. Export with `tracy-csvexport -u` and add up zones by thread.
+- **Tracy can't see inside a system without child zones.** Add an `info_span!` with a static name,
+  or record the same scenario with `samply record` on the profiling build.
+
 ## xtask
 
 ```
-cargo xtask <sweep|compare|perf-report> [options]
+cargo xtask <sweep|compare|perf-report|playthrough|ai-metrics|map-sweep|checks|regression> [options]
 ```
 
-Development commands written in Rust. Run them from any folder in the repository. Add `--help`
-to see all options.
+Development commands written in Rust. Run them from any folder in the repository.
+`cargo xtask <tool> --help` lists every option with its default. The last five play the game
+through its remote protocol; see [Scripted play tools](#scripted-play-tools).
 
 ### sweep
 
@@ -183,24 +193,11 @@ and repeat in the stress arena. Each run quits automatically.
 
 **Requires:** `tracy-capture` on `PATH`.
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `--counts <n,n,...>` | `100,200,500,1000` | Total enemies for each run |
-| `--repeats <n>` | `1` | Runs for each count and engagement. Use 2 or 3; `compare` shows the median |
-| `--engagement <mode,...>` | `all` | One or more of `all`, `sight` and `none` |
-| `--seconds <n>` | `30` | Measured seconds for each run, after the 5 s warm-up |
-| `--capture-seconds <n>` | Whole run | Stops each capture early. Use 15 to 20 if you export events: a 30 s capture exports approximately 2.5 GB |
-| `--map-seed <n>` | `1` | Map layout and enemy placement |
-| `--milestone <name>` | None | Writes to `runs/milestones/<date>_<name>`. Later sweeps do not overwrite it |
-| `--output-directory <path>` | `runs/stress` | Output folder without `--milestone`. The next sweep overwrites it |
-
 **Output:** in the output folder, one `<engagement>_<count>_r<repeat>.tracy` capture and one
 `.log` for each run, and a `summary.txt` with the summary lines. At the end, the sweep prints the
 `compare` table.
 
 ```sh
-cargo xtask sweep
-cargo xtask sweep --counts 500,1000 --repeats 3 --capture-seconds 20
 cargo xtask sweep --counts 1000 --engagement all,none --milestone substeps
 ```
 
@@ -213,19 +210,9 @@ cargo xtask compare <path>... [--outlier-fraction <fraction>]
 Shows a table of summary lines. Each row is one source, enemy count, engagement and player
 script.
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `<path>...` | Required | Summary files, or folders that contain a `summary.txt` (a sweep or a milestone) |
-| `--outlier-fraction <f>` | `0.25` | How far a run's projectile count can be from its row's median before the run is an outlier |
-
 **Output:** for each row, the median of the median and p99 frame times, the slowest frame, and
 the engaged brains, projectiles and lights. Then a list of outlier runs. An outlier measured a
 different fight, so do not use it in an A/B comparison.
-
-```sh
-cargo xtask compare runs/stress
-cargo xtask compare runs/milestones/2026-11-01_before runs/milestones/2026-11-03_after
-```
 
 ### perf-report
 
@@ -240,20 +227,11 @@ frame.
 
 **Requires:** `tracy-csvexport` on `PATH`.
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `<path>...` | Required | `.tracy` files, or folders that contain them |
-
 **Output:** one row for each zone and one column for each capture.
 
 - The frame count includes warm-up and loading. Only compare captures that you made the same
   way.
 - Each capture adds a column. Use few captures, for example one count with 2 or 3 repeats.
-
-```sh
-cargo xtask perf-report runs/stress
-cargo xtask perf-report runs/baseline.tracy runs/stress/all_1000_r1.tracy
-```
 
 ## Schedule graphs
 
@@ -267,20 +245,242 @@ quits.
 
 **Requires:** Graphviz (`dot`) on `PATH` to make the images.
 
+# Scripted play tools
+
+These tools start the dev build and play it through the Bevy Remote Protocol, so a script or an
+AI agent can test the game without a person at the keyboard.
+
+| Question | Tool |
+| --- | --- |
+| Does the game still work from the start screen to a restart? | [`cargo xtask playthrough`](#playthrough) |
+| Do pausing, blocking, swings, interrupts, cleanup and death still follow their rules? | [`cargo xtask checks`](#checks) |
+| Does everything above still pass, in one command? | [`cargo xtask regression`](#regression) |
+| Did a change make the enemies fight differently? | [`cargo xtask ai-metrics`](#ai-metrics) on the old and new code |
+| Do the map recipes build without stuck enemies? | [`cargo xtask map-sweep`](#map-sweep) |
+| Why did an enemy choose that behavior? | `game/explain` in the [remote protocol](#remote-protocol) |
+| How do I try one thing by hand, or from my own script? | The [remote protocol](#remote-protocol) |
+
+All output goes to `runs/`.
+
+## Check a change
+
+1. After any gameplay or UI change, play the fixed route:
+
+   ```sh
+   cargo xtask playthrough
+   ```
+
+   Every step must show `ok`, including the `log` row.
+
+2. After any gameplay change, run the scripted checks:
+
+   ```sh
+   cargo xtask checks
+   ```
+
+   Every check must show `ok`.
+
+3. For an AI change, record the old code first, then the new code:
+
+   ```sh
+   cargo xtask ai-metrics    # on the old code
+   cargo xtask ai-metrics    # on the new code; prints changes against the first run
+   ```
+
+   Each run is named after the commit, with `-dirty` for uncommitted changes, and replaces an
+   earlier run of the same name. Record the old code from a clean checkout, for example with the
+   change stashed, so the new code's run doesn't replace it.
+
+4. For a map recipe or placement change, build many seeds:
+
+   ```sh
+   cargo xtask map-sweep --seeds 20
+   ```
+
+5. Before a merge, run every check above in one command:
+
+   ```sh
+   cargo xtask regression
+   ```
+
+   Every row must show `ok`. A failed row's notes give its error, and its full output is in
+   `runs/regression/<commit>/<row>.txt`.
+
+For a fair `ai-metrics` comparison:
+
+- Use the same `--seconds`, `--enemies`, `--repeats` and `--speed` for both runs.
+- Trust only large changes. Enemy decisions are random, so two runs of the same code differ.
+- Check which file the changes are against. The command prints its name.
+
+## Remote protocol
+
+The native dev build serves the Bevy Remote Protocol on `127.0.0.1:15702`. It adds `game/...`
+methods to Bevy's built-in `world....` methods.
+
+```sh
+cargo run -- --remote-port 15702
+curl -d '{"jsonrpc":"2.0","id":1,"method":"game/help"}' 127.0.0.1:15702
+```
+
+| Method | Use it to |
+| --- | --- |
+| `game/help` | List every `game/...` method with its params |
+| `game/snapshot` | Read the state: player, enemies, items, menus, map and recent hits |
+| `game/start_recording`, `game/stop_recording` | Take a snapshot at a fixed interval of game time, then read them all |
+| `game/player_input`, `game/key`, `game/click`, `game/ui` | Play: move, aim, attack, press keys and click UI text |
+| `game/load_map`, `game/spawn_enemies`, `game/set_player_health`, `game/give_item` and others | Set up a test |
+| `game/explain` | See how a brain scored each behavior at its last decision |
+| `game/time`, `game/screenshot`, `game/exit` | Control the session |
+
+Use a different `--remote-port` for each game to run several at the same time. The render
+sub-app's server listens a fixed step higher (`RENDER_PORT_OFFSET` in `src/dev/game_args.rs`).
+`--update-while-unfocused` keeps a game at full speed while its window is in the background, and
+`--max-fps <n>` caps its frame rate. The commands below always pass the first, and the second when
+given `--max-fps`.
+
+## playthrough
+
+```
+cargo xtask playthrough [options]
+```
+
+Plays a fixed route: start screen, equip a sword and shield, pause, use and drop items, talk to
+every villager, take the portal, fight two warriors, die and restart. The run stops at the first
+failed step.
+
+**Output:** a table with one row for each step, and a `log` row that fails if the game logged an
+error, a panic or an unexpected warning. In the output folder, a screenshot for each step, the
+`game.log`, and a `<step>_failure.json` snapshot of the game state if a step failed.
+
+## ai-metrics
+
+```
+cargo xtask ai-metrics [options]
+```
+
+Fights each enemy kind against each player script in a test room, empty by default. Measures how
+the enemies moved and fought from snapshots the game records on game time, so how often it
+samples doesn't depend on the game speed. Compares the result with an earlier run. It fails when
+the change is larger than the noise between runs of the same code, or when a behavior stops
+starting.
+
+Record a baseline with `--repeats 9`, so its noise band is wide enough to rarely fail an unchanged
+run. A scenario whose baseline has fewer repeats only marks changes.
+
+**Output:** a table with one row for each kind and script. The columns are the time to notice the
+player, the engaged time, stuck time, reversals, motion switches, actions, hits and damage on the
+player, the mean distance to the player, and kills. Each cell shows its change from the baseline,
+and `!` when the median falls outside the baseline's noise band: the range of its repeats, widened
+on each side by half that range, and at least by a tenth of its middle value.
+
+A second table has one row for each kind and behavior: its share of the kind's time alive and its
+starts per enemy-minute, each with its change from the baseline. Shares are per slot, so a kind's
+shares add up to more than 100%, and a behavior that starts and ends between two snapshots isn't
+counted.
+
+After the tables:
+
+- `band:` lines list each median outside the noise band. Three or more whose baseline has 9
+  repeats of that scenario fail the run. An unchanged run has about one by chance.
+- `coverage:` lines list each behavior that never starts now, though at its baseline rate it would
+  have started at least 5 times. They fail the run. A renamed behavior shows up here too. A kind
+  played with other scripts than in the baseline isn't checked, since its rates would differ.
+- `log:` lines list any error, panic or unexpected warning a game logged. They fail the run.
+
+In the output folder, `<commit>.tsv` with the first table, and a `<commit>` folder with a `.jsonl`
+recording of each run, `repeats.tsv` with every run's values, `behaviors.tsv` with the second
+table, and each game's log.
+
+```sh
+cargo xtask ai-metrics --repeats 9 --output-directory runs/baselines/ai_metrics
+cargo xtask ai-metrics --room AiTestRoomWall --output-directory runs/ai_metrics_wall
+cargo xtask ai-metrics --kinds FireMage --scripts still --baseline runs/ai_metrics/765c134.tsv
+```
+
+## map-sweep
+
+```
+cargo xtask map-sweep [options]
+```
+
+Builds each map recipe with each seed. Flags enemies that try to move but stay in place, which
+usually means that they spawned inside or against a wall.
+
+**Output:** a table with one row for each recipe: maps built, enemy and chest counts, the closest
+enemy to the start, and flagged maps. After it, `log:` lines list any error, panic or unexpected
+warning the game logged, and fail the run if there is one. In the output folder, `sweep.tsv` with
+one row for each map, a screenshot of each flagged map, and the game log.
+
+```sh
+cargo xtask map-sweep --recipes Swamp,FireShrine --seeds 50 --screenshots
+```
+
+## checks
+
+```
+cargo xtask checks [options]
+```
+
+Runs scripted checks of the game's rules in one game, each with a pass or fail answer:
+
+| Check | Passes when |
+| --- | --- |
+| `pause` | Pausing mid-fight freezes game time, every warrior and every hit |
+| `held block` | A Knight Shield held on little mana drains it and drops once it runs out |
+| `committed swing` | Each run of a warrior's swing behavior starts at most one attack |
+| `wind-up lockout` | A warrior knocked back while drinking waits out the lockout before drinking again |
+| `leaks` | After mages and a warrior die, the lights, status effects, hitboxes and action uses are back to their counts before the fight. Dropped loot's glow doesn't count |
+| `corpse` | No hit lands on the player after the one that kills it |
+
+**Output:** a table with one row for each check and its notes, then `log:` lines with any error,
+panic or unexpected warning the game logged. A failed check or a log problem fails the run.
+
+## regression
+
+```
+cargo xtask regression [options]
+```
+
+Runs the gate one row after another, each as its own `xtask` command with its default options:
+`playthrough`, `checks`, `ai-metrics` in `AiTestRoom`, `ai-metrics` in `AiTestRoomWall` (saved to
+`runs/ai_metrics_wall`), and `map-sweep`. A row that fails, panics or can't start doesn't stop the
+rows after it. Pass a baseline recorded with `--repeats 9` to each `ai-metrics` row, so its noise
+band can fail the row. An `ai-metrics` row with no earlier run in its folder has nothing to compare
+against, so it only records and shows `ok`.
+
+**Output:** a table with one row for each gate row: `ok` or `FAILED`, the minutes it took, and
+for a failed row the error it ended with. A failed row fails the gate. In `<commit>/` in the output
+folder, one `<row>.txt` with everything that row printed, and `summary.txt` with the table. Each
+tool also writes its usual output folder.
+
+```sh
+cargo xtask regression --ai-metrics-baseline runs/baselines/ai_metrics/765c134.tsv
+```
+
 # Dev keys and logs
 
 | Key | Builds | Action |
 | --- | --- | --- |
-| F1 | Dev | Opens the AI test arena with a new seed |
-| F2 | Native dev | Spawns 10 enemies of the selected kind at the aim reticle. Shift+F2 selects the next kind |
 | F3 | Dev | Cycles the overlay: off, FPS graph, all diagnostics with sparklines |
 | F4 | Dev, profiling | Logs `hitch marked at <seconds> s` |
 | F5 | Dev | Pauses or resumes game time |
-| F6 | Dev | Opens the next map recipe in file order with a new seed |
-| F7 | Dev | When paused, runs to the next fixed step |
-| F8, F9 | Dev | Halves or doubles game speed, from 1/8x to 8x |
-| F10 | Native dev | Toggles player invincibility |
-| F11 | Native dev | Defeats all enemies |
+| F7 | Dev | When paused, runs one frame of exactly one fixed step |
+| `` ` `` | Dev | Opens or closes the workbench (see below) |
+| 1, 2, 6, 8 | Dev, workbench open | Shows or hides the Sight, Hints, Activity and Physics layers, which stay drawn while the workbench is closed. |
+| Delete | Dev, workbench open | Despawns the selected character |
 
 Dev and profiling builds also log `hitch: ...` for a frame that is at least 3 times the recent
 average and slower than 60 fps.
+
+The workbench has a top bar of time controls and the `game/ai/...` counts, and these panels:
+
+- **Layers** shows or hides each debug layer.
+- **Spawn** picks an enemy kind. While one is picked, clicking the world places that enemy, and
+  holding the button keeps placing more under the mouse.
+- **Player** has an Invincible checkbox that makes the player immune to damage.
+- **World** shows the map's seed, loads any recipe with a new seed, rebuilds or rerolls the
+  current one, and defeats every enemy.
+- **Inspector** opens when you click a character with a brain. It freezes, steps or clears that
+  character's brain, sets its health and mana, defeats it, and shows what its brain is doing.
+
+Dragging any character, the player included, moves it.

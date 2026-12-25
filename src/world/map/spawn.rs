@@ -5,9 +5,14 @@ use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 
 use super::blueprint::{MapBlueprint, PlacementKind};
-use super::tiles::{TileGrid, TileKind, TileRect};
-use super::tiling::tile_appearance;
+use super::ground::{GroundSheets, spawn_ground};
+use super::props::spawn_props;
+use super::sky::spawn_sky;
+use super::tile_appearance::{HAZE_FRAMES, cell_piece, dual_size, haze_piece, mark_piece};
+use super::tiles::{GroundMark, TileGrid, TileKind, TileRect};
 use crate::prelude::*;
+use crate::world::chest::SpawnChests;
+use crate::world::portal::{portal, way_out};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins(TilemapPlugin);
@@ -18,6 +23,8 @@ pub(super) fn plugin(app: &mut App) {
             set_tile_to_world_map_size,
             populate_map_tiles,
             spawn_colliders,
+            spawn_props,
+            spawn_sky,
             spawn_placements,
             transition_to_playing,
         )
@@ -41,8 +48,11 @@ fn populate_map_tiles(
     blueprint: Single<(&MapBlueprint, Entity)>,
     coordinates: Res<TileToWorld>,
     tiles: Res<TileAssets>,
+    ground: Res<GroundSheets>,
+    mut images: ResMut<Assets<Image>>,
 ) {
     let (blueprint, map) = blueprint.into_inner();
+    spawn_ground(&mut commands, map, blueprint, &ground, &mut images);
     spawn_tiles(&mut commands, map, blueprint, &tiles, &coordinates);
 }
 
@@ -54,66 +64,117 @@ fn spawn_tiles(
     coordinates: &TileToWorld,
 ) {
     let _span = info_span!("map::spawn_tiles").entered();
+    let mut layers = MapLayers {
+        commands,
+        map,
+        texture: &tiles.atlas,
+        tile_size: coordinates.tile_size,
+    };
     let map_size = blueprint.map_size();
-    let grid_size: TilemapGridSize = coordinates.tile_size.into();
-    let tilemap_entity = commands.spawn_empty().id();
-    let mut storage = TileStorage::empty(map_size.into());
+    let dual_size = dual_size(map_size);
+    let seed = blueprint.seed;
 
-    for x in 0..map_size.x {
-        for y in 0..map_size.y {
-            let tile_index = IVec2::new(x as i32, y as i32);
-            let Some(tile_kind) = blueprint.tiles.get(tile_index) else {
-                continue;
-            };
-            let Some(appearance) =
-                tile_appearance(&blueprint.tiles, blueprint.seed, tile_index, tile_kind)
-            else {
-                continue;
-            };
+    // Everything here lies over the painted ground (`ground.rs`), which is at z 0. Dual-grid
+    // layers sit on cell corners, so their grid is one larger and, centred like the cell grid,
+    // lands half a tile down-left of it. Draw order rises with z.
+    for (index, mark) in GroundMark::ALL.into_iter().enumerate() {
+        let z = 0.5 + 0.05 * index as f32;
+        layers.spawn("Mark Layer", dual_size, z, None, |corner| {
+            mark_piece(&blueprint.marks, seed, mark, corner)
+        });
+    }
+    layers.spawn("Cell Layer", map_size, 0.7, None, |tile| {
+        cell_piece(&blueprint.tiles, seed, tile)
+    });
+    let haze_animation = Some(HAZE_FRAMES);
+    layers.spawn(
+        "Haze Layer",
+        dual_size,
+        ZLayer::Haze.z(),
+        haze_animation,
+        |corner| haze_piece(&blueprint.haze, corner),
+    );
+}
 
-            let tile_position = TilePos { x, y };
-            // Seeded tint comes from tiling; nothing else varies per tile.
-            let color = appearance
-                .brightness
-                .map_or_else(TileColor::default, |brightness| {
-                    TileColor(Color::srgb(brightness, brightness, brightness))
-                });
-            let tile_entity = commands
-                .spawn((
+/// Haze drift speed, in animation frames per second.
+const HAZE_FRAMES_PER_SECOND: f32 = 3.0;
+
+/// Spawns the map's tilemap layers as children of the map entity.
+struct MapLayers<'a, 'w, 's> {
+    commands: &'a mut Commands<'w, 's>,
+    map: Entity,
+    texture: &'a Handle<Image>,
+    tile_size: TilemapTileSize,
+}
+
+impl MapLayers<'_, '_, '_> {
+    /// Spawns one layer of `size` tiles at height `z`, asking `piece` for each tile's atlas
+    /// slot. With `frames`, each tile cycles through that many consecutive slots. A layer
+    /// with no tiles is skipped.
+    fn spawn(
+        &mut self,
+        name: &'static str,
+        size: UVec2,
+        z: f32,
+        frames: Option<u32>,
+        mut piece: impl FnMut(IVec2) -> Option<u32>,
+    ) {
+        let tilemap_entity = self.commands.spawn_empty().id();
+        let mut storage = TileStorage::empty(size.into());
+        let mut placed = false;
+
+        for x in 0..size.x {
+            for y in 0..size.y {
+                let Some(texture_index) = piece(IVec2::new(x as i32, y as i32)) else {
+                    continue;
+                };
+                let position = TilePos { x, y };
+                let mut tile = self.commands.spawn((
                     Name::new("Tile"),
                     TileBundle {
-                        position: tile_position,
+                        position,
                         tilemap_id: TilemapId(tilemap_entity),
-                        texture_index: TileTextureIndex(appearance.texture_index),
-                        color,
+                        texture_index: TileTextureIndex(texture_index),
                         ..default()
                     },
                     ChildOf(tilemap_entity),
-                ))
-                .id();
-            storage.set(&tile_position, tile_entity);
+                ));
+                if let Some(frames) = frames {
+                    tile.insert(AnimatedTile {
+                        start: texture_index,
+                        end: texture_index + frames,
+                        speed: HAZE_FRAMES_PER_SECOND,
+                    });
+                }
+                storage.set(&position, tile.id());
+                placed = true;
+            }
         }
-    }
 
-    commands.entity(tilemap_entity).insert((
-        Name::new("Tiles"),
-        TilemapBundle {
-            grid_size,
-            size: map_size.into(),
-            storage,
-            map_type: TilemapType::Square,
-            texture: TilemapTexture::Single(tiles.atlas.clone()),
-            tile_size: coordinates.tile_size,
-            anchor: TilemapAnchor::Center,
-            transform: Transform::default(),
-            ..default()
-        },
-        ChildOf(map),
-        // The one exception to "only NextMap::set despawns map pieces": game over clears
-        // the tiles so its screen shows no half-empty map. The map entity itself stays
-        // until the next NextMap::set.
-        DespawnOnExit::<AppState>(AppState::Playing),
-    ));
+        if !placed {
+            self.commands.entity(tilemap_entity).despawn();
+            return;
+        }
+        self.commands.entity(tilemap_entity).insert((
+            Name::new(name),
+            TilemapBundle {
+                grid_size: self.tile_size.into(),
+                size: size.into(),
+                storage,
+                map_type: TilemapType::Square,
+                texture: TilemapTexture::Single(self.texture.clone()),
+                tile_size: self.tile_size,
+                anchor: TilemapAnchor::Center,
+                transform: Transform::from_xyz(0.0, 0.0, z),
+                ..default()
+            },
+            ChildOf(self.map),
+            // The one exception to "only NextMap::set despawns map pieces": game over clears
+            // the tiles so its screen shows no half-empty map. The map entity itself stays
+            // until the next NextMap::set.
+            DespawnOnExit::<AppState>(AppState::Playing),
+        ));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -123,26 +184,62 @@ fn spawn_tiles(
 /// Collider marker for map geometry that is removed when gameplay ends.
 #[derive(Component, Default, Clone)]
 #[require(DespawnOnExit::<AppState>(AppState::Playing))]
-pub struct MapCollider;
+struct MapCollider;
+
+/// A still body that stops walkers, and projectiles and sight too if it is `high`.
+pub(super) fn obstacle(collider: Collider, center: Vec2, high: bool) -> impl Bundle {
+    let layers = if high {
+        CollisionLayers::new(
+            GameCollisionLayer::HighObstacle,
+            GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
+        )
+    } else {
+        CollisionLayers::new(
+            GameCollisionLayer::LowObstacle,
+            GameCollisionLayer::LOW_OBSTACLE_FILTERS,
+        )
+    };
+    (
+        MapCollider,
+        RigidBody::Static,
+        collider,
+        layers,
+        Transform::from_translation(center.extend(ZLayer::OnGround.z())),
+    )
+}
 
 fn spawn_colliders(
     mut commands: Commands,
     blueprint: Single<&MapBlueprint>,
     coordinates: Res<TileToWorld>,
 ) {
+    fence_map(&mut commands, coordinates.world_size());
     for rect in derive_collider_rects(&blueprint.tiles) {
         let (position, size) = coordinates.tile_rectangle_to_world_rectangle(rect);
 
-        commands.spawn_scene(bsn! {
-            MapCollider
-            ~RigidBody::Static
-            ~Collider::rectangle(size.x, size.y)
-            Transform::from_xyz(position.x, position.y, {ZLayer::OnGround.z()})
-            ~CollisionLayers::new(
-                GameCollisionLayer::HighObstacle,
-                GameCollisionLayer::HIGH_OBSTACLE_FILTERS,
-            )
-        });
+        commands.spawn(obstacle(
+            Collider::rectangle(size.x, size.y),
+            position,
+            true,
+        ));
+    }
+}
+
+/// Walls just past the map's edges, so roads and rivers can run right up to them.
+fn fence_map(commands: &mut Commands, map: Vec2) {
+    let thickness = TILE_SIZE as f32;
+    let reach = (map + thickness) / 2.0;
+    for (position, size) in [
+        (Vec2::new(-reach.x, 0.0), Vec2::new(thickness, map.y)),
+        (Vec2::new(reach.x, 0.0), Vec2::new(thickness, map.y)),
+        (Vec2::new(0.0, -reach.y), Vec2::new(map.x, thickness)),
+        (Vec2::new(0.0, reach.y), Vec2::new(map.x, thickness)),
+    ] {
+        commands.spawn(obstacle(
+            Collider::rectangle(size.x, size.y),
+            position,
+            true,
+        ));
     }
 }
 
@@ -226,7 +323,6 @@ fn spawn_placements(
 ) -> Result {
     let mut player_transform = player.single_mut()?;
     let mut enemies = Vec::new();
-    let mut npcs = Vec::new();
     let mut chests = Vec::new();
 
     for placement in &blueprint.placements {
@@ -243,24 +339,22 @@ fn spawn_placements(
                     kind: *enemy_kind,
                 });
             }
-            PlacementKind::Npc(npc_kind) => {
-                npcs.push(NpcSpawn {
-                    position: world_spawn_position,
-                    kind: *npc_kind,
-                });
-            }
+            // `spawn_props` puts the villager who does this work here.
+            PlacementKind::Npc(_) => {}
             PlacementKind::Chest => chests.push(world_spawn_position),
             PlacementKind::Exit => {
-                commands.spawn_scene(portal(&sprites, world_spawn_position));
+                // Maps dressed with props show their own way out: a dock, a broken gate.
+                if blueprint.props.is_empty() {
+                    commands.spawn_scene(portal(&sprites, world_spawn_position));
+                } else {
+                    commands.spawn_scene(way_out(world_spawn_position));
+                }
             }
         }
     }
 
     if !enemies.is_empty() {
         commands.trigger(SpawnEnemies(enemies));
-    }
-    if !npcs.is_empty() {
-        commands.trigger(SpawnNpcs(npcs));
     }
     if !chests.is_empty() {
         commands.trigger(SpawnChests(chests));
@@ -273,7 +367,7 @@ fn spawn_placements(
 // ---------------------------------------------------------------------------
 
 /// Largest map width or height, in tiles, that recipe validation accepts.
-pub const MAX_MAP_TILES: u32 = 256;
+pub(super) const MAX_MAP_TILES: u32 = 256;
 /// Width and height of a square map tile, in world units.
 pub const TILE_SIZE: u32 = 32;
 
@@ -300,8 +394,13 @@ impl TileToWorld {
         self.tile_size.into()
     }
 
+    /// Width and height of the map, in world units.
+    pub fn world_size(&self) -> Vec2 {
+        self.units_per_tile() * self.map_size.as_vec2()
+    }
+
     fn bottom_left_offset(&self) -> Vec2 {
-        self.units_per_tile() * self.map_size.as_vec2() * -0.5
+        self.world_size() * -0.5
     }
 
     /// Returns the tile containing a world-space position, or `None` outside the map.

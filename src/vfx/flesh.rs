@@ -1,0 +1,248 @@
+//! What blows do to the picture of a fighter: it shudders while time stands still, bends away from
+//! the blow, and carries its wounds, which open and run as its health goes.
+//!
+//! The shader does all of it on the sprite as it is, so no sheet needs a wounded version. The flash
+//! of a hit is the sprite's own color, laid over the result. Fighters nobody has hurt share one
+//! [`Flesh`]; a hurt one has its own.
+
+use bevy::asset::embedded_asset;
+use bevy::prelude::*;
+use bevy::render::render_resource::{AsBindGroup, ShaderType};
+use bevy::shader::ShaderRef;
+
+use super::blood::{Dripping, Filling, bleeding};
+use crate::prelude::*;
+use crate::tuning::PLAYER_GORE;
+
+pub(super) fn plugin(app: &mut App) {
+    embedded_asset!(app, "flesh.wesl");
+    app.add_plugins(SpriteMaterialPlugin::<Flesh>::default())
+        .init_resource::<Unhurt>()
+        .add_systems(Update, show_wounds.in_set(VfxSystems::Tint))
+        .add_observer(on_fighter_added)
+        .add_observer(on_blow_landed);
+}
+
+/// How the shader shows a body. Only whole [`Vec4`]s, which `WebGL2` needs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
+struct Look {
+    /// Lean of the head, how far the body is pressed down, and its shudder, in pixels.
+    bend: Vec4,
+    /// How bad its wounds are, from 0 to 1, a number that decides where they are, and where in
+    /// the picture the trunk of a body on the ground lies.
+    wounds: Vec4,
+    dark: Vec4,
+    middle: Vec4,
+    light: Vec4,
+}
+
+#[derive(Asset, AsBindGroup, TypePath, Clone, Debug, Default)]
+struct Flesh {
+    #[uniform(20)]
+    look: Look,
+}
+
+impl MaterialExtension2d for Flesh {
+    fn fragment_shader() -> Option<ShaderRef> {
+        Some("embedded://baba_yaga/vfx/flesh.wesl".into())
+    }
+}
+
+/// The [`Flesh`] of everyone unharmed.
+#[derive(Resource)]
+struct Unhurt(Handle<Flesh>);
+
+impl FromWorld for Unhurt {
+    fn from_world(world: &mut World) -> Self {
+        Self(world.resource_mut::<Assets<Flesh>>().add(Flesh::default()))
+    }
+}
+
+/// The state of a fighter's body on screen.
+#[derive(Component, Clone, Copy, Debug)]
+struct Wounds {
+    /// How bad they look; runs after what its health says, so that blood runs down.
+    shown: f32,
+    seed: f32,
+    recoil: Option<Recoil>,
+    look: Look,
+}
+
+/// A blow being felt.
+#[derive(Clone, Copy, Debug)]
+struct Recoil {
+    direction: Vec2,
+    is_hard: bool,
+    /// Real seconds since the blow, and those of them since time went on.
+    age: f32,
+    loose: f32,
+}
+
+/// How far a body bends and is pressed down after a blow, frame by frame of [`BEND_SECONDS`].
+const LEAN: [f32; 6] = [3.0, 4.0, 3.0, 2.0, 1.0, 0.0];
+const PRESS: [f32; 6] = [2.0, 3.0, 2.0, 1.0, 0.0, 0.0];
+const BEND_SECONDS: f32 = 0.034;
+/// Seconds for one shudder to one side.
+const SHUDDER_SECONDS: f32 = 0.032;
+/// How fast a wound opens to what the health says, per second.
+const OPENS: f32 = 0.55;
+const OPENS_DYING: f32 = 4.0;
+/// Steps in which it does.
+const STEPS: f32 = 40.0;
+
+impl Recoil {
+    /// Lean, press and shudder in whole pixels; `None` once it is over.
+    fn bend(&self) -> Option<Vec4> {
+        let step = (self.loose / BEND_SECONDS) as usize;
+        let (lean, press) = (LEAN.get(step)?, PRESS.get(step)?);
+        let shudder = if self.loose > 0.0 {
+            Vec2::ZERO
+        } else {
+            let is_back = !((self.age / SHUDDER_SECONDS) as u32).is_multiple_of(2);
+            let throw = if self.is_hard { 2.0 } else { 1.0 };
+            (self.direction * if is_back { -throw } else { throw }).round()
+        };
+        let lean = (lean * self.direction.x).round();
+        let press = if self.is_hard { *press } else { press - 1.0 };
+        // The picture's y goes down.
+        Some(Vec4::new(lean, press.max(0.0), shudder.x, -shudder.y))
+    }
+}
+
+fn on_fighter_added(added: On<Add<Health>>, mut commands: Commands, unhurt: Res<Unhurt>) {
+    commands.entity(added.entity).insert((
+        SpriteMaterial(unhurt.0.clone()),
+        Dripping::default(),
+        Wounds {
+            shown: 0.0,
+            seed: rand::random_range(0.0f32..100.0).floor(),
+            recoil: None,
+            look: Look::default(),
+        },
+    ));
+}
+
+fn on_blow_landed(hit: On<DamageDealt>, mut fighters: Query<(&mut Wounds, &Health)>) {
+    if let (Some(impact), Some(direction), Ok((mut wounds, health))) =
+        (hit.impact, hit.direction, fighters.get_mut(hit.entity))
+    {
+        wounds.recoil = Some(Recoil {
+            direction,
+            is_hard: impact.is_heavy || health.is_dead(),
+            age: 0.0,
+            loose: 0.0,
+        });
+    }
+}
+
+fn show_wounds(
+    real_time: Res<Time<Real>>,
+    time: Res<Time>,
+    hit_stop: Res<HitStop>,
+    unhurt: Res<Unhurt>,
+    mut materials: ResMut<Assets<Flesh>>,
+    mut fighters: Query<(
+        &mut Wounds,
+        &mut SpriteMaterial<Flesh>,
+        Option<&Health>,
+        Option<&EnemyKind>,
+        Option<&Corpse>,
+        &Sprite,
+    )>,
+    layouts: Res<Assets<TextureAtlasLayout>>,
+) {
+    for (mut wounds, mut material, health, kind, corpse, sprite) in &mut fighters {
+        // The dying keep the wounds they have; the player's health is gone by then.
+        let worst = if kind.is_some() { 1.0 } else { PLAYER_GORE };
+        let fraction = health.map_or(0.0, |health| health.fraction().unwrap_or(1.0));
+        let wanted = bleeding(fraction) * worst;
+        // All its wounds are open when a body hits the ground, and nothing changes after.
+        let pace = if corpse.is_some() { OPENS_DYING } else { OPENS };
+        let step = pace * time.delta_secs();
+        let trunk = corpse
+            .filter(|corpse| corpse.has_landed())
+            .and_then(|corpse| {
+                let cell = sprite
+                    .texture_atlas
+                    .as_ref()?
+                    .texture_rect(&layouts)?
+                    .size();
+                let trunk = corpse.trunk();
+                Some(cell.as_vec2() / 2.0 + Vec2::new(trunk.x, -trunk.y))
+            });
+        let mut next = *wounds;
+        next.shown = wanted.clamp(next.shown - step, next.shown + step);
+        let bend = next.recoil.as_mut().and_then(|recoil| {
+            recoil.age += real_time.delta_secs();
+            if !hit_stop.is_active() {
+                recoil.loose += real_time.delta_secs();
+            }
+            recoil.bend()
+        });
+        if bend.is_none() {
+            next.recoil = None;
+        }
+        next.look = Look::new(
+            bend.unwrap_or_default(),
+            &next,
+            trunk.unwrap_or_default(),
+            Filling::of(kind),
+        );
+        let has_changed = next.look != wounds.look;
+        if next.shown.to_bits() != wounds.shown.to_bits() || next.recoil.is_some() || has_changed {
+            *wounds = next;
+        }
+        if !has_changed {
+            continue;
+        }
+        if material.0 == unhurt.0 {
+            material.0 = materials.add(Flesh { look: next.look });
+        } else if let Some(mut flesh) = materials.get_mut(&material.0) {
+            flesh.look = next.look;
+        }
+    }
+}
+
+impl Look {
+    fn new(bend: Vec4, wounds: &Wounds, trunk: Vec2, filling: Filling) -> Self {
+        let shown = (wounds.shown * STEPS).ceil() / STEPS;
+        if shown <= 0.0 && bend == Vec4::ZERO {
+            return Self::default();
+        }
+        let [dark, middle, light] = match filling {
+            Filling::Blood => [0x32_0006, 0x6C_000D, 0xA6_0011],
+            Filling::Ichor => [0x0C_0A0E, 0x20_1A21, 0x3B_3237],
+            Filling::Bat => [0x13_0B1C, 0x13_0B1C, 0x33_223E],
+        }
+        .map(|color| Color::srgb_u32(color).to_linear().to_vec4());
+        Self {
+            bend,
+            wounds: Vec4::new(shown, wounds.seed, trunk.x, trunk.y),
+            dark,
+            middle,
+            light,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_body_shudders_in_place_then_bends_back_up() {
+        let mut recoil = Recoil {
+            direction: Vec2::X,
+            is_hard: false,
+            age: 0.0,
+            loose: 0.0,
+        };
+        let there = recoil.bend().expect("just hit");
+        recoil.age = SHUDDER_SECONDS * 1.5;
+        let back = recoil.bend().expect("still frozen");
+        assert!((there.z + back.z).abs() < 0.1, "to and fro");
+        assert!(there.z.abs() > 0.5, "by a pixel or more");
+        recoil.loose = 1.0;
+        assert_eq!(recoil.bend(), None, "stands again");
+    }
+}

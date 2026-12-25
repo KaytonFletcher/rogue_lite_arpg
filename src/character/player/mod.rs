@@ -1,25 +1,21 @@
-mod aim;
-mod death;
+mod action_bar;
+mod hud_fade;
 mod input;
 mod interact;
-mod level;
-mod movement;
-mod overlay;
 mod progression;
 mod spawn;
-mod stats;
-
-pub mod prelude {
-    pub use super::aim::PlayerAim;
-    pub use super::interact::{InteractionZone, PlayerInteraction, PlayerInteractionRadius};
-    pub use super::progression::GameProgress;
-    pub use super::{Player, PlayerStats, Stat};
-}
+mod status_bars;
 
 use avian2d::prelude::*;
 use bevy::prelude::*;
 
-pub use self::stats::{PlayerStats, Stat};
+#[cfg(feature = "dev")]
+pub use self::input::CombatControls;
+pub use self::input::PlayerAim;
+#[cfg(feature = "dev_native")]
+pub use self::input::{PlayerMovement, UseMainhand, UseOffhand, place_player_aim};
+pub use self::interact::{InteractionZone, PlayerInteraction, PlayerInteractionRadius};
+pub use self::progression::{Attribute, GameProgress, PlayerAttributes};
 use crate::character::Character;
 use crate::prelude::*;
 
@@ -28,14 +24,13 @@ const PLAYER_LEVEL_REQUIREMENT_MULTIPLIER: f32 = 2.0;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
-        aim::plugin,
-        death::plugin,
+        action_bar::plugin,
+        hud_fade::plugin,
         input::plugin,
         interact::plugin,
-        level::plugin,
-        movement::plugin,
-        overlay::plugin,
         progression::plugin,
+        spawn::plugin,
+        status_bars::plugin,
     ));
 
     // Player spawn
@@ -43,7 +38,7 @@ pub(super) fn plugin(app: &mut App) {
         OnEnter(AppState::SpawnPlayer),
         (
             spawn::spawn_player,
-            overlay::spawn_player_overlay,
+            status_bars::spawn_player_overlay,
             spawn::transition_to_create_hub,
         )
             .chain(),
@@ -63,6 +58,7 @@ pub(super) fn plugin(app: &mut App) {
     // Double the mass of npcs/enemies so the player can push them around more
     Mass(100.0),
     IFrames,
+    Combo,
     Purse
 )]
 pub struct Player {

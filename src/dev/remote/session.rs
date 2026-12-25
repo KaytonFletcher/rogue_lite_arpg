@@ -1,0 +1,114 @@
+use bevy::prelude::*;
+use bevy::remote::{BrpError, BrpResult};
+use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::capture::Lockstep;
+use super::methods::{debug_name, parse_params};
+use crate::dev::ControlTime;
+use crate::prelude::*;
+
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "remote method handlers return `BrpResult`"
+)]
+pub(super) fn start_game(
+    In(_): In<Option<Value>>,
+    app_state: Res<State<AppState>>,
+    mut next_app_state: ResMut<NextState<AppState>>,
+) -> BrpResult {
+    if *app_state.get() == AppState::StartScreen {
+        next_app_state.set(AppState::AssetLoading);
+    }
+
+    Ok(json!({ "state": debug_name(app_state.get()) }))
+}
+
+#[derive(Deserialize)]
+struct LoadMapParams {
+    recipe: String,
+    seed: Option<u64>,
+}
+
+pub(super) fn load_map(In(params): In<Option<Value>>, mut next_map: NextMap) -> BrpResult {
+    let LoadMapParams { recipe, seed } = parse_params(params)?;
+
+    next_map
+        .set(MapRequest::Named { recipe, seed })
+        .map_err(BrpError::internal)?;
+
+    Ok(Value::Null)
+}
+
+#[derive(Deserialize)]
+struct TimeParams {
+    paused: Option<bool>,
+    speed: Option<f32>,
+}
+
+pub(super) fn control_time(
+    In(params): In<Option<Value>>,
+    virtual_time: Res<Time<Virtual>>,
+    pause_state: Res<State<PauseState>>,
+    dev_pause_state: Res<DevPauseState>,
+    mut time_requests: MessageWriter<ControlTime>,
+) -> BrpResult {
+    let TimeParams { paused, speed } = parse_params(params)?;
+
+    match paused {
+        Some(true) => {
+            time_requests.write(ControlTime::Pause);
+        }
+        Some(false) => {
+            time_requests.write(ControlTime::Resume);
+        }
+        None => {}
+    }
+    if let Some(speed) = speed {
+        time_requests.write(ControlTime::SetSpeed { speed });
+    }
+
+    let is_dev_paused = paused.unwrap_or(*dev_pause_state != DevPauseState::Running);
+    Ok(json!({
+        "time": virtual_time.elapsed_secs(),
+        "paused": is_dev_paused || *pause_state.get() == PauseState::Paused,
+        "speed": speed.map_or(virtual_time.relative_speed(), ControlTime::clamp_speed),
+    }))
+}
+
+#[derive(Deserialize)]
+struct ScreenshotParams {
+    path: String,
+}
+
+pub(super) fn take_screenshot(
+    In(params): In<Option<Value>>,
+    mut commands: Commands,
+    lockstep: Option<ResMut<Lockstep>>,
+) -> BrpResult {
+    let ScreenshotParams { path } = parse_params(params)?;
+
+    if let Some(mut lockstep) = lockstep {
+        lockstep.screenshot_path = Some(path);
+        return Ok(Value::Null);
+    }
+    commands
+        .spawn(Screenshot::primary_window())
+        .observe(save_to_disk(path));
+
+    Ok(Value::Null)
+}
+
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "remote method handlers return `BrpResult`"
+)]
+pub(super) fn exit_game(
+    In(_): In<Option<Value>>,
+    mut app_exit: MessageWriter<AppExit>,
+) -> BrpResult {
+    app_exit.write(AppExit::Success);
+
+    Ok(Value::Null)
+}

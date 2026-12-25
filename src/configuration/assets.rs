@@ -1,4 +1,6 @@
+use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy_asset_loader::prelude::*;
 
 use crate::prelude::*;
@@ -10,8 +12,8 @@ pub(super) fn plugin(app: &mut App) {
             .load_collection::<SpriteAssets>()
             .load_collection::<SpriteSheetLayouts>()
             .load_collection::<TileAssets>()
-            .load_collection::<Shadows>()
-            .load_collection::<GameIcons>(),
+            .load_collection::<PropAssets>()
+            .load_collection::<Shadows>(),
     );
 }
 
@@ -21,6 +23,22 @@ pub struct SpriteSheetLayouts {
     pub player: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 64, columns = 13, rows = 21))]
     pub enemy: Handle<TextureAtlasLayout>,
+    /// Every character sheet `tools/sprites/sheet34.py` packs.
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 13))]
+    pub three_quarter: Handle<TextureAtlasLayout>,
+    /// Blade smears: 3 frames by 4 directions for each of 3 fighters and the knight's heavy blow
+    /// (`tools/sprites/draw_fx.py`).
+    #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 3, rows = 16))]
+    pub sword_swing: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 16, tile_size_y = 16, columns = 16, rows = 9))]
+    pub stains: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 32, columns = 7, rows = 12))]
+    pub pools: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 48, columns = 3, rows = 8))]
+    pub impact: Handle<TextureAtlasLayout>,
+    /// Copper, silver and gold, each with a glint of 4 frames.
+    #[asset(texture_atlas_layout(tile_size_x = 10, tile_size_y = 10, columns = 4, rows = 3))]
+    pub coins: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(
         tile_size_x = 40,
         tile_size_y = 32,
@@ -43,10 +61,6 @@ pub struct SpriteSheetLayouts {
         offset_y = 8,
     ))]
     pub chest: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 32, tile_size_y = 64, columns = 8, rows = 1))]
-    pub flame_vfx: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 100, tile_size_y = 100, columns = 10, rows = 1))]
-    pub spell_effect: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 32, tile_size_y = 32, columns = 4, rows = 1))]
     pub shield: Handle<TextureAtlasLayout>,
 }
@@ -54,16 +68,33 @@ pub struct SpriteSheetLayouts {
 /// Holds the shared tile atlas used by the map renderer.
 #[derive(AssetCollection, Resource)]
 pub struct TileAssets {
-    /// Handle to the organized grid atlas (10-tile rows with blank separators)
-    /// containing every map tile variant, wall piece, and bank transition.
+    /// The 16-column map atlas: mark and haze pieces, wall pieces and wood floors. Built by
+    /// `tools/tileset/build_atlas.py`; `tile_appearance.rs` holds the layout.
     #[asset(path = "tilesets/tile_atlas.png")]
     pub atlas: Handle<Image>,
 }
 
+/// Prop sheets built by `tools/art/pack_props.py`; `config/props.ron` holds their layout.
+#[derive(AssetCollection, Resource)]
+pub struct PropAssets {
+    /// The village's muted colors, and the villagers.
+    #[asset(path = "props/home.png")]
+    pub home: Handle<Image>,
+    /// The same drawings half drained of color.
+    #[asset(path = "props/faded.png")]
+    pub faded: Handle<Image>,
+    /// Gothic redraws for ash ground.
+    #[asset(path = "props/war.png")]
+    pub war: Handle<Image>,
+    /// Ground shadows of every prop, read on the CPU to bake one shadow layer per map.
+    #[asset(path = "props/shadows.png")]
+    pub shadows: Handle<Image>,
+}
+
 #[derive(AssetCollection, Resource)]
 pub struct SpriteAssets {
-    #[asset(path = "coin.png")]
-    pub gold_coin: Handle<Image>,
+    #[asset(path = "items/coins.png")]
+    pub coins: Handle<Image>,
     #[asset(path = "items/tome_of_healing.png")]
     pub tome_of_healing: Handle<Image>,
     #[asset(path = "items/knight_shield.png")]
@@ -90,78 +121,99 @@ pub struct SpriteAssets {
     pub run_start_door: Handle<Image>,
     #[asset(path = "chests.png")]
     pub chests_sprite_sheet: Handle<Image>,
-    #[asset(path = "vfx/flame.png")]
-    pub flame: Handle<Image>,
     #[asset(path = "vfx/grounded_ice.png")]
     pub grounded_ice: Handle<Image>,
-    #[asset(path = "vfx/tome_of_healing_effect.png")]
-    pub tome_of_healing_effect: Handle<Image>,
-    #[asset(path = "player/player_sprite_sheet.png")]
-    pub player_sprite_sheet: Handle<Image>,
+    /// The smear a blade leaves, by fighter and direction.
+    #[asset(path = "vfx/sword_swing.png")]
+    pub sword_swing: Handle<Image>,
+    /// Drops, splats, smears and scraps on the ground (`tools/sprites/draw_blood.py`).
+    #[asset(path = "vfx/stains.png")]
+    pub stains: Handle<Image>,
+    /// What runs out from under a body.
+    #[asset(path = "vfx/pools.png")]
+    pub pools: Handle<Image>,
+    /// The star where a blade bites.
+    #[asset(path = "vfx/impact.png")]
+    pub impact: Handle<Image>,
+    #[asset(path = "player/knight_unarmed.png")]
+    pub knight_unarmed_sprite_sheet: Handle<Image>,
+    #[asset(path = "player/knight_sword_34.png")]
+    pub knight_sword_sprite_sheet: Handle<Image>,
+    #[asset(path = "player/knight_axe.png")]
+    pub knight_axe_sprite_sheet: Handle<Image>,
+    #[asset(path = "player/knight_staff.png")]
+    pub knight_staff_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/ice_mage_enemy.png")]
     pub ice_mage_enemy_sprite_sheet: Handle<Image>,
-    #[asset(path = "enemies/warrior_enemy.png")]
-    pub warrior_enemy_sprite_sheet: Handle<Image>,
+    #[asset(path = "enemies/warrior_34.png")]
+    pub warrior_sprite_sheet: Handle<Image>,
+    #[asset(path = "enemies/risen_34.png")]
+    pub risen_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/fire_mage_enemy.png")]
     pub fire_mage_enemy_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/bat.png")]
     pub bat_enemy_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/shop_keeper.png")]
-    pub shop_keeper_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/game_guide.png")]
-    pub game_guide_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/stat_trainer.png")]
-    pub stat_trainer_sprite_sheet: Handle<Image>,
-}
-
-#[derive(AssetCollection, Resource)]
-pub struct GameIcons {
-    #[asset(path = "icons/equip_marker.png")]
-    pub equip: Handle<Image>,
-    #[asset(path = "icons/potion.png")]
-    pub potion: Handle<Image>,
-    #[asset(path = "icons/spell-book.png")]
-    pub spell_book: Handle<Image>,
-    #[asset(path = "icons/sword-brandish.png")]
-    pub melee: Handle<Image>,
-    #[asset(path = "icons/wizard-staff.png")]
-    pub staff: Handle<Image>,
 }
 
 #[derive(AssetCollection, Resource)]
 pub struct Shadows {
-    pub character: ShadowMesh<14, 6>,
-    pub color: ShadowColor,
+    pub character: FootShadow,
 }
 
-pub struct ShadowMesh<const W: u16, const H: u16> {
-    pub handle: Handle<Mesh>,
+/// A picture made in code from rows of RGBA pixels.
+pub fn pixel_image(size: UVec2, pixels: Vec<u8>) -> Image {
+    Image::new(
+        Extent3d {
+            width: size.x,
+            height: size.y,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
 }
 
-impl<const W: u16, const H: u16> FromWorld for ShadowMesh<W, H> {
-    fn from_world(world: &mut World) -> Self {
-        let mut meshes = world
-            .get_resource_mut::<Assets<Mesh>>()
-            .expect("Assets<Mesh> exists before asset collections load");
-        Self {
-            handle: meshes.add(Ellipse {
-                half_size: Vec2::new(f32::from(W), f32::from(H)),
-            }),
-        }
+/// The soft shadow at a walker's feet: an ellipse smeared down and to the right, the way every
+/// shadow in the world falls.
+pub struct FootShadow {
+    pub handle: Handle<Image>,
+}
+
+impl FootShadow {
+    pub const SIZE: UVec2 = UVec2::new(30, 14);
+    /// The feet's pixel in the picture, from its top left.
+    pub const FEET: Vec2 = Vec2::new(8.0, 4.0);
+    const COLOR: [u8; 4] = [6, 10, 18, 77];
+
+    /// Whether the shadow covers this pixel: the foot ellipse, slid one across for every half
+    /// down and shrinking on the way.
+    fn covers(x: i32, y: i32) -> bool {
+        (0..=11).any(|step| {
+            let shrink = 1.0 - step as f32 * 0.025;
+            let across = (x - 8 - step) as f32 / (7.4 * shrink);
+            let down = (y - 3 - step / 2) as f32 / (2.5 * shrink);
+            across * across + down * down < 1.0
+        })
+    }
+
+    fn draw() -> Image {
+        let pixels = (0..Self::SIZE.y as i32)
+            .flat_map(|y| (0..Self::SIZE.x as i32).map(move |x| Self::covers(x, y)))
+            .flat_map(|covered| if covered { Self::COLOR } else { [0; 4] })
+            .collect();
+        pixel_image(Self::SIZE, pixels)
     }
 }
 
-pub struct ShadowColor {
-    pub handle: Handle<ColorMaterial>,
-}
-
-impl FromWorld for ShadowColor {
+impl FromWorld for FootShadow {
     fn from_world(world: &mut World) -> Self {
-        let mut colors = world
-            .get_resource_mut::<Assets<ColorMaterial>>()
-            .expect("Assets<ColorMaterial> exists before asset collections load");
+        let mut images = world
+            .get_resource_mut::<Assets<Image>>()
+            .expect("Assets<Image> exists before asset collections load");
         Self {
-            handle: colors.add(Color::srgba(0.0, 0.0, 0.0, 0.6)),
+            handle: images.add(Self::draw()),
         }
     }
 }

@@ -7,29 +7,37 @@ use bevy::prelude::*;
 #[cfg(feature = "dev_tools")]
 use clap::Parser;
 
+mod action;
 mod animation;
 mod character;
 mod combat;
 mod configuration;
 #[cfg(feature = "dev_tools")]
 mod dev;
+mod interval;
 mod items;
 mod lifespan;
 mod menu;
+mod source;
+mod tuning;
 mod ui;
+mod vfx;
 mod world;
 
 pub mod prelude {
-    pub use super::animation::{AnimationData, AnimationIndices, AnimationTimer};
+    pub use super::action::prelude::*;
+    pub use super::animation::{AnimationIndices, AnimationTimer, atlas_sprite};
     pub use super::character::prelude::*;
     pub use super::combat::prelude::*;
     pub use super::configuration::prelude::*;
     #[cfg(feature = "dev_tools")]
     pub use super::dev::prelude::*;
     pub use super::items::prelude::*;
-    pub use super::lifespan::{Lifespan, despawn_all, schedule_component_removal};
+    pub use super::lifespan::{Lifespan, despawn_all};
     pub use super::menu::prelude::*;
+    pub use super::source::{Cooldown, Reach};
     pub use super::ui::prelude::*;
+    pub use super::vfx::prelude::*;
     pub use super::world::prelude::*;
 }
 
@@ -59,7 +67,14 @@ fn plugin(app: &mut App) {
     ));
 
     // Entity systems
-    app.add_plugins((world::plugin, items::plugin, character::plugin));
+    app.add_plugins((
+        world::plugin,
+        items::plugin,
+        action::plugin,
+        character::plugin,
+    ));
+
+    app.add_plugins(vfx::plugin);
 
     // UI
     app.add_plugins((ui::plugin, menu::plugin));

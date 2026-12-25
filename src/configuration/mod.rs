@@ -13,15 +13,19 @@ use bevy_firefly::prelude::FireflyPlugin;
 use bevy_tweening::TweeningPlugin;
 
 pub mod prelude {
-    pub use super::assets::{GameIcons, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets};
+    pub use super::assets::{
+        PropAssets, Shadows, SpriteAssets, SpriteSheetLayouts, TileAssets, pixel_image,
+    };
     pub use super::physics::GameCollisionLayer;
     pub use super::schedule::{
-        AppState, InGameSystems, MainSystems, PauseState, PlayingState, Restart, SimulationSystems,
-        VfxSystems,
+        AppState, DevPauseState, InGameSystems, MainSystems, PauseState, PlayingState, Restart,
+        SimulationSystems, VfxSystems,
     };
     #[cfg(feature = "dev")]
-    pub use super::view::draw_camera_debug_gizmos;
-    pub use super::view::{CHARACTER_FEET_POS_OFFSET, YSort, ZLayer, point_light, shadow};
+    pub use super::view::CameraGizmos;
+    pub use super::view::{
+        CHARACTER_FEET_POS_OFFSET, CameraShake, GroundShadow, YSort, ZLayer, point_light, shadow,
+    };
 }
 
 pub(super) fn plugin(app: &mut App) {

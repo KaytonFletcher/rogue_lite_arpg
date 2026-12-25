@@ -3,10 +3,10 @@
 
 mod assignment;
 mod behavior;
-mod explanation;
 mod scoring;
 
-pub use self::assignment::assign_behaviors_to_slots;
-pub use self::behavior::{Behavior, BrainDefinition, CommitPolicy, validate_brain};
-pub use self::explanation::{BehaviorScoreExplanation, explain_behavior};
-pub use self::scoring::{Consideration, Curve, Interval, ScoreMapping};
+pub(super) use self::assignment::{Availability, assign_behaviors_to_slots};
+pub(super) use self::behavior::validate_brain;
+pub use self::behavior::{Behavior, BrainDefinition, BrainVocabulary, CommitPolicy};
+pub use self::scoring::{BehaviorScoreExplanation, Consideration, Curve};
+pub(super) use self::scoring::{ScoreMapping, explain_behavior, has_absent_input};

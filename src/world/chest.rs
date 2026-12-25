@@ -16,7 +16,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 #[derive(Event, Debug)]
-pub struct SpawnChests(pub Vec<Vec2>);
+pub(super) struct SpawnChests(pub(super) Vec<Vec2>);
 
 #[derive(Component, Default, Clone)]
 #[require(YSort::from_offset(BOTTOM_OF_CHEST), DespawnOnExit::<AppState>(AppState::Playing))]
@@ -60,6 +60,7 @@ fn chest(
     );
     bsn! {
         Chest
+        Name::new("Chest")
         template(move |_| Ok(sprite.clone()))
         Anchor(Vec2::new(-0.18, 0.0))
         ~{AnimationIndices::OneShot(0..=8)}

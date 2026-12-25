@@ -1,12 +1,14 @@
+use std::any::TypeId;
+
 use bevy::camera::ScalingMode;
-use bevy::color::palettes::tailwind::BLUE_300;
+use bevy::camera::visibility::{VisibilitySystems, VisibleEntities};
 #[cfg(feature = "dev")]
-use bevy::color::palettes::{basic::RED, css::BLUE, tailwind::PURPLE_700};
+use bevy::color::palettes::tailwind::{ROSE_400, SKY_400, SLATE_500};
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 use bevy_firefly::prelude::{Falloff, FireflyConfig, LightCore, LightmapSize, PointLight2d};
 
-use super::assets::Shadows;
+use super::assets::{FootShadow, Shadows};
 use crate::prelude::*;
 
 pub const CHARACTER_FEET_POS_OFFSET: f32 = -24.0;
@@ -14,6 +16,7 @@ pub const CHARACTER_FEET_POS_OFFSET: f32 = -24.0;
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(Startup, camera.spawn());
     app.init_resource::<IntegerScale>();
+    app.init_resource::<CameraShake>();
     app.add_systems(Update, fit_integer_scale);
 
     // avian recommendeds ordering camera following logic in PostUpdate after transform prop
@@ -22,8 +25,33 @@ pub(super) fn plugin(app: &mut App) {
         follow_player_with_camera.before(TransformSystems::Propagate),
     );
 
+    app.add_systems(
+        PostUpdate,
+        list_visible_lights
+            .after(VisibilitySystems::CheckVisibility)
+            .before(VisibilitySystems::MarkNewlyHiddenEntitiesInvisible),
+    );
+
     app.add_systems(FixedUpdate, ysort_transforms.in_set(MainSystems::InGame));
+
+    #[cfg(feature = "dev")]
+    app.insert_gizmo_config(
+        CameraGizmos,
+        GizmoConfig {
+            enabled: false,
+            ..default()
+        },
+    )
+    .add_systems(
+        Update,
+        draw_camera_debug_gizmos.in_set(InGameSystems::HudOverlay),
+    );
 }
+
+/// The gizmo group of the camera's debug drawing.
+#[cfg(feature = "dev")]
+#[derive(GizmoConfigGroup, Default, Reflect)]
+pub struct CameraGizmos;
 
 #[derive(Component, Clone)]
 pub struct YSort {
@@ -54,6 +82,17 @@ impl YSort {
             ..default()
         }
     }
+
+    /// Moves it `depth` further back than things standing at the same height.
+    pub fn sink(&mut self, depth: f32) {
+        self.z -= depth;
+    }
+
+    /// How far a sprite standing at height `foot_y` moves back within its z layer, on a map
+    /// `map_height` world units tall. Things that never move sort by it once, at spawn.
+    pub fn sort_depth(foot_y: f32, map_height: f32) -> f32 {
+        foot_y / map_height
+    }
 }
 
 /// Sprites at exactly the same height would tie on z, and Bevy doesn't guarantee the draw order
@@ -68,12 +107,12 @@ fn ysort_transforms(
     mut transform_query: Query<(Entity, &mut Transform, &YSort)>,
     tile_to_world: Res<TileToWorld>,
 ) {
+    let map_height = tile_to_world.world_size().y;
     for (entity, mut transform, ysort) in &mut transform_query {
         let tiebreak = (entity.index_u32() % TIEBREAK_BUCKETS) as f32 * TIEBREAK_STEP;
-        let relative_height_on_map = (transform.translation.y + ysort.height_offset + tiebreak)
-            / (tile_to_world.map_size.y as f32 * tile_to_world.tile_size.y);
+        let foot_y = transform.translation.y + ysort.height_offset + tiebreak;
 
-        transform.translation.z = ysort.z - relative_height_on_map;
+        transform.translation.z = ysort.z - YSort::sort_depth(foot_y, map_height);
     }
 }
 
@@ -82,6 +121,8 @@ pub enum ZLayer {
     Ground,
     OnGround,
     InAir,
+    /// Low haze over the map: above characters, below projectiles.
+    Haze,
 
     SpriteBackground,
     BehindSprite,
@@ -95,6 +136,7 @@ impl ZLayer {
             Self::Ground => 0.0,
             Self::OnGround => 5.0,
             Self::InAir => 10.0,
+            Self::Haze => 8.0,
 
             // Z layer is additive in parent/child hierarchies
             // Parent 1 + child entity weapon of 0.1 = 1.1
@@ -139,8 +181,9 @@ fn camera() -> impl Scene {
         Camera2d
         projection
         FireflyConfig {
-            ambient_color: Color::from(BLUE_300),
-            ambient_brightness: 0.5,
+            // Plain daylight: the art shows in the colors it was painted in.
+            ambient_color: Color::WHITE,
+            ambient_brightness: 1.0,
             // Half-resolution lightmap with linear filtering: cheaper, and softens light edges
             // the way bevy_lit's blur did.
             lightmap_size: LightmapSize::Scaled(0.5),
@@ -152,15 +195,36 @@ fn camera() -> impl Scene {
     }
 }
 
+/// Lists the lights in view for the renderer again. Firefly adds them to [`VisibleEntities`] in no
+/// set order with Bevy's own culling, which empties that list first; whenever Firefly happened to
+/// run before it, the frame had no lights.
+fn list_visible_lights(
+    lights: Query<(Entity, &ViewVisibility), With<PointLight2d>>,
+    mut camera: Single<&mut VisibleEntities, With<FireflyConfig>>,
+) {
+    let listed = camera.get_mut(TypeId::of::<PointLight2d>());
+    listed.clear();
+    listed.extend(
+        lights
+            .iter()
+            .filter(|(_, visibility)| visibility.get())
+            .map(|(light, _)| light),
+    );
+    // Bevy compares the list with the last frame's in order.
+    listed.sort_unstable();
+}
+
 /// Target vertical view size in world units. The shown height snaps to the
 /// nearest value that maps physical window pixels onto whole art texels.
-/// 720 shows ~40x22 tiles at 1x on a 720p window; smaller values zoom in.
-const VIEW_HEIGHT: f32 = 720.0;
+/// 360 shows 20x11 tiles at 2x on a 720p window; larger values zoom out.
+const VIEW_HEIGHT: f32 = 360.0;
 
 /// Screen pixels per world unit; one art texel spans this many screen pixels.
 #[derive(Resource, Clone, Copy)]
 struct IntegerScale {
     steps: u32,
+    /// World units the window shows.
+    view: Vec2,
     seen_width: u32,
     seen_height: u32,
 }
@@ -169,6 +233,7 @@ impl Default for IntegerScale {
     fn default() -> Self {
         Self {
             steps: 2,
+            view: Vec2::ZERO,
             seen_width: 0,
             seen_height: 0,
         }
@@ -184,7 +249,10 @@ fn fit_integer_scale(
 ) {
     let physical_width = window.resolution.physical_width();
     let physical_height = window.resolution.physical_height();
-    if (physical_width, physical_height) == (scale.seen_width, scale.seen_height) {
+    // A minimized window or a hidden canvas has no height.
+    if physical_height == 0
+        || (physical_width, physical_height) == (scale.seen_width, scale.seen_height)
+    {
         return;
     }
     scale.seen_width = physical_width;
@@ -192,6 +260,7 @@ fn fit_integer_scale(
     scale.steps = ((physical_height as f32 / VIEW_HEIGHT).round().max(1.0)) as u32;
     let shown_height = physical_height as f32 / scale.steps as f32;
     let aspect = physical_width as f32 / physical_height as f32;
+    scale.view = Vec2::new(shown_height * aspect, shown_height);
     if let Projection::Orthographic(ortho) = &mut **projection {
         ortho.scaling_mode = ScalingMode::Fixed {
             width: shown_height * aspect,
@@ -204,65 +273,185 @@ const DECAY_RATE: f32 = 2.3; // f32::ln(10.0);
 // 0.5 is middle of the two positions between the player and the aim position.
 const TARGET_BIAS: f32 = 0.35;
 // The camera will not go further than this distance from the player.
-const CAMERA_DISTANCE_CONSTRAINT: f32 = 120.0;
+const CAMERA_DISTANCE_CONSTRAINT: f32 = 72.0;
+// Farther than this and the camera cuts instead of gliding: the player just entered another map.
+const CUT_DISTANCE: f32 = 600.0;
+// The camera stops this far inside the map's edge, so a shake never shows what lies beyond.
+const EDGE_MARGIN: f32 = 10.0;
+
+/// Short camera jolt for impacts. It counts down in real time, so it still
+/// plays while a hit-stop has game time frozen.
+#[derive(Resource, Default)]
+pub struct CameraShake {
+    timer: Option<Timer>,
+    /// Peak offset in world units (one art pixel each).
+    strength: f32,
+    kick: Vec2,
+    kick_timer: Option<Timer>,
+}
+
+/// Where a kicked camera is over the time of a kick: held out for a moment, then back past its
+/// place and still.
+const KICK_SWING: [f32; 10] = [1.0, 1.0, 0.8, 0.55, 0.3, 0.1, -0.15, -0.2, -0.1, 0.0];
+
+impl CameraShake {
+    /// Starts a shake that fades out over `seconds`; a stronger shake
+    /// replaces a weaker one still running.
+    pub fn start(&mut self, strength: f32, seconds: f32) {
+        if self.timer.is_some() && strength < self.strength {
+            return;
+        }
+        self.strength = strength;
+        self.timer = Some(Timer::from_seconds(seconds, TimerMode::Once));
+    }
+
+    /// Throws the camera along `kick`, in world units, and lets it swing back over `seconds`; a
+    /// stronger kick replaces a weaker one still running.
+    pub fn kick(&mut self, kick: Vec2, seconds: f32) {
+        if self.kick_timer.is_some() && kick.length() < self.kick.length() {
+            return;
+        }
+        self.kick = kick;
+        self.kick_timer = Some(Timer::from_seconds(seconds, TimerMode::Once));
+    }
+
+    /// Ticks shake and kick and returns this frame's offset, in whole art pixels and never past
+    /// the map's edge.
+    fn offset(&mut self, real_delta: std::time::Duration) -> Vec2 {
+        let kick = self.kick_offset(real_delta);
+        (self.jitter(real_delta) + kick).clamp(Vec2::splat(-EDGE_MARGIN), Vec2::splat(EDGE_MARGIN))
+    }
+
+    fn kick_offset(&mut self, real_delta: std::time::Duration) -> Vec2 {
+        let Some(timer) = self.kick_timer.as_mut() else {
+            return Vec2::ZERO;
+        };
+        // Shown from its first moment on.
+        let step = (timer.fraction() * KICK_SWING.len() as f32) as usize;
+        if timer.tick(real_delta).is_finished() {
+            self.kick_timer = None;
+        }
+        (self.kick * KICK_SWING[step.min(KICK_SWING.len() - 1)]).round()
+    }
+
+    fn jitter(&mut self, real_delta: std::time::Duration) -> Vec2 {
+        let Some(timer) = self.timer.as_mut() else {
+            return Vec2::ZERO;
+        };
+        if timer.tick(real_delta).is_finished() {
+            self.timer = None;
+            return Vec2::ZERO;
+        }
+        let left = 1.0 - timer.fraction();
+        let t = timer.elapsed_secs();
+        // Two unrelated frequencies give a jitter that doesn't read as a circle.
+        let jitter = Vec2::new((t * 97.0).sin(), (t * 71.0).cos());
+        (jitter * self.strength * left).round()
+    }
+}
 
 fn follow_player_with_camera(
     player_transform: Single<&Transform, (With<Player>, Without<PlayerAim>, Without<Camera>)>,
-    player_aim: Single<&Transform, With<PlayerAim>>,
+    // Gone once the player is dying.
+    player_aim: Option<Single<&Transform, With<PlayerAim>>>,
     mut camera: Single<&mut Transform, (With<Camera>, Without<PlayerAim>, Without<Player>)>,
     time: Res<Time>,
+    real_time: Res<Time<Real>>,
     scale: Res<IntegerScale>,
+    map: Res<TileToWorld>,
+    mut shake: ResMut<CameraShake>,
+    // Where the camera would be without shake, so a shake never drags the follow.
+    mut rest: Local<Option<Vec3>>,
 ) {
-    let z = camera.translation.z;
-    let aim: Vec3 = player_aim.translation.with_z(z);
-    let player_position = player_transform.translation.with_z(z);
-    let target = player_position.lerp(aim + player_position, TARGET_BIAS);
+    let mut base = rest.unwrap_or(camera.translation);
+    let target = find_camera_target(
+        player_transform.translation.xy(),
+        player_aim.map_or(Vec2::ZERO, |aim| aim.translation.xy()),
+    )
+    .extend(base.z);
+    if base.distance(target) > CUT_DISTANCE {
+        base = target;
+    }
+    base.smooth_nudge(&target, DECAY_RATE, time.delta_secs());
+    base = keep_view_on_map(base.xy(), scale.view, &map).extend(base.z);
+    let moved = rest.replace(base).map_or(Vec3::ZERO, |last| base - last);
 
-    // apply a distance constraint to the camera, this keeps it close to the player
-    // restore z from camera
-    let offset =
-        (target - player_position).clamp_length_max(CAMERA_DISTANCE_CONSTRAINT) + player_position;
+    // Whole screen pixels only, or 1px lines shimmer. While the camera follows, its distance to
+    // the player is what is rounded, so the two don't take turns stepping and he doesn't shake.
+    let steps = scale.steps as f32;
+    let snap = |place: f32| (place * steps).round() / steps;
+    let follow = |base: f32, player: f32, moved: f32| {
+        if moved == 0.0 {
+            snap(base)
+        } else {
+            snap(player) + snap(base - player)
+        }
+    };
+    let player = player_transform.translation;
+    let shown = Vec3::new(
+        follow(base.x, player.x, moved.x),
+        follow(base.y, player.y, moved.y),
+        base.z,
+    );
+    camera.translation = shown + shake.offset(real_time.delta()).extend(0.0);
+}
 
-    camera
-        .translation
-        .smooth_nudge(&offset, DECAY_RATE, time.delta_secs());
-    // Snap to whole screen pixels so the tilemap never sits at a fractional
-    // offset, which shimmers 1px lines while moving.
-    let step = 1.0 / scale.steps as f32;
-    camera.translation.x = (camera.translation.x / step).round() * step;
-    camera.translation.y = (camera.translation.y / step).round() * step;
+/// Moves a camera position so that the view stays on the map; a map smaller than the view is
+/// centered.
+fn keep_view_on_map(camera: Vec2, view: Vec2, map: &TileToWorld) -> Vec2 {
+    let reach = ((map.world_size() - view) / 2.0 - EDGE_MARGIN).max(Vec2::ZERO);
+    camera.clamp(-reach, reach)
+}
+
+/// Where the camera heads: [`TARGET_BIAS`] of the way from the player along `aim`, kept within
+/// [`CAMERA_DISTANCE_CONSTRAINT`] of the player.
+fn find_camera_target(player_position: Vec2, aim: Vec2) -> Vec2 {
+    player_position + (aim * TARGET_BIAS).clamp_length_max(CAMERA_DISTANCE_CONSTRAINT)
 }
 
 /// Draws the camera target, its distance limit and the player's pull radius.
 #[cfg(feature = "dev")]
-pub fn draw_camera_debug_gizmos(
+fn draw_camera_debug_gizmos(
     player: Single<&Transform, (With<Player>, Without<PlayerAim>, Without<Camera>)>,
     player_aim: Single<&Transform, With<PlayerAim>>,
-    mut gizmos: Gizmos,
+    mut gizmos: Gizmos<CameraGizmos>,
 ) {
     let player_position = player.translation.xy();
-    let target = player_position.lerp(player_aim.translation.xy() + player_position, TARGET_BIAS);
+    let aim = player_aim.translation.xy();
+    let unconstrained_target = player_position + aim * TARGET_BIAS;
+    let target = find_camera_target(player_position, aim);
 
-    // apply a distance constraint to the camera, this keeps it close to the player
-    // restore z from camera
-    let offset =
-        (target - player_position).clamp_length_max(CAMERA_DISTANCE_CONSTRAINT) + player_position;
-
-    gizmos.circle_2d(target, 5.0, RED).resolution(64);
-    gizmos.circle_2d(offset.xy(), 10.0, BLUE).resolution(64);
     gizmos
-        .circle_2d(player_position, CAMERA_DISTANCE_CONSTRAINT, PURPLE_700)
+        .circle_2d(unconstrained_target, 5.0, ROSE_400.with_alpha(0.8))
+        .resolution(64);
+    gizmos
+        .circle_2d(target, 10.0, SKY_400.with_alpha(0.8))
+        .resolution(64);
+    gizmos
+        .circle_2d(
+            player_position,
+            CAMERA_DISTANCE_CONSTRAINT,
+            SLATE_500.with_alpha(0.4),
+        )
         .resolution(64);
 }
 
-/// A soft ellipse under a character's feet, `y_offset` below its center.
-pub fn shadow(shadows: &Shadows, y_offset: f32) -> impl Scene {
-    let mesh = shadows.character.handle.clone();
-    let material = shadows.color.handle.clone();
+/// The shadow under a character. Unlike its other parts it stays with the body.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct GroundShadow;
+
+/// The [`FootShadow`] of a character whose feet are `feet_height` over its center.
+pub fn shadow(shadows: &Shadows, feet_height: f32) -> impl Scene {
+    let image = shadows.character.handle.clone();
+    let from_feet = FootShadow::SIZE.as_vec2() / 2.0 - FootShadow::FEET;
     bsn! {
-        Mesh2d(mesh)
-        MeshMaterial2d<ColorMaterial>(material)
-        Transform::from_xyz(0.0, y_offset, {ZLayer::SpriteBackground.z()})
+        GroundShadow
+        Sprite { image }
+        Transform::from_xyz(
+            from_feet.x,
+            feet_height - from_feet.y,
+            {ZLayer::SpriteBackground.z()},
+        )
     }
 }
 

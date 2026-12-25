@@ -1,25 +1,35 @@
 use bevy::prelude::*;
 
 mod bat;
-mod defeat;
-mod kind;
 mod mage;
+mod pack;
+mod risen;
 mod spawn;
 mod warrior;
 
-pub use self::defeat::Experience;
-pub use self::kind::EnemyKind;
-pub use self::spawn::{EnemySpawn, SpawnEnemies};
+pub(super) use self::pack::AttackTurn;
+pub use self::spawn::{EnemyKind, EnemySpawn, SpawnEnemies};
 use self::spawn::{
-    enemy_children, enemy_wander, ground_sight_ray, sight_ray, spawn_enemy_with_equipment,
+    Experience, enemy_children, enemy_motion_sources, ground_sight_ray, spawn_enemy_with_equipment,
 };
 use crate::character::Character;
-use crate::character::brain::VisionCone;
+use crate::character::brain::{Consideration, ConsiderationInput, flag};
+use crate::character::perception::VisionCone;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_observer(spawn::on_spawn_enemies);
+    app.add_observer(spawn::on_spawn_enemies)
+        .add_observer(pack::on_swing_started_use_turn)
+        .add_observer(pack::on_swing_finished_rest)
+        .add_observer(pack::on_hurt_cut_rest_short)
+        .add_systems(
+            Update,
+            pack::hand_out_turns.in_set(SimulationSystems::Upkeep),
+        );
 }
+
+const HAS_TURN: Consideration = flag("has a turn", ConsiderationInput::HasAttackTurn);
+const WAITING_FOR_TURN: Consideration = HAS_TURN.inverted("waiting for a turn");
 
 #[derive(Component, Default, Clone)]
 #[require(
