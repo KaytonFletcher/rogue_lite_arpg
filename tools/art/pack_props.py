@@ -1,13 +1,16 @@
-"""Packs the mock world's props into the game's prop atlases and `assets/config/props.ron`.
+"""Packs the mock world's props into the game's prop sheets and `assets/config/props.ron`.
 
 python3 tools/art/pack_props.py
 
-Sources are the cut-out props of the approved mock world (`props/atlas_N.png` for the
-village, `props/atlas_M.png` for the moor, one layout for both) and its villagers. Outputs:
+Sources are the cut-out props of the approved mock world and its villagers, under `props/`.
+Each prop is drawn up to three ways, one sheet each under `assets/props`:
 
-- `assets/props/village.png` and `assets/props/moor.png`: one sheet per zone, same layout
-- `assets/props/shadows.png`: ground shadows, drawn by the game under every character
-- `assets/config/props.ron`: rects, foot anchors, colliders, lights and animation frames
+- `home.png`: the village's muted colours (atlas N), and the villagers
+- `faded.png`: the same drawings, half drained (atlas M, the same layout)
+- `war.png`: gothic redraws for ash ground (atlas C, its own layout)
+
+`shadows.png` holds the ground shadows, which the game merges into one layer under every
+character, and `assets/config/props.ron` the rects, foot anchors, colliders, lights and motion.
 
 Shadows follow the Game Bible's rules (Art experiments 10.4): one sun at the upper left, so
 shadows run two pixels right for one down. Each prop names the kind of shadow it casts; the
@@ -26,18 +29,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SOURCE = os.path.join(HERE, "props")
 
-SHADE = (5, 23, 13)
+# Shadow colour on grass and earth, and the bluer one on ash.
+SHADE = {"home": (5, 23, 13), "war": (14, 20, 38)}
+PERSON_SHADE, PERSON_CAST = (6, 10, 18), 77
 CAST, CONTACT = 112, 162  # Alpha of the cast shadow and of the dark line where a prop stands.
 
-# Grass blades that creep over a prop's foot, darkest first, from the ground's grass ramps
-# (palette.py SETS), so they melt into the tiles.
+# Blades that creep over a prop's foot, darkest first, from the ground's ramps (palette.py SETS),
+# so they melt into the tiles.
 BLADES = {
-    "village": ["293f28", "2c4237", "344a33", "3c5136", "40563b", "43583d", "4b6145"],
-    "moor": ["393b21", "3d3e2a", "44462c", "4c4c2f", "515134", "535336", "5c5c3e"],
+    "home": ["293f28", "2c4237", "344a33", "3c5136", "40563b", "43583d", "4b6145"],
+    "faded": ["2a362c", "30402e", "37433a", "3c4739", "3f4a3b", "424f3c", "4d5a49"],
+    "war": ["585d60", "5e6365", "656b6d", "6b7172", "707677", "757b7c", "7d8384"],
 }
 SOURCE_BLADES = {
-    "N": [(34, 54, 29), (42, 62, 36), (44, 65, 38), (52, 73, 46), (53, 74, 48), (64, 86, 59), (67, 88, 61)],
-    "M": [(29, 42, 29), (35, 48, 35), (37, 51, 37), (44, 58, 44), (45, 58, 45), (54, 69, 55), (57, 70, 57)],
+    "home": [(34, 54, 29), (42, 62, 36), (44, 65, 38), (52, 73, 46), (53, 74, 48), (64, 86, 59), (67, 88, 61)],
+    "faded": [(29, 42, 29), (35, 48, 35), (37, 51, 37), (44, 58, 44), (45, 58, 45), (54, 69, 55), (57, 70, 57)],
 }
 
 # name: (source sprite, shadow rule, options)
@@ -48,6 +54,7 @@ SOURCE_BLADES = {
 #   tall: fades while it covers the player. grass: blades over the foot on grass ground.
 #   layer: stand (sorted by foot), flat (on the ground), deck (boards over the shadows)
 #   smoke = height above the foot where hearth smoke leaves the roof
+#   npc = the shop or trade a villager runs; stroll = (reach, speed, hops per second)
 #   light = (height above the foot, radius); fps = frames per second of `name~0..n`
 PROPS = {
     # Buildings
@@ -183,14 +190,19 @@ PROPS = {
     "bones": ("battlefield/15", "lying", dict()),
     "crow": ("crow", "lying", dict()),
 }
-# The villagers, by what they are doing. The two frames are a breath: the upper half sinks.
+# The villagers, by what they are doing: (source, options). A standing one breathes in two
+# frames: the upper half sinks by a pixel. The walkers bob as they stroll, as in the mock.
 VILLAGERS = {
-    "elder": "v15", "tender": "v1", "sitter": "v3", "mender": "v2", "spinner": "v4",
-    "child_sitting": "v5", "ferryman": "v0", "child_running": "v6", "carrier": "v7",
-    "boy_with_basket": "v8", "grinder": "v9", "basket_weaver": "v10", "gardener": "v11",
-    "net_boy": "v12", "matron": "v13", "woodcutter": "v14",
+    "elder": ("v15", dict(npc="Helper")),
+    "grinder": ("v9", dict(npc="Shopkeeper")),
+    "woodcutter": ("v14", dict(npc="StatTrainer", still=1)),
+    "tender": ("v1", {}), "sitter": ("v3", {}), "mender": ("v2", {}), "spinner": ("v4", {}),
+    "child_sitting": ("v5", {}), "ferryman": ("v0", {}), "basket_weaver": ("v10", {}),
+    "gardener": ("v11", dict(still=1)), "net_boy": ("v12", {}), "matron": ("v13", {}),
+    "child_running": ("v6", dict(stroll=(56, 0.4, 8))),
+    "carrier": ("v7", dict(stroll=(74, 0.13, 4))),
+    "boy_with_basket": ("v8", dict(stroll=(66, 0.13, 4))),
 }
-STILL = {"woodcutter", "gardener"}
 
 
 def outline(mask):
@@ -330,13 +342,25 @@ def shadow_deck(canvas, mask):
             canvas.put(x + step, y + step // 2)
 
 
+def shadow_person(canvas, mask):
+    """People: a small footprint slides along the light and shrinks to the head."""
+    foot, middle = mask.shape[0] - 1, mask.shape[1] >> 1
+    for step in range(12):
+        shrink = 1 - step * 0.025
+        for y in range(-2, 3):
+            for x in range(-7, 8):
+                if (x / 7.4 / shrink) ** 2 + (y / 2.5 / shrink) ** 2 < 1:
+                    canvas.put(middle + x + step, foot + y - 1 + (step >> 1), PERSON_CAST)
+
+
 RULES = {
+    "person": shadow_person,
     "push": shadow_push, "lay": shadow_lay, "round": shadow_round, "block": shadow_block,
     "tent": shadow_tent, "tree": shadow_tree, "lying": shadow_lying, "deck": shadow_deck,
 }
 
 
-def cast(rule, sprite, foot_x):
+def cast(rule, sprite, foot_x, shade):
     """The shadow as (image, offset of its top-left corner from the prop's foot)."""
     mask = sprite[..., 3] > 0
     canvas = Canvas(mask.shape)
@@ -345,7 +369,7 @@ def cast(rule, sprite, foot_x):
     columns = np.flatnonzero(canvas.cells.any(axis=0))
     cut = canvas.cells[rows[0] : rows[-1] + 1, columns[0] : columns[-1] + 1]
     image = np.zeros((*cut.shape, 4), np.uint8)
-    image[cut > 0, :3] = SHADE
+    image[cut > 0, :3] = PERSON_SHADE if rule == "person" else shade
     image[..., 3] = cut
     offset = (int(columns[0]) - canvas.PAD - foot_x, int(rows[0]) - canvas.PAD - (mask.shape[0] - 1))
     return image, offset
@@ -417,94 +441,160 @@ def hexes(ramp):
     return [tuple(int(colour[i : i + 2], 16) for i in (0, 2, 4)) for colour in ramp]
 
 
+class Page:
+    """One sheet layout, shared by every style that uses the same drawings."""
+
+    def __init__(self, styles):
+        self.styles = {style: {} for style in styles}
+        self.shelf = Shelf(1024)
+        self.rects = {}
+
+    def add(self, key, images):
+        for style, image in images.items():
+            self.styles[style][key] = image
+        self.shelf.add(key, next(iter(images.values())).shape[:2])
+
+    def save(self, out):
+        self.rects, height = self.shelf.pack()
+        for style, images in self.styles.items():
+            page = np.zeros((height, self.shelf.width, 4), np.uint8)
+            for key, (x, y, w, h) in self.rects.items():
+                if key in images:
+                    page[y : y + h, x : x + w] = images[key]
+            page[page[..., 3] == 0] = 0
+            Image.fromarray(page).save(os.path.join(out, f"{style}.png"), optimize=True)
+        return height
+
+
+class Looks:
+    """Gathers what each prop looks like and the shadows those looks cast."""
+
+    def __init__(self):
+        self.shadows = Page(["shadows"])
+
+    def look(self, page, name, frames, blades, rule, shade):
+        """Adds one look: `frames` and `blades` map each of the page's styles to its images."""
+        first = next(iter(frames.values()))
+        height, width = first[0].shape[:2]
+        for i in range(len(first)):
+            page.add(f"{name}~{i}", {style: images[i] for style, images in frames.items()})
+        if blades:
+            page.add(f"{name}|grass", blades)
+        foot = (width >> 1, height - 1)
+        cast_keys = []
+        if rule != "none":
+            sprite = first[0]
+            for suffix, picture, anchor in (
+                ("", sprite, foot[0]), ("|flip", sprite[:, ::-1], width - 1 - foot[0]),
+            ):
+                image, offset = cast(rule, picture, anchor, shade)
+                key = f"{name}{suffix}"
+                self.shadows.add(key, {"shadows": image})
+                cast_keys.append((key, offset))
+        return page, name, len(first), foot, bool(blades), cast_keys
+
+
+def drawn_blades(skirt, height, width, colours):
+    """The mock's own blades as an index map: which of `colours` each pixel has."""
+    index_map = np.zeros((height + 2, width), np.uint8)
+    top = height + 2 - skirt.shape[0]
+    for i, colour in enumerate(colours):
+        hit = (skirt[..., 3] > 0) & (skirt[..., :3] == colour).all(axis=-1)
+        index_map[top:][hit] = i + 1
+    return index_map
+
+
+def home_look(looks, page, layout, sources, index, name, source, rule, options):
+    keys = [f"{source}~{i}" for i in range(4) if f"{source}~{i}" in layout] or [source]
+    frames = {style: [cut(image, layout[key]) for key in keys] for style, image in sources.items()}
+    blades = None
+    if options.get("grass"):
+        height, width = frames["home"][0].shape[:2]
+        drawn = layout.get(f"sk|{source}|g")
+        grown = None if drawn else grow_blades(frames["home"][0], index)
+        blades = {}
+        for style, image in sources.items():
+            index_map = grown if grown is not None else drawn_blades(
+                cut(image, drawn), height, width, SOURCE_BLADES[style])
+            blades[style] = with_blades(frames[style][0], index_map, hexes(BLADES[style]))
+    return looks.look(page, name, frames, blades, rule, SHADE["home"])
+
+
+def war_look(looks, page, layout, image, index, name, source, rule, options):
+    keys = [f"{source}~{i}" for i in range(4) if f"{source}~{i}" in layout] or [source]
+    frames = [cut(image, layout[key]) for key in keys]
+    blades = None
+    if options.get("grass"):
+        height, width = frames[0].shape[:2]
+        drawn = layout.get(f"sk|{source}|a")
+        if drawn:
+            blade = np.zeros((height + 2, width, 4), np.uint8)
+            blade[:height] = frames[0]
+            skirt = cut(image, drawn)
+            part = blade[height + 2 - skirt.shape[0] :]
+            part[skirt[..., 3] > 0] = skirt[skirt[..., 3] > 0]
+        else:
+            blade = with_blades(frames[0], grow_blades(frames[0], index), hexes(BLADES["war"]))
+        blades = {"war": blade}
+    return looks.look(page, f"{name}@war", {"war": frames}, blades, rule, SHADE["war"])
+
+
 def build():
     layout = json.load(open(os.path.join(SOURCE, "atlas.json")))
+    war_layout = json.load(open(os.path.join(SOURCE, "atlas_C.json")))
     people = json.load(open(os.path.join(SOURCE, "villagers.json")))
-    sources = {"village": ("N", load("atlas_N.png")), "moor": ("M", load("atlas_M.png"))}
-    villagers = load("villagers.png")
-    sheet, shade = Shelf(1024), Shelf(1024)
-    art = {zone: {} for zone in sources}
-    shadows, entries = {}, []
-
-    def add(key, images):
-        for zone, image in images.items():
-            art[zone][key] = image
-        sheet.add(key, images["village"].shape[:2])
-
-    def add_shadow(name, rule, sprite, foot_x):
-        placed = []
-        for suffix, picture, anchor in (
-            ("", sprite, foot_x),
-            ("|flip", sprite[:, ::-1], sprite.shape[1] - 1 - foot_x),
-        ):
-            image, offset = cast(rule, picture, anchor)
-            shadows[name + suffix] = image
-            shade.add(name + suffix, image.shape[:2])
-            placed.append((name + suffix, offset))
-        return placed
-
+    sources = {"home": load("atlas_N.png"), "faded": load("atlas_M.png")}
+    war_source, villagers = load("atlas_C.png"), load("villagers.png")
+    looks, home, war = Looks(), Page(["home", "faded"]), Page(["war"])
+    entries = []
     for index, (name, (source, rule, options)) in enumerate(PROPS.items()):
-        frames = [f"{source}~{i}" for i in range(4) if f"{source}~{i}" in layout] or [source]
-        for i, frame in enumerate(frames):
-            add(f"{name}~{i}", {zone: cut(image, layout[frame]) for zone, (_, image) in sources.items()})
-        sprite = art["village"][f"{name}~0"]
-        height, width = sprite.shape[:2]
-        if options.get("grass"):
-            drawn = layout.get(f"sk|{source}|g")
-            index_map = np.zeros((height + 2, width), np.uint8)
-            for zone, (letter, image) in sources.items():
-                if drawn:
-                    skirt = cut(image, drawn)
-                    top = height + 2 - skirt.shape[0]
-                    for i, colour in enumerate(SOURCE_BLADES[letter]):
-                        hit = (skirt[..., 3] > 0) & (skirt[..., :3] == colour).all(axis=-1)
-                        index_map[top:][hit] = i + 1
-                else:
-                    index_map = grow_blades(sprite, index)
-                    if zone == "moor":
-                        index_map = art["blades"]
-                    art["blades"] = index_map
-            add(f"{name}|grass", {
-                zone: with_blades(art[zone][f"{name}~0"], index_map, hexes(BLADES[zone])) for zone in sources
-            })
-        foot = (width >> 1, height - 1)
-        shadow = add_shadow(name, rule, sprite, foot[0]) if rule != "none" else None
-        entries.append((name, len(frames), foot, shadow, options))
-
-    for name, source in VILLAGERS.items():
+        look = home_look(looks, home, layout, sources, index, name, source, rule, options)
+        war_too = source in war_layout or f"{source}~0" in war_layout
+        if "smoke" in options or not war_too:
+            redraw = None
+        else:
+            redraw = war_look(looks, war, war_layout, war_source, index, name, source, rule, options)
+        entries.append((name, look, redraw, options))
+    for name, (source, options) in VILLAGERS.items():
         sprite = cut(villagers, people[source])
-        height, width = sprite.shape[:2]
-        waist = round(height * 0.52)
+        waist = round(sprite.shape[0] * 0.52)
         breath = sprite.copy()
         breath[1:waist] = sprite[: waist - 1]
         breath[0] = 0
-        frames = [sprite] if name in STILL else [sprite, breath]
-        for i, frame in enumerate(frames):
-            add(f"{name}~{i}", {zone: frame for zone in sources})
-        shadow = add_shadow(name, "push", sprite, width >> 1)
-        options = dict(low=(16, 8), fps=0.9 if len(frames) > 1 else None)
-        entries.append((name, len(frames), (width >> 1, height - 1), shadow, options))
+        moves = options.get("still") or options.get("stroll")
+        frames = {"home": [sprite] if moves else [sprite, breath]}
+        look = looks.look(home, name, frames, None, "person", None)
+        solid = {} if options.get("stroll") else dict(low=(16, 8), fps=0.9)
+        entries.append((name, look, None, {**options, **solid}))
 
-    rects, sheet_height = sheet.pack()
-    shade_rects, shade_height = shade.pack()
+    wings = [cut(villagers, people[f"bat{i}"]) for i in range(2)]
+    # Pad the folded wings to the open ones, so both frames share a foot.
+    flat = np.zeros_like(wings[0])
+    top = (flat.shape[0] - wings[1].shape[0]) // 2
+    flat[top : top + wings[1].shape[0], : wings[1].shape[1]] = wings[1]
+    look = looks.look(home, "bat", {"home": [wings[0], flat]}, None, "person", None)
+    entries.append(("bat", look, None, dict(fps=9, flutter=36)))
+
     out = os.path.join(ROOT, "assets", "props")
     os.makedirs(out, exist_ok=True)
-    for zone in sources:
-        page = np.zeros((sheet_height, sheet.width, 4), np.uint8)
-        for key, (x, y, w, h) in rects.items():
-            page[y : y + h, x : x + w] = art[zone][key]
-        page[page[..., 3] == 0] = 0
-        Image.fromarray(page).save(os.path.join(out, f"{zone}.png"), optimize=True)
-    page = np.zeros((shade_height, shade.width, 4), np.uint8)
-    for key, (x, y, w, h) in shade_rects.items():
-        page[y : y + h, x : x + w] = shadows[key]
-    Image.fromarray(page).save(os.path.join(out, "shadows.png"), optimize=True)
-    write_ron(entries, rects, shade_rects)
-    print(f"{len(entries)} props, sheet {sheet.width}x{sheet_height}, shadows {shade.width}x{shade_height}")
+    heights = [home.save(out), war.save(out), looks.shadows.save(out)]
+    write_ron(entries, looks.shadows.rects)
+    print(f"{len(entries)} props; sheets 1024 wide, {heights} high")
 
 
-def write_ron(entries, rects, shade_rects):
-    """One prop per line, leaving out fields at their default."""
+def look_fields(look, shade_rects):
+    page, name, count, foot, blades, cast_keys = look
+    fields = [f"frames: [{', '.join(str(page.rects[f'{name}~{i}']) for i in range(count))}]"]
+    if blades:
+        fields.append(f"on_grass: {page.rects[f'{name}|grass']}")
+    fields.append(f"foot: {foot}")
+    for field, (key, offset) in zip(("shadow", "shadow_flipped"), cast_keys):
+        fields.append(f"{field}: (rect: {shade_rects[key]}, offset: {offset})")
+    return ", ".join(fields)
+
+
+def write_ron(entries, shade_rects):
+    """A few lines per prop, leaving out fields at their default."""
     lines = [
         "// Generated by tools/art/pack_props.py: edit the table there, not this file.",
         "// Rects are (x, y, width, height) in the sheets under assets/props; feet are measured",
@@ -512,15 +602,16 @@ def write_ron(entries, rects, shade_rects):
         "(",
         "    props: {",
     ]
-    for name, count, foot, shadow, options in entries:
-        fields = [f"frames: [{', '.join(str(rects[f'{name}~{i}']) for i in range(count))}]"]
-        if options.get("grass"):
-            fields.append(f"on_grass: {rects[f'{name}|grass']}")
-        fields.append(f"foot: {foot}")
+    for name, look, redraw, options in entries:
+        lines.append(f'        "{name}": (')
+        lines.append(f"            look: ({look_fields(look, shade_rects)}),")
+        if redraw:
+            lines.append(f"            war: ({look_fields(redraw, shade_rects)}),")
+        fields = []
         layer = options.get("layer", "stand")
         if layer != "stand":
             fields.append(f"layer: {layer.capitalize()}")
-        if options.get("fps") and count > 1:
+        if options.get("fps") and look[2] > 1:
             fields.append(f"fps: {float(options['fps'])}")
         if options.get("tall"):
             fields.append("tall: true")
@@ -533,10 +624,16 @@ def write_ron(entries, rects, shade_rects):
             fields.append(f"light: (height: {float(height)}, radius: {float(radius)})")
         if "smoke" in options:
             fields.append(f"smoke: {float(options['smoke'])}")
-        if shadow:
-            for field, (key, offset) in zip(("shadow", "shadow_flipped"), shadow):
-                fields.append(f"{field}: (rect: {shade_rects[key]}, offset: {offset})")
-        lines.append(f'        "{name}": ({", ".join(fields)}),')
+        if "npc" in options:
+            fields.append(f"npc: {options['npc']}")
+        if "stroll" in options:
+            reach, speed, hops = options["stroll"]
+            fields.append(f"motion: Stroll(reach: {float(reach)}, speed: {speed}, hops: {float(hops)})")
+        if "flutter" in options:
+            fields.append(f"motion: Flutter(height: {float(options['flutter'])})")
+        if fields:
+            lines.append(f"            {', '.join(fields)},")
+        lines.append("        ),")
     lines += ["    },", ")", ""]
     with open(os.path.join(ROOT, "assets", "config", "props.ron"), "w") as file:
         file.write("\n".join(lines))

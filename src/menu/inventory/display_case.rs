@@ -27,6 +27,8 @@ pub(super) fn display_case(inventory_owner: Entity) -> impl Scene {
         @board()
         Node {
             height: px(800),
+            // A long inventory scrolls instead of pushing the footer off the screen.
+            min_height: px(0),
             flex_direction: FlexDirection::Column,
         }
         Children [

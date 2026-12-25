@@ -4,8 +4,10 @@ use bevy::camera::ScalingMode;
 use bevy::camera::visibility::VisibilitySystems;
 use bevy::prelude::*;
 use bevy::remote::BrpResult;
+use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::PrimaryWindow;
+use bevy_ecs_tilemap::prelude::TilemapTexture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,6 +16,12 @@ use crate::prelude::*;
 
 /// Game time each frame of `game/advance` runs, whatever time it takes to draw.
 const LOCKSTEP_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
+
+/// Frames drawn after a map opens under `--lockstep`, before drawing only for screenshots.
+const MAP_WARMUP_FRAMES: u32 = 20;
+
+/// Frames drawn before a screenshot under `--lockstep`.
+const SCREENSHOT_WARMUP_FRAMES: u32 = 2;
 
 /// Longest side of the window `game/view` sizes to the whole map, in pixels.
 const WHOLE_MAP_MAX_PIXELS: u32 = 2048;
@@ -30,17 +38,20 @@ pub(super) fn plugin(app: &mut App, lockstep: bool) {
         ),
     );
     if lockstep {
-        app.insert_resource(Lockstep { frames_left: 0 })
+        app.init_resource::<Lockstep>()
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO))
+            .add_systems(PreUpdate, draw_only_what_is_saved)
             // Remote methods run after `Last`, so a request's first frame is the next one.
-            .add_systems(Last, count_down_lockstep_frames);
+            .add_systems(Last, (count_down_lockstep_frames, take_warm_screenshot));
     }
 }
 
 /// Present with `--lockstep`: time stands still except for the frames `game/advance` asks for.
-#[derive(Resource, Debug)]
+#[derive(Resource, Debug, Default)]
 pub(super) struct Lockstep {
     frames_left: u32,
+    /// Where to save a screenshot once the game has been drawn for a few frames.
+    pub(super) screenshot_path: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -79,11 +90,51 @@ fn count_down_lockstep_frames(
     }
 }
 
+/// Draws the game only while a screenshot is wanted, and for a while after a map opens so its
+/// textures and pipelines are ready for the first one. Without a GPU, drawing is nearly all of a
+/// frame's cost.
+fn draw_only_what_is_saved(
+    mut camera: Single<&mut Camera, With<Camera2d>>,
+    lockstep: Res<Lockstep>,
+    new_maps: Query<(), Added<TilemapTexture>>,
+    mut warmup_frames_left: Local<u32>,
+) {
+    *warmup_frames_left = if new_maps.is_empty() {
+        warmup_frames_left.saturating_sub(1)
+    } else {
+        MAP_WARMUP_FRAMES
+    };
+    camera.is_active = *warmup_frames_left > 0 || lockstep.screenshot_path.is_some();
+}
+
+/// Saves the requested screenshot after [`SCREENSHOT_WARMUP_FRAMES`], since a camera that was off
+/// draws nothing in its first frames.
+fn take_warm_screenshot(
+    mut commands: Commands,
+    mut lockstep: ResMut<Lockstep>,
+    mut frames_drawn: Local<u32>,
+) {
+    if lockstep.screenshot_path.is_none() {
+        return;
+    }
+    *frames_drawn += 1;
+    if *frames_drawn > SCREENSHOT_WARMUP_FRAMES
+        && let Some(path) = lockstep.screenshot_path.take()
+    {
+        *frames_drawn = 0;
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
+    }
+}
+
 /// How `game/view` frames the game for screenshots.
 #[derive(Resource, Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct CaptureView {
     whole_map: bool,
+    /// World position to look at instead of the player.
+    center: Option<Vec2>,
     zoom_out: Option<f32>,
     hide_ui: bool,
 }
@@ -120,10 +171,14 @@ fn show_view(
     camera: Single<(&mut Projection, &mut GlobalTransform), With<Camera2d>>,
 ) {
     let (mut projection, mut camera_transform) = camera.into_inner();
-    let shown = if capture_view.whole_map {
-        // Maps are centered on the origin.
+    // Maps are centered on the origin.
+    let center = capture_view.whole_map.then_some(Vec2::ZERO);
+    if let Some(center) = center.or(capture_view.center) {
         let depth = camera_transform.translation().z;
-        *camera_transform = GlobalTransform::from_xyz(0.0, 0.0, depth);
+        *camera_transform = GlobalTransform::from_translation(center.extend(depth));
+    }
+
+    let shown = if capture_view.whole_map {
         (tile_to_world.map_size * TILE_SIZE).as_vec2()
     } else if let Some(zoom_out) = capture_view.zoom_out {
         window.size() * zoom_out
@@ -142,11 +197,12 @@ fn show_view(
 /// Hides the HUD, menus and the aim reticle.
 fn hide_ui(
     capture_view: Res<CaptureView>,
-    mut hidden: Query<&mut Visibility, Or<((With<Node>, Without<ChildOf>), With<PlayerAim>)>>,
+    mut interface: Query<&mut Visibility, Or<((With<Node>, Without<ChildOf>), With<PlayerAim>)>>,
 ) {
-    if capture_view.hide_ui {
-        for mut visibility in &mut hidden {
-            visibility.set_if_neq(Visibility::Hidden);
-        }
+    if !capture_view.hide_ui {
+        return;
+    }
+    for mut visibility in &mut interface {
+        visibility.set_if_neq(Visibility::Hidden);
     }
 }

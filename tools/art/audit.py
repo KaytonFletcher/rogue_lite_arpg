@@ -3,7 +3,8 @@
 python3 tools/art/audit.py [--frame 64] [--silhouettes OUT.png] FILE.png [FILE.png ...]
 
 Hard rules (a failure exits non-zero, so CI can gate on it):
-- every opaque pixel is one of the 81 palette colours
+- every opaque pixel is on the file's palette: the 81 style-guide colours, or, for ground
+  sheets in tilesets/ground/<set>/, that set's own colours (at most 96, see palette.py)
 - alpha is 0 or 255
 - no upscaled "mixels": art is at native resolution (if most colour runs have even
   length, the image was probably scaled 2x)
@@ -25,9 +26,17 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
-from palette import ALL  # noqa: E402
+from palette import ALL, SETS, set_colours  # noqa: E402
 
 PALETTE = {tuple(colour) for colour in ALL}
+
+
+def palette_for(path):
+    """The colours a file may use: its ground set's when it lives in one, else the 81."""
+    folder, parent = os.path.split(os.path.dirname(os.path.abspath(path)))[::-1]
+    if os.path.basename(parent) == "ground" and folder in SETS:
+        return {tuple(colour) for colour in set_colours(folder)}
+    return PALETTE
 
 
 def colour_keys(rgb, opaque):
@@ -70,15 +79,16 @@ def audit(path, frame=None):
     rgba = np.array(Image.open(path).convert("RGBA"))
     rgb, alpha = rgba[..., :3], rgba[..., 3]
     opaque = alpha > 0
+    palette = palette_for(path)
     report = {"file": path, "size": f"{rgba.shape[1]}x{rgba.shape[0]}", "errors": []}
 
     partial = int(((alpha > 0) & (alpha < 255)).sum())
     if partial:
         report["errors"].append(f"{partial} pixels with partial alpha")
     used = {tuple(c) for c in np.unique(rgb[opaque], axis=0)} if opaque.any() else set()
-    off = used - PALETTE
+    off = used - palette
     if off:
-        palette_keys = np.array([(r << 16) | (g << 8) | b for r, g, b in PALETTE])
+        palette_keys = np.array([(r << 16) | (g << 8) | b for r, g, b in palette])
         count = int((opaque & ~np.isin(colour_keys(rgb, opaque), palette_keys)).sum())
         report["errors"].append(f"{len(off)} off-palette colours on {count} pixels")
     content = background_mask(rgba)

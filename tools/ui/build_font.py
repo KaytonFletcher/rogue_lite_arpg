@@ -85,6 +85,7 @@ def main():
             getattr(pen, operator)(*[snap(point) for point in points])
         glyphs[name] = pen.glyph()
     advances = {name: max(0, round(font["hmtx"][name][0] / SOURCE_PIXEL)) * PIXEL for name in glyphs}
+    advances[font.getBestCmap()[ord(" ")]] = 4 * PIXEL  # the source's 3 runs words together
     for character, rows in REDRAWN.items():
         name = font.getBestCmap()[ord(character)]
         glyphs[name], advances[name] = draw_rows(rows)

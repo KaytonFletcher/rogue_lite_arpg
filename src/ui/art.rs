@@ -3,6 +3,8 @@
 
 use bevy::asset::uuid_handle;
 use bevy::prelude::*;
+use bevy::sprite::Text2dShadow;
+use bevy::text::FontSourceTemplate;
 
 use crate::prelude::*;
 

@@ -76,7 +76,7 @@ pub(super) fn game_over_screen() -> impl Scene {
             @plank_button("Restart", BODY_FONT_SIZE)
             Node {
                 width: px(200),
-                height: px(56),
+                height: px(48),
             }
             on(on_restart)
         ]

@@ -5,10 +5,10 @@ use rand::RngExt;
 use rand_chacha::ChaCha8Rng;
 use serde::Deserialize;
 
-use super::blueprint::{PlacementKind, Zone};
+use super::blueprint::{Placement, PlacementKind, Zone};
 use super::build::{MapResult, Stage};
 use super::placement::{Anchor, CountRange, DecileRange, PlaceRule, Side};
-use super::props::{PropCatalog, PropPlacement};
+use super::props::{PropArt, PropCatalog, PropPlacement};
 use super::spawn::TILE_SIZE;
 use super::structures::{FeatureShape, FeatureSize, Structure, structure_from_glyphs};
 use super::tiles::{GroundMark, TileKind};
@@ -35,27 +35,38 @@ pub(super) struct StructureDefinition {
     pub(super) floor: TileKind,
     /// One row per entry, top row first; joined with `'\n'` when the catalog loads.
     pub(super) glyphs: Vec<String>,
-    /// The floor under a placement glyph, where it is not `floor`: `{'X': Deck}`.
+    /// How far ash covers each tile, one digit per glyph: `0` is green and `9` is all ash.
     #[serde(default)]
-    pub(super) floors: BTreeMap<char, TileKind>,
-    /// Props by name, each with the pixels its feet stand on, measured from the glyphs'
-    /// top-left corner: `{"hut": [(192, 306), (310, 404)]}`. Feet may lie outside the glyphs.
+    pub(super) ash: Vec<String>,
+    /// Placements by (column, row) from the glyphs' top-left corner, for tiles that keep their
+    /// own ground: `(PlayerStart, (22, 14))`.
     #[serde(default)]
-    pub(super) props: BTreeMap<String, Vec<(i32, i32)>>,
-    /// Like `props`, drawn mirrored.
+    pub(super) spots: Vec<(SpawnKind, (i32, i32))>,
+    /// Props, one group per art style and side.
     #[serde(default)]
-    pub(super) props_flipped: BTreeMap<String, Vec<(i32, i32)>>,
+    pub(super) props: Vec<PropGroup>,
+}
+
+/// Props of a structure that share an art style.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct PropGroup {
+    pub(super) art: PropArt,
+    #[serde(default)]
+    pub(super) flipped: bool,
+    /// The pixels each prop's feet stand on by name, measured from the glyphs' top-left corner:
+    /// `{"hut": [(192, 306), (310, 404)]}`. Feet may lie outside the glyphs.
+    pub(super) feet: BTreeMap<String, Vec<(i32, i32)>>,
 }
 
 impl StructureDefinition {
     /// Parses the glyphs and looks up the props.
     pub(super) fn resolve(self, catalog: &PropCatalog) -> std::result::Result<Structure, String> {
-        let mut structure =
-            structure_from_glyphs(self.floor, &self.floors, &self.glyphs.join("\n"))
-                .map_err(|error| format!("invalid structure glyphs: {error}"))?;
+        let mut structure = structure_from_glyphs(self.floor, &self.glyphs.join("\n"))
+            .map_err(|error| format!("invalid structure glyphs: {error}"))?;
         let height = (structure.tiles.size().y * TILE_SIZE) as i32;
-        for (props, flipped) in [(&self.props, false), (&self.props_flipped, true)] {
-            for (name, feet) in props {
+        for group in &self.props {
+            for (name, feet) in &group.feet {
                 let prop = catalog.id(name)?;
                 // A foot is the pixel row it stands on; that row's lower edge is one further.
                 structure
@@ -63,8 +74,26 @@ impl StructureDefinition {
                     .extend(feet.iter().map(|&(x, y)| PropPlacement {
                         prop,
                         foot: IVec2::new(x, height - 1 - y),
-                        flipped,
+                        flipped: group.flipped,
+                        art: group.art,
                     }));
+            }
+        }
+        let rows = structure.tiles.size().y as i32;
+        for (what, (column, row)) in self.spots {
+            let kind = what
+                .fixed_placement()
+                .ok_or_else(|| format!("a spot cannot hold {what:?}"))?;
+            let tile = IVec2::new(column, rows - 1 - row);
+            structure.placements.push(Placement { tile, kind });
+        }
+        for (row, digits) in (0..).zip(&self.ash) {
+            for (column, digit) in (0..).zip(digits.chars()) {
+                let tenth = digit
+                    .to_digit(10)
+                    .ok_or_else(|| format!("ash row {row} holds {digit:?}, not a digit"))?;
+                let tile = IVec2::new(column, rows - 1 - row);
+                structure.ash.set(tile, (tenth * 255 / 9) as u8);
             }
         }
         Ok(structure)
@@ -363,19 +392,24 @@ impl SpawnKind {
         }
     }
 
+    /// What this always places; `None` for `RandomEnemy`, which needs a roll.
+    fn fixed_placement(self) -> Option<PlacementKind> {
+        match self {
+            Self::PlayerStart => Some(PlacementKind::PlayerStart),
+            Self::Exit => Some(PlacementKind::Exit),
+            Self::Chest => Some(PlacementKind::Chest),
+            Self::Enemy(kind) => Some(PlacementKind::Enemy(kind)),
+            Self::RandomEnemy => None,
+            Self::Npc(kind) => Some(PlacementKind::Npc(kind)),
+        }
+    }
+
     /// Resolves to a concrete placement, rolling `RandomEnemy`.
     pub(super) fn placement(self, random_generator: &mut ChaCha8Rng) -> PlacementKind {
-        match self {
-            Self::PlayerStart => PlacementKind::PlayerStart,
-            Self::Exit => PlacementKind::Exit,
-            Self::Chest => PlacementKind::Chest,
-            Self::Enemy(kind) => PlacementKind::Enemy(kind),
-            Self::RandomEnemy => {
-                let index = random_generator.random_range(0..EnemyKind::ALL.len());
-                PlacementKind::Enemy(EnemyKind::ALL[index])
-            }
-            Self::Npc(kind) => PlacementKind::Npc(kind),
-        }
+        self.fixed_placement().unwrap_or_else(|| {
+            let index = random_generator.random_range(0..EnemyKind::ALL.len());
+            PlacementKind::Enemy(EnemyKind::ALL[index])
+        })
     }
 }
 

@@ -17,6 +17,7 @@ pub const ROW_HOVER_COLOR: Color = Color::srgba_u32(0x7E_654F_80);
 pub(super) const NIGHT_COLOR: Color = Color::srgb_u32(0x03_0C15);
 
 const HEADER_HEIGHT: Val = Val::Px(64.0);
+const FOOTER_HEIGHT: Val = Val::Px(48.0);
 
 // The pixel font is sharp at multiples of 11, and matches the world's pixels at multiples of 22.
 pub(super) const TITLE_FONT_SIZE: f32 = 88.0;
@@ -107,13 +108,13 @@ fn menu_header(title: &str) -> impl Scene {
     }
 }
 
-/// The beam across the bottom of a menu. Children are spread across it.
+/// The board across the bottom of a menu. Children are spread across it.
 pub fn menu_footer() -> impl Scene {
     bsn! {
-        @repeated_art("ui/beam.png")
+        @repeated_art("ui/ledge.png")
         Node {
             width: percent(100),
-            height: HEADER_HEIGHT,
+            height: FOOTER_HEIGHT,
             flex_shrink: 0.0,
             flex_direction: FlexDirection::Row,
             justify_content: JustifyContent::SpaceBetween,
@@ -289,12 +290,12 @@ pub fn menu_button(label: &str) -> impl Scene {
         @plank_button(label, BODY_FONT_SIZE)
         Node {
             width: px(240),
-            height: px(56),
+            height: px(48),
         }
     }
 }
 
-/// A plank with nailed ends. At least 128 px wide and 48 px tall.
+/// A plank with nailed ends, 128 px wide or more and 48 px tall or 16, 32, .. px taller.
 pub(super) fn plank_button(label: &str, font_size: f32) -> impl Scene {
     bsn! {
         @button(label, font_size, GOLD_COLOR, WOOD_BUTTON_COLORS)

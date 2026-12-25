@@ -547,24 +547,51 @@ def corner_plate(canvas, at_right, at_bottom):
 
 
 def beam():
-    """The beam across the top and bottom of a menu. Repeats sideways."""
-    width, height = 160, 32
+    """The beam across the top of a menu. Repeats sideways."""
+    width, height = 320, 32
     canvas = Canvas(width, height)
     boards(canvas, 0, 1, width, height - 2, 15, (WOOD[2], WOOD[1], WOOD[3]), 9)
     for row in (0, height - 1):
         canvas.box(0, row, width, 1, OUTLINE)
     canvas.box(0, 1, width, 1, WOOD[4])
     canvas.box(0, height - 2, width, 1, WOOD[1])
-    # An iron strap with rivets once per repeat.
-    canvas.box(135, 0, 9, height, OUTLINE)
+    # An iron strap with rivets once per repeat, right of where titles end.
+    strap = 288
+    canvas.box(strap - 1, 0, 9, height, OUTLINE)
     for row in range(1, height - 1):
         for column, shade in enumerate((4, 3, 2, 2, 2, 2, 1)):
-            canvas.put(136 + column, row, IRON[shade if row > 1 else min(5, shade + 1)])
+            canvas.put(strap + column, row, IRON[shade if row > 1 else min(5, shade + 1)])
     for row in (5, 15, 25):
-        canvas.box(138, row, 2, 2, IRON[4])
-        canvas.put(138, row, IRON[5])
-        canvas.box(139, row + 2, 2, 1, IRON[1])
+        canvas.box(strap + 2, row, 2, 2, IRON[4])
+        canvas.put(strap + 2, row, IRON[5])
+        canvas.box(strap + 3, row + 2, 2, 1, IRON[1])
     canvas.save("beam.png")
+    return canvas
+
+
+def ledge():
+    """The board across the bottom of a menu, calm enough to read text on. Repeats sideways."""
+    width, height = 160, 24
+    canvas = Canvas(width, height)
+    canvas.box(0, 0, width, height, OUTLINE)
+    canvas.box(0, 1, width, height - 2, WOOD[1])
+    grain(canvas, 0, 4, width, height - 6, [WOOD[0], WOOD[2], WOOD[2]], 6, 0.06)
+    canvas.box(0, 1, width, 1, WOOD[4])
+    canvas.box(0, 2, width, 1, WOOD[2])
+    canvas.save("ledge.png")
+    return canvas
+
+
+def reticle():
+    """Where the player aims: four slivers of bone around the spot."""
+    canvas = Canvas(13, 13)
+    for reach in (2, 3):
+        shade = BONE[4] if reach == 3 else BONE[3]
+        for x, y in ((6, 6 - reach - 1), (6 - reach - 1, 6), (6, 6 + reach + 1), (6 + reach + 1, 6)):
+            canvas.put(x, y, shade)
+    canvas.outline()
+    canvas.put(6, 6, BONE[4])
+    canvas.save("reticle.png")
     return canvas
 
 
@@ -652,7 +679,7 @@ def reeds():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    drawn = [health_frame(), breath_frame(), experience_frame(), slot(), fills(), icons(), panel(), beam(),
+    drawn = [health_frame(), breath_frame(), experience_frame(), slot(), fills(), icons(), panel(), beam(), ledge(), reticle(),
              button("button.png", 64, 24, 8, True), button("button_small.png", 13, 13, 4, False), cord(), reeds()]
     if len(sys.argv) > 2 and sys.argv[1] == "--preview":
         scale = 4
