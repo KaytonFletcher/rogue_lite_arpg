@@ -79,6 +79,7 @@ pub fn fireball_with_speed(
 ) -> impl Scene {
     bsn! {
         @atlas_sprite(sprites.fire_ball.clone(), sprite_layouts.fireball.clone())
+        ~{Element::Fire}
         Projectile {
             damage: Damage::Single(3.0),
             speed,
@@ -104,6 +105,7 @@ pub fn icebolt(
 ) -> impl Scene {
     bsn! {
         @atlas_sprite(sprites.ice_bolt.clone(), sprite_layouts.ice_bolt.clone())
+        ~{Element::Frost}
         Projectile {
             damage: Damage::Range {
                 amount: Interval::new(10.0, 20.0),

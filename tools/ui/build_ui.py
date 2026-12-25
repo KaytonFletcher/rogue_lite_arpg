@@ -1,5 +1,4 @@
-"""Builds the interface art in assets/ui/: bars, slots, icons, boards and buttons, and the coin and
-potion that lie in the world.
+"""Builds the interface art in assets/ui/: bars, slots, icons, boards and buttons.
 
 Run from the repo root:  python3 tools/ui/build_ui.py [--preview OUT.png]
 
@@ -462,27 +461,6 @@ def icons():
     return canvas
 
 
-def pickups():
-    """The coin and the potion as they lie in the world, in 32x32 frames."""
-    coin = Canvas(32, 32)
-    gold = {str(step): c("gold", step) for step in range(6)}
-    coin.rows(11, 11, ["..4443..",
-                       ".433332.",
-                       "43322332",
-                       "43244232",
-                       "43244232",
-                       "33222322",
-                       ".333222.",
-                       "..2221.."], gold)
-    coin.outline()
-    potion, bottle = Canvas(32, 32), potion_icon()
-    bottle.outline()
-    potion.paste(bottle, 6, 7)
-    coin.save("../coin.png")
-    potion.save("../items/health_potion.png")
-    return coin
-
-
 # --- menus ------------------------------------------------------------------------------------
 
 
@@ -701,7 +679,7 @@ def reeds():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    drawn = [health_frame(), breath_frame(), experience_frame(), slot(), fills(), icons(), pickups(), panel(), beam(), ledge(), reticle(),
+    drawn = [health_frame(), breath_frame(), experience_frame(), slot(), fills(), icons(), panel(), beam(), ledge(), reticle(),
              button("button.png", 64, 24, 8, True), button("button_small.png", 13, 13, 4, False), cord(), reeds()]
     if len(sys.argv) > 2 and sys.argv[1] == "--preview":
         scale = 4

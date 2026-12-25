@@ -22,8 +22,8 @@ pub const BONE_COLOR: Color = Color::srgb_u32(0xDE_CEBC);
 pub const ASH_COLOR: Color = Color::srgb_u32(0xAE_A39A);
 /// Dull gold, for titles, buttons and level-ups.
 pub const GOLD_COLOR: Color = Color::srgb_u32(0xE2_BF7B);
-/// Ember red, for damage numbers.
-pub const DAMAGE_COLOR: Color = Color::srgb_u32(0xE3_7845);
+/// Muted red, for the damage the player takes.
+pub const DAMAGE_COLOR: Color = Color::srgb_u32(0xB9_4324);
 /// Moss green, for healing numbers.
 pub const HEALING_COLOR: Color = Color::srgb_u32(0x99_B05C);
 /// The dark brown around everything drawn, and behind text.

@@ -71,7 +71,7 @@ jobs:
         run: python3 -m pip install --user numpy pillow
 
       - name: Audit art
-        run: python3 tools/art/audit.py assets/tilesets/tile_atlas.png tools/tileset/source_village.png assets/tilesets/ground/*/*.png assets/ui/*.png assets/coin.png assets/items/{sword,axe,health_potion}.png
+        run: python3 tools/art/audit.py assets/tilesets/tile_atlas.png tools/tileset/source_village.png assets/tilesets/ground/*/*.png assets/ui/*.png assets/items/*.png assets/vfx/*.png
 
   # Check documentation.
   docs:

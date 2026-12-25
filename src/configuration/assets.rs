@@ -27,12 +27,12 @@ pub struct SpriteSheetLayouts {
     /// Every character sheet `tools/sprites/sheet34.py` packs.
     #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 13))]
     pub three_quarter: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 4, rows = 4))]
+    /// Blade smears: 3 frames by 4 directions for each of 3 fighters (`tools/sprites/draw_fx.py`).
+    #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 3, rows = 12))]
     pub sword_swing: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 22, tile_size_y = 17, columns = 7, rows = 1))]
-    pub hit_sparks: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 20, tile_size_y = 9, columns = 5, rows = 1))]
-    pub dust_puff: Handle<TextureAtlasLayout>,
+    /// Copper, silver and gold, each with a glint of 4 frames.
+    #[asset(texture_atlas_layout(tile_size_x = 10, tile_size_y = 10, columns = 4, rows = 3))]
+    pub coins: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(
         tile_size_x = 40,
         tile_size_y = 32,
@@ -55,16 +55,8 @@ pub struct SpriteSheetLayouts {
         offset_y = 8,
     ))]
     pub chest: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 32, tile_size_y = 64, columns = 8, rows = 1))]
-    pub flame_vfx: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 100, tile_size_y = 100, columns = 10, rows = 1))]
-    pub spell_effect: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 32, tile_size_y = 32, columns = 4, rows = 1))]
     pub shield: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 180, tile_size_y = 74, columns = 8, rows = 1))]
-    pub rally_shout: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 56, columns = 12, rows = 1))]
-    pub rallied_aura: Handle<TextureAtlasLayout>,
 }
 
 /// Ground pictures of one zone by file name, without the extension.
@@ -174,8 +166,8 @@ pub struct PropAssets {
 
 #[derive(AssetCollection, Resource)]
 pub struct SpriteAssets {
-    #[asset(path = "coin.png")]
-    pub gold_coin: Handle<Image>,
+    #[asset(path = "items/coins.png")]
+    pub coins: Handle<Image>,
     #[asset(path = "items/tome_of_healing.png")]
     pub tome_of_healing: Handle<Image>,
     #[asset(path = "items/knight_shield.png")]
@@ -202,25 +194,13 @@ pub struct SpriteAssets {
     pub run_start_door: Handle<Image>,
     #[asset(path = "chests.png")]
     pub chests_sprite_sheet: Handle<Image>,
-    #[asset(path = "vfx/flame.png")]
-    pub flame: Handle<Image>,
     #[asset(path = "vfx/grounded_ice.png")]
     pub grounded_ice: Handle<Image>,
-    /// The swing of a one-handed sword: attack frames 3-6 for down, right, up and left.
+    /// The smear a blade leaves, by fighter and direction.
     #[asset(path = "vfx/sword_swing.png")]
     pub sword_swing: Handle<Image>,
-    #[asset(path = "vfx/hit_sparks.png")]
-    pub hit_sparks: Handle<Image>,
-    #[asset(path = "vfx/dust_puff.png")]
-    pub dust_puff: Handle<Image>,
     #[asset(path = "enemies/fallen_warrior.png")]
     pub fallen_warrior: Handle<Image>,
-    #[asset(path = "vfx/rally_shout.png")]
-    pub rally_shout: Handle<Image>,
-    #[asset(path = "vfx/rallied_aura.png")]
-    pub rallied_aura: Handle<Image>,
-    #[asset(path = "vfx/tome_of_healing_effect.png")]
-    pub tome_of_healing_effect: Handle<Image>,
     #[asset(path = "player/knight_unarmed.png")]
     pub knight_unarmed_sprite_sheet: Handle<Image>,
     #[asset(path = "player/knight_sword_34.png")]
