@@ -1,3 +1,4 @@
+mod capture;
 mod explain;
 mod input;
 mod methods;
@@ -30,6 +31,7 @@ pub(super) fn plugin(app: &mut App) {
         input::plugin,
         snapshot::plugin,
     ));
+    capture::plugin(app, game_args.lockstep);
     // The plugin also serves the render sub-app, on a fixed port that only one of several games
     // running at once can take; derive it from the game's own port instead.
     if let Some(render_app) = app.get_sub_app_mut(RenderApp) {

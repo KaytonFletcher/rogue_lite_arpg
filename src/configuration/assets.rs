@@ -10,6 +10,7 @@ pub(super) fn plugin(app: &mut App) {
             .load_collection::<SpriteAssets>()
             .load_collection::<SpriteSheetLayouts>()
             .load_collection::<TileAssets>()
+            .load_collection::<PropAssets>()
             .load_collection::<Shadows>()
             .load_collection::<GameIcons>(),
     );
@@ -69,6 +70,18 @@ pub struct TileAssets {
     /// fills. Built by `tools/tileset/build_atlas.py`; `tile_appearance.rs` holds the layout.
     #[asset(path = "tilesets/tile_atlas.png")]
     pub atlas: Handle<Image>,
+}
+
+/// Prop sheets built by `tools/art/pack_props.py`; `config/props.ron` holds their layout.
+#[derive(AssetCollection, Resource)]
+pub struct PropAssets {
+    #[asset(path = "props/village.png")]
+    pub village: Handle<Image>,
+    #[asset(path = "props/moor.png")]
+    pub moor: Handle<Image>,
+    /// Ground shadows of every prop, read on the CPU to bake one shadow layer per map.
+    #[asset(path = "props/shadows.png")]
+    pub shadows: Handle<Image>,
 }
 
 #[derive(AssetCollection, Resource)]

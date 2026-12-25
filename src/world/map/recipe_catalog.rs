@@ -10,21 +10,31 @@ use ron::extensions::Extensions;
 
 use super::blueprint::PlacementKind;
 use super::build::{MapRequest, build_from_recipe};
+use super::moor::clearing_name;
 use super::placement::CountRange;
+use super::props::{PropCatalog, load_prop_catalog};
+use super::reach::WalkGrid;
 use super::recipe::{
     Location, MapRecipe, RecipeDefaults, RecipeFile, SpawnKind, StructureKind, expand_counts,
     resolved_name,
 };
 use super::spawn::MAX_MAP_TILES;
-use super::structures::{FeatureSize, Structure, structure_from_glyphs};
+use super::structures::{FeatureSize, Structure};
 use crate::prelude::*;
+
+/// What recipes build with: glyph structures by name and every prop.
+#[derive(Debug, Default)]
+pub(super) struct MapLibrary {
+    pub structures: BTreeMap<String, Structure>,
+    pub props: PropCatalog,
+}
 
 /// Loaded map recipes and the structures available to place in them.
 #[derive(Resource, Debug)]
 pub struct RecipeCatalog {
     pub(super) hub: MapRecipe,
     pub(super) recipes: BTreeMap<String, MapRecipe>,
-    pub(super) structures: BTreeMap<String, Structure>,
+    pub(super) library: MapLibrary,
     pub(super) weighted_names: Vec<String>,
     /// Every recipe name in file order: hub, dungeons, then arenas.
     #[cfg_attr(not(feature = "dev"), expect(dead_code))]
@@ -97,15 +107,18 @@ pub(super) fn load_recipe_catalog() -> Result<RecipeCatalog> {
 
 /// Resolves, validates and smoke-builds every recipe in a parsed recipe file.
 fn catalog_from_file(file: RecipeFile) -> Result<RecipeCatalog> {
+    let props = load_prop_catalog()?;
     let structures = file
         .structures
         .into_iter()
         .map(|(name, definition)| {
-            structure_from_glyphs(definition.floor, &definition.glyphs.join("\n"))
-                .map(|structure| (name, structure))
-                .map_err(|error| format!("invalid structure glyphs: {error:?}"))
+            definition
+                .resolve(&props)
+                .map(|structure| (name.clone(), structure))
+                .map_err(|error| format!("structure {name}: {error}"))
         })
         .collect::<std::result::Result<BTreeMap<_, _>, _>>()?;
+    let library = MapLibrary { structures, props };
     let mut names = std::collections::HashSet::new();
     let hub_name = file
         .hub
@@ -122,11 +135,8 @@ fn catalog_from_file(file: RecipeFile) -> Result<RecipeCatalog> {
     let hub = file
         .hub
         .resolve(hub_name, 0, &defaults, &file.spawn_presets)?;
-    validate_recipe(&hub, &structures)?;
-    for seed in 0..=8 {
-        build_from_recipe(&hub, seed, &structures)
-            .map_err(|error| format!("map {} seed {seed}: {error}", hub.name))?;
-    }
+    validate_recipe(&hub, &library.structures)?;
+    smoke_build(&hub, &library)?;
     let mut recipes = BTreeMap::new();
     let mut weighted_names = Vec::new();
     let mut order = vec![hub.name.clone()];
@@ -152,24 +162,44 @@ fn catalog_from_file(file: RecipeFile) -> Result<RecipeCatalog> {
             entry.weight.unwrap_or(0)
         };
         let recipe = entry.resolve(name.clone(), weight, &defaults, &file.spawn_presets)?;
-        validate_recipe(&recipe, &structures)?;
-        for seed in 0..=8 {
-            build_from_recipe(&recipe, seed, &structures)
-                .map_err(|error| format!("map {name} seed {seed}: {error}"))?;
-        }
+        validate_recipe(&recipe, &library.structures)?;
+        smoke_build(&recipe, &library)?;
         order.push(name.clone());
         recipes.insert(name, recipe);
     }
     if weighted_names.is_empty() {
         return Err("at least one dungeon recipe is required".into());
     }
+    for recipe in std::iter::once(&hub).chain(recipes.values()) {
+        if let Some(next) = &recipe.next
+            && !names.contains(next)
+        {
+            return Err(format!("recipe {} leads to unknown map {next}", recipe.name).into());
+        }
+    }
     Ok(RecipeCatalog {
         hub,
         recipes,
-        structures,
+        library,
         weighted_names,
         order,
     })
+}
+
+/// Builds a few seeds of a recipe, and walks each map that has props from start to exit.
+fn smoke_build(recipe: &MapRecipe, library: &MapLibrary) -> Result<()> {
+    for seed in 0..=8 {
+        let blueprint = build_from_recipe(recipe, seed, library)
+            .map_err(|error| format!("map {} seed {seed}: {error}", recipe.name))?;
+        if !blueprint.props.is_empty() && !WalkGrid::new(&blueprint, &library.props).has_way_out() {
+            return Err(format!(
+                "map {} seed {seed}: the player cannot walk to an exit",
+                recipe.name
+            )
+            .into());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -196,7 +226,7 @@ fn load_recipe_file() -> Result<RecipeFile> {
         .map_err(|error| format!("failed to parse assets/config/map_recipes.ron: {error}").into())
 }
 
-fn recipe_options() -> Options {
+pub(super) fn recipe_options() -> Options {
     Options::default().with_default_extension(Extensions::IMPLICIT_SOME)
 }
 
@@ -249,6 +279,12 @@ fn validate_recipe(recipe: &MapRecipe, structures: &BTreeMap<String, Structure>)
                 )
                 .into());
             }
+        }
+        if let StructureKind::Moor { clearings } = structure.kind {
+            if !(1..=6).contains(&clearings) {
+                return Err(format!("recipe {} needs 1 to 6 clearings", recipe.name).into());
+            }
+            earlier_names.extend((1..=clearings).map(clearing_name));
         }
         let name = resolved_name(structure.kind.label(), index, &structure.name);
         if !earlier_names.insert(name.clone()) {
@@ -360,18 +396,21 @@ fn structures_place(
     recipe
         .structures
         .iter()
-        .filter_map(|structure_entry| match &structure_entry.kind {
-            StructureKind::Structure(kind) => structures.get(kind),
+        .any(|structure_entry| match &structure_entry.kind {
+            StructureKind::Structure(kind) => structures.get(kind).is_some_and(|structure| {
+                structure
+                    .placements
+                    .iter()
+                    .any(|placement| wanted(&placement.kind))
+            }),
+            // The moor brings its own landing and gate.
+            StructureKind::Moor { .. } => {
+                wanted(&PlacementKind::PlayerStart) || wanted(&PlacementKind::Exit)
+            }
             StructureKind::EmptySquare { .. }
             | StructureKind::Pond { .. }
             | StructureKind::Rubble { .. }
             | StructureKind::Mark { .. }
-            | StructureKind::Haze { .. } => None,
-        })
-        .any(|structure| {
-            structure
-                .placements
-                .iter()
-                .any(|placement| wanted(&placement.kind))
+            | StructureKind::Haze { .. } => false,
         })
 }
