@@ -1,5 +1,6 @@
 use bevy::prelude::*;
 
+use super::hud_fade::FadesOverPlayer;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
@@ -49,6 +50,7 @@ const ERROR_FLASH_COLOR: Color = Color::srgba_u32(0xA6_0011_80);
 pub(super) fn action_bar() -> impl Scene {
     bsn! {
         #ActionBar
+        FadesOverPlayer
         Node {
             flex_direction: FlexDirection::Row,
             column_gap: art_px(2.0),
@@ -72,7 +74,7 @@ fn action_box(slot: EquipmentSlot) -> impl Scene {
         }
         Children [
             @icon(Icon::Sword)
-            ImageNode { color: Color::NONE }
+            Node { display: Display::None }
         ]
     }
 }
@@ -93,9 +95,9 @@ fn action_box_overlay(box_entity: Entity, color: Color) -> impl Scene {
 }
 
 /// Shows each slot's equipped item in its action box, and nothing in an empty slot.
-fn update_action_bar(
+pub(super) fn update_action_bar(
     action_box_query: Query<(&ActionBox, &Children)>,
-    mut image_query: Query<&mut ImageNode>,
+    mut icon_query: Query<(&mut Node, &mut ImageNode)>,
     player_equipment: Single<(Option<&Mainhand>, Option<&Offhand>), With<Player>>,
     item_query: Query<(&Item, &Sprite)>,
     sprites: Res<SpriteAssets>,
@@ -103,26 +105,27 @@ fn update_action_bar(
     let (mainhand, offhand) = *player_equipment;
 
     for (action_box, children) in &action_box_query {
-        let Some(&image_entity) = children.first() else {
+        let Some((mut node, mut image)) = children
+            .first()
+            .and_then(|&icon| icon_query.get_mut(icon).ok())
+        else {
             continue;
         };
-        let Ok(mut image_node) = image_query.get_mut(image_entity) else {
-            continue;
-        };
-        let equipped_item = action_box
+        let icon_area = action_box
             .slot
             .equipped(mainhand, offhand)
-            .and_then(|item| item_query.get(item).ok());
-        let Some((item, item_sprite)) = equipped_item else {
-            if image_node.color != Color::NONE {
-                image_node.color = Color::NONE;
-            }
-            continue;
+            .and_then(|item| item_query.get(item).ok())
+            .map(|(item, sprite)| Icon::of_item(item.kind, &sprite.image, &sprites).area());
+        let display = if icon_area.is_some() {
+            Display::Flex
+        } else {
+            Display::None
         };
-        let icon_area = Some(Icon::of_item(item.kind, &item_sprite.image, &sprites).area());
-        if image_node.color != Color::WHITE || image_node.rect != icon_area {
-            image_node.color = Color::WHITE;
-            image_node.rect = icon_area;
+        if node.display != display {
+            node.display = display;
+        }
+        if image.rect != icon_area {
+            image.rect = icon_area;
         }
     }
 }

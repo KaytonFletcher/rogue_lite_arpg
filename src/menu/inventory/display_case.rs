@@ -26,8 +26,9 @@ pub(super) fn display_case(inventory_owner: Entity) -> impl Scene {
     bsn! {
         @board()
         Node {
-            height: px(800),
-            // A long inventory scrolls instead of pushing the footer off the screen.
+            // Fills the room between header and footer, and scrolls when there are more items.
+            flex_grow: 1.0,
+            flex_basis: px(0),
             min_height: px(0),
             flex_direction: FlexDirection::Column,
         }
@@ -62,6 +63,8 @@ pub(super) fn display_case(inventory_owner: Entity) -> impl Scene {
             ScrollArea
             Node {
                 flex_grow: 1.0,
+                flex_basis: px(0),
+                min_height: px(0),
                 overflow: Overflow::scroll_y(),
                 flex_direction: FlexDirection::Column,
             }

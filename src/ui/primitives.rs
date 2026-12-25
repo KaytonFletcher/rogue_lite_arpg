@@ -3,9 +3,8 @@ use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::Button;
 
-use crate::prelude::*;
-
 use super::art::{OUTLINE_COLOR, pixel_font, repeated_art};
+use crate::prelude::*;
 
 /// Dims the game behind a menu.
 pub const BACKGROUND_COLOR: Color = Color::srgba_u32(0x0C_0A0E_B3);

@@ -56,10 +56,13 @@ fn spawn_stats_shop_menu(
             @panel(600.0)
             Children [
                 {rows}
+                --
+                @cord()
+                --
+                @text({format!("Available Progress Points: {points}")}, BODY_FONT_SIZE)
+                TextColor(GOLD_COLOR)
+                Node { align_self: AlignSelf::Center }
             ]
-            --
-            @text({format!("Available Progress Points: {points}")}, BODY_FONT_SIZE)
-            TextColor(GOLD_COLOR)
         ]
     });
 }
