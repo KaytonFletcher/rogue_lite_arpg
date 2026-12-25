@@ -8,8 +8,8 @@ use crate::prelude::*;
 
 pub mod prelude {
     pub use super::art::{
-        ART_SCALE, ASH_COLOR, BONE_COLOR, DAMAGE_COLOR, GOLD_COLOR, HEALING_COLOR, ICON_PIXELS,
-        Icon, art_px, cord, cropped_art, icon, sliced_art, world_text,
+        ART_SCALE, BONE_COLOR, DAMAGE_COLOR, GOLD_COLOR, HEALING_COLOR, ICON_PIXELS, Icon, art_px,
+        cord, cropped_art, icon, sliced_art, world_text,
     };
     pub use super::primitives::{
         BACKGROUND_COLOR, BODY_FONT_SIZE, ROW_COLOR, ROW_HOVER_COLOR, board, menu_button,

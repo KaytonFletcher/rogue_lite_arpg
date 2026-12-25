@@ -8,16 +8,15 @@
 //! ```
 //!
 //! Design notes:
-//! - The ground is painted once, when the map spawns, instead of drawn as tilemap layers.
-//!   An edge piece only says *where* grass is; the grass itself is one large picture read by map
-//!   position. That is what keeps fills from being cut at tile lines, and it can't be done
-//!   with tiles that carry their own pixels. It also replaces some 5 tiles per cell with a few
-//!   dozen sprites.
-//! - A pixel of a sheet is drawn as it is, unless it has one of the colours in `keys.png`;
-//!   then that fill shows. Any sheet with the same piece order can be dropped in.
+//! - The ground is painted once, when the map spawns, instead of drawn as tilemap layers. An edge
+//!   piece only says *where* grass is; the grass itself is one large picture read by map position.
+//!   That is what keeps fills from being cut at tile lines, and it can't be done with tiles that
+//!   carry their own pixels. It also replaces some 5 tiles per cell with a few dozen sprites.
+//! - A pixel of a sheet is drawn as it is, unless it has one of the colours in `keys.png`; then
+//!   that fill shows. Any sheet with the same piece order can be dropped in.
 //! - Where a map's `ash` field rises, the same shapes are painted from the `ash` sheets instead.
-//!   Ash settles on grass in splotches (`spread_mask.png` ranks how early each pixel goes);
-//!   earth, shore and river gray over in a few flat steps.
+//!   Ash settles on grass in splotches (`spread_mask.png` ranks how early each pixel goes); earth,
+//!   shore and river gray over in a few flat steps.
 //! - Edge pieces are read through a slow drift of a few pixels, so no border runs straight.
 //! - Collision stays on the cell grid (`spawn.rs`). Borders are drawn within about 8px of it.
 

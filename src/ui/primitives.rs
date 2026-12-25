@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use bevy::ui::Pressed;
 use bevy::ui_widgets::Button;
 
-use super::art::{OUTLINE_COLOR, pixel_font, repeated_art};
+use super::art::{ASH_COLOR, OUTLINE_COLOR, pixel_font, repeated_art};
 use crate::prelude::*;
 
 /// Dims the game behind a menu.

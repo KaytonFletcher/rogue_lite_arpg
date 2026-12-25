@@ -10,6 +10,8 @@ use bevy::math::IVec2;
 use super::ground_pieces::GroundCells;
 use super::spawn::TILE_SIZE;
 use super::tile_appearance::tile_variant;
+#[cfg(test)]
+use super::tiles::{TileGrid, TileKind, TileRect};
 
 /// Highest run of earth that still counts as a road, in cells.
 const ROAD_MAX: i32 = 6;
@@ -133,7 +135,6 @@ mod tests {
     use bevy::math::UVec2;
 
     use super::*;
-    use crate::world::map::tiles::{TileGrid, TileKind, TileRect};
 
     fn ruts_of(earth: TileRect) -> CartRuts {
         let mut tiles = TileGrid::new(UVec2::new(20, 12), TileKind::Grass);
