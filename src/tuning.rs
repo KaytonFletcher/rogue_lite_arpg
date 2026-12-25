@@ -6,6 +6,18 @@
 //! on screen are the ones the rules use.
 //!
 //! With average blows a warrior falls to 6 of the sword or 3 of the axe, a Risen to 9 or 5.
+//!
+//! What a fight should cost of the knight's 100 health. A masher walks at the nearest enemy and
+//! swings without a pause; a careful player steps out of reach when a blade goes up and comes
+//! back while it is being drawn back.
+//!
+//! | sword against | mashing | careful |
+//! |---|---|---|
+//! | 1 warrior | 10-15, trading blows | 0-10 |
+//! | 2 warriors | 20-40 | 5-25 |
+//! | 4 warriors | 60-100, often dead, 12 s | 25-50, 25-40 s |
+//! | 1 Risen | 30-40 | 0-10 |
+//! | 3 warriors and a Risen | 80-110 | 25-60 |
 
 use crate::interval::Interval;
 use crate::prelude::*;
