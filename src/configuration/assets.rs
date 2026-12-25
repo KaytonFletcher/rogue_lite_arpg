@@ -1,3 +1,4 @@
+use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy_asset_loader::prelude::*;
 
@@ -10,6 +11,7 @@ pub(super) fn plugin(app: &mut App) {
             .load_collection::<SpriteAssets>()
             .load_collection::<SpriteSheetLayouts>()
             .load_collection::<TileAssets>()
+            .load_collection::<PropAssets>()
             .load_collection::<Shadows>()
             .load_collection::<GameIcons>(),
     );
@@ -55,13 +57,109 @@ pub struct SpriteSheetLayouts {
     pub rallied_aura: Handle<TextureAtlasLayout>,
 }
 
-/// Holds the shared tile atlas used by the map renderer.
+/// Ground pictures of one zone by file name, without the extension.
+pub type GroundFiles = HashMap<AssetFileStem, Handle<Image>>;
+
+/// Holds the images used by the map renderer.
 #[derive(AssetCollection, Resource)]
 pub struct TileAssets {
-    /// The 16-column map atlas: dual-grid terrain, mark and haze pieces, wall pieces and
-    /// fills. Built by `tools/tileset/build_atlas.py`; `tile_appearance.rs` holds the layout.
+    /// The 16-column map atlas: mark and haze pieces, wall pieces and wood floors. Built by
+    /// `tools/tileset/build_atlas.py`; `tile_appearance.rs` holds the layout.
     #[asset(path = "tilesets/tile_atlas.png")]
     pub atlas: Handle<Image>,
+    /// The village's ground art by file name. Built by `tools/tileset/build_ground.py`;
+    /// `map/ground.rs` reads it and then frees the images.
+    #[asset(
+        paths(
+            "tilesets/ground/village/keys.png",
+            "tilesets/ground/village/dirt.png",
+            "tilesets/ground/village/grass.png",
+            "tilesets/ground/village/mud.png",
+            "tilesets/ground/village/stone.png",
+            "tilesets/ground/village/silt.png",
+            "tilesets/ground/village/water0.png",
+            "tilesets/ground/village/water1.png",
+            "tilesets/ground/village/water2.png",
+            "tilesets/ground/village/water3.png",
+            "tilesets/ground/village/pit.png",
+            "tilesets/ground/village/depth_edge.png",
+            "tilesets/ground/village/pit_edge.png",
+            "tilesets/ground/village/shore_edge.png",
+            "tilesets/ground/village/grass_edge.png",
+            "tilesets/ground/village/stone_edge.png",
+            "tilesets/ground/village/mud_edge.png",
+        ),
+        collection(typed, mapped)
+    )]
+    pub village_ground: GroundFiles,
+    /// The moor's ground art, the same files in its own colours.
+    #[asset(
+        paths(
+            "tilesets/ground/moor/keys.png",
+            "tilesets/ground/moor/dirt.png",
+            "tilesets/ground/moor/grass.png",
+            "tilesets/ground/moor/mud.png",
+            "tilesets/ground/moor/stone.png",
+            "tilesets/ground/moor/silt.png",
+            "tilesets/ground/moor/water0.png",
+            "tilesets/ground/moor/water1.png",
+            "tilesets/ground/moor/water2.png",
+            "tilesets/ground/moor/water3.png",
+            "tilesets/ground/moor/pit.png",
+            "tilesets/ground/moor/depth_edge.png",
+            "tilesets/ground/moor/pit_edge.png",
+            "tilesets/ground/moor/shore_edge.png",
+            "tilesets/ground/moor/grass_edge.png",
+            "tilesets/ground/moor/stone_edge.png",
+            "tilesets/ground/moor/mud_edge.png",
+        ),
+        collection(typed, mapped)
+    )]
+    pub moor_ground: GroundFiles,
+    /// War ground, painted over a zone's own wherever its ash rises.
+    #[asset(
+        paths(
+            "tilesets/ground/ash/keys.png",
+            "tilesets/ground/ash/dirt.png",
+            "tilesets/ground/ash/grass.png",
+            "tilesets/ground/ash/mud.png",
+            "tilesets/ground/ash/stone.png",
+            "tilesets/ground/ash/silt.png",
+            "tilesets/ground/ash/water0.png",
+            "tilesets/ground/ash/water1.png",
+            "tilesets/ground/ash/water2.png",
+            "tilesets/ground/ash/water3.png",
+            "tilesets/ground/ash/pit.png",
+            "tilesets/ground/ash/depth_edge.png",
+            "tilesets/ground/ash/pit_edge.png",
+            "tilesets/ground/ash/shore_edge.png",
+            "tilesets/ground/ash/grass_edge.png",
+            "tilesets/ground/ash/stone_edge.png",
+            "tilesets/ground/ash/mud_edge.png",
+        ),
+        collection(typed, mapped)
+    )]
+    pub ash_ground: GroundFiles,
+    /// How early ash takes each pixel, in gray.
+    #[asset(path = "tilesets/ground/ash/spread_mask.png")]
+    pub ash_spread: Handle<Image>,
+}
+
+/// Prop sheets built by `tools/art/pack_props.py`; `config/props.ron` holds their layout.
+#[derive(AssetCollection, Resource)]
+pub struct PropAssets {
+    /// The village's muted colors, and the villagers.
+    #[asset(path = "props/home.png")]
+    pub home: Handle<Image>,
+    /// The same drawings half drained of color.
+    #[asset(path = "props/faded.png")]
+    pub faded: Handle<Image>,
+    /// Gothic redraws for ash ground.
+    #[asset(path = "props/war.png")]
+    pub war: Handle<Image>,
+    /// Ground shadows of every prop, read on the CPU to bake one shadow layer per map.
+    #[asset(path = "props/shadows.png")]
+    pub shadows: Handle<Image>,
 }
 
 #[derive(AssetCollection, Resource)]
@@ -120,12 +218,6 @@ pub struct SpriteAssets {
     pub fire_mage_enemy_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/bat.png")]
     pub bat_enemy_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/shop_keeper.png")]
-    pub shop_keeper_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/game_guide.png")]
-    pub game_guide_sprite_sheet: Handle<Image>,
-    #[asset(path = "npcs/stat_trainer.png")]
-    pub stat_trainer_sprite_sheet: Handle<Image>,
 }
 
 #[derive(AssetCollection, Resource)]

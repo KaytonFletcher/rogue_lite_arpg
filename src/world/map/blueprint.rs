@@ -4,6 +4,7 @@ use std::fmt;
 use bevy::prelude::*;
 use serde::Deserialize;
 
+use super::props::PropPlacement;
 use super::tiles::{GroundMark, TileGrid, TileKind};
 use crate::prelude::*;
 
@@ -30,10 +31,18 @@ pub struct MapBlueprint {
     pub tiles: TileGrid,
     /// Ground marks (fissures, scorch) drawn over the terrain. Purely visual.
     pub marks: TileGrid<Option<GroundMark>>,
+    /// How far ash has covered the ground, 0 (none) to 255 (all of it). Purely visual.
+    /// Neighbouring tiles should differ little: the ground blends between them and breaks the
+    /// middle values into splotches.
+    pub ash: TileGrid<u8>,
     /// Cells under low haze, drawn above characters. Purely visual.
     pub haze: TileGrid<bool>,
     /// Entity placements associated with this map.
     pub placements: Vec<Placement>,
+    /// Trees, houses and clutter standing on the map.
+    pub props: Vec<PropPlacement>,
+    /// Recipe the exit leads to; `None` draws one by weight.
+    pub next: Option<String>,
     /// Name of the recipe that built this map.
     pub recipe: String,
     /// Seed that drove the whole build: layout, placements and visuals.
@@ -52,8 +61,11 @@ impl MapBlueprint {
             zone,
             tiles,
             marks: TileGrid::new(map_size, None),
+            ash: TileGrid::new(map_size, 0),
             haze: TileGrid::new(map_size, false),
             placements: Vec::new(),
+            props: Vec::new(),
+            next: None,
             recipe,
             seed,
         }
@@ -105,10 +117,12 @@ impl MapBlueprint {
         }
         for (tile_position, tile_kind) in self.tiles.iter() {
             let map_size = self.map_size().as_ivec2();
-            if (tile_position.x == 0
-                || tile_position.y == 0
-                || tile_position.x == map_size.x - 1
-                || tile_position.y == map_size.y - 1)
+            // Maps dressed with props end in open country; `fence_map` holds the player in.
+            if self.props.is_empty()
+                && (tile_position.x == 0
+                    || tile_position.y == 0
+                    || tile_position.x == map_size.x - 1
+                    || tile_position.y == map_size.y - 1)
                 && !tile_kind.blocks_ground()
             {
                 return Err(MapValidationError::NonBlockingGroundBoundary {

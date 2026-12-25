@@ -83,6 +83,7 @@ pub(super) fn spawn_player(
                 --
                 @hurtbox(Vec2::new(24.0, 40.0), GameCollisionLayer::AllyHurtBox)
                 --
+                Lantern
                 @point_light(Color::WHITE, 0.4, 100.0, 5.0)
                 Transform::from_xyz(0.0, CHARACTER_FEET_POS_OFFSET, 0.0)
                 --

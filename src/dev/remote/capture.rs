@@ -7,12 +7,12 @@ use bevy::remote::BrpResult;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::PrimaryWindow;
-use bevy_ecs_tilemap::prelude::TilemapTexture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::methods::{invalid_params, parse_params};
 use crate::prelude::*;
+use crate::world::map::MapBlueprint;
 
 /// Game time each frame of `game/advance` runs, whatever time it takes to draw.
 const LOCKSTEP_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
@@ -96,7 +96,7 @@ fn count_down_lockstep_frames(
 fn draw_only_what_is_saved(
     mut camera: Single<&mut Camera, With<Camera2d>>,
     lockstep: Res<Lockstep>,
-    new_maps: Query<(), Added<TilemapTexture>>,
+    new_maps: Query<(), Added<MapBlueprint>>,
     mut warmup_frames_left: Local<u32>,
 ) {
     *warmup_frames_left = if new_maps.is_empty() {
