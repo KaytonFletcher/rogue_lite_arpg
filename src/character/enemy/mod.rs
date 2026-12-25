@@ -20,7 +20,9 @@ use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_observer(spawn::on_spawn_enemies)
-        .add_observer(pack::on_swing_finished_end_turn)
+        .add_observer(pack::on_swing_started_use_turn)
+        .add_observer(pack::on_swing_finished_rest)
+        .add_observer(pack::on_hurt_cut_rest_short)
         .add_systems(
             Update,
             (

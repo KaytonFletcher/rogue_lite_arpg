@@ -20,10 +20,10 @@ use crate::prelude::*;
 /// The knight's sword: out fast, a short step in, free to walk or swing again early.
 pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
     frames: &[0.04, 0.04, 0.04, 0.05, 0.05, 0.05, 0.07, 0.10],
+    commit: 8,
     strike: [(3, 4), (3, 4), (3, 4), (3, 4)],
     move_cancel: 6,
     chain: 7,
-    rest: 0.0,
     reach: 42.0,
     half_angle: 70.0,
     engage_distance: 44.0,
@@ -48,10 +48,10 @@ pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
 /// The knight's axe: half again as slow, twice as heavy, and it opens up a crowd.
 pub static KNIGHT_AXE: SwingSpec = SwingSpec {
     frames: &[0.03, 0.05, 0.06, 0.07, 0.05, 0.07, 0.07, 0.08, 0.08],
+    commit: 9,
     strike: [(4, 5), (4, 5), (4, 5), (4, 5)],
     move_cancel: 7,
-    chain: 8,
-    rest: 0.06,
+    chain: 9,
     reach: 46.0,
     half_angle: 85.0,
     engage_distance: 48.0,
@@ -77,10 +77,10 @@ pub static KNIGHT_AXE: SwingSpec = SwingSpec {
 /// the Bible's; the blade lands about 30 from his feet.
 pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
     frames: &[0.12, 0.18, 0.045, 0.06, 0.12, 0.08, 0.08, 0.08, 0.08, 0.24],
+    commit: 1,
     strike: [(3, 3), (4, 4), (3, 3), (4, 4)],
     move_cancel: 8,
     chain: 8,
-    rest: 0.3,
     reach: 36.0,
     half_angle: 60.0,
     engage_distance: 38.0,
@@ -92,7 +92,7 @@ pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
         held_back_until: Some(7),
     },
     damage: Damage::Range {
-        amount: Interval::new(9.0, 13.0),
+        amount: Interval::new(10.0, 14.0),
     },
     impact: Impact {
         knockback: 16.0,
@@ -106,10 +106,10 @@ pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
 /// can only drag the blade back. It never cancels.
 pub static RISEN_SWORD: SwingSpec = SwingSpec {
     frames: &[0.11; 8],
+    commit: 0,
     strike: [(4, 4); 4],
     move_cancel: 8,
     chain: 8,
-    rest: 0.5,
     reach: 38.0,
     half_angle: 65.0,
     engage_distance: 40.0,
@@ -133,14 +133,18 @@ pub const PROJECTILE_STAGGER_SECONDS: f32 = 0.12;
 /// After a stagger ends, blows still hurt and push but can't stagger again for this long, so
 /// neither side is held helpless by a fast weapon.
 pub const STAGGER_IMMUNITY_SECONDS: f32 = 0.7;
+/// Fraction of a blow's knockback felt by a fighter whose swing goes on through it.
+pub const COMMITTED_SHOVE: f32 = 0.3;
 /// Seconds the player can't be hurt again after a hit.
 pub const PLAYER_INVULNERABLE_SECONDS: f32 = 0.5;
 /// How long an attack pressed too early waits for the current one to let go.
 pub const ATTACK_BUFFER_SECONDS: f32 = 0.22;
 
-pub const WARRIOR_HEALTH: f32 = 40.0;
+pub const WARRIOR_HEALTH: f32 = 50.0;
 /// Chase speed. The walk cycle is drawn for 64; it plays faster to keep up.
 pub const WARRIOR_SPEED: f32 = 125.0;
+/// Seconds a warrior holds back after its turn.
+pub const WARRIOR_REST: Interval = Interval::new(0.5, 1.1);
 /// Speed the warrior's walk frames are drawn for.
 pub const WARRIOR_STRIDE: f32 = 64.0;
 
@@ -155,21 +159,23 @@ pub const RISEN_HEALTH: f32 = WARRIOR_HEALTH * 1.5;
 pub const RISEN_SPEED: f32 = 68.0;
 /// Speed the limp is drawn for.
 pub const RISEN_STRIDE: f32 = 44.0;
-/// Fraction of a blow's knockback and stagger the Risen feels. A blow never stops its swing.
+/// Fraction of a blow's knockback and stagger the Risen feels.
 pub const RISEN_FLINCH: f32 = 0.4;
+/// Seconds a Risen drags its blade before the next swing. Blows don't hurry it.
+pub const RISEN_REST: Interval = Interval::new(1.0, 1.6);
 /// Distance a Risen keeps while others have their turn.
 pub const RISEN_HOVER_RANGE: Interval = Interval::new(58.0, 84.0);
 
 /// Most melee enemies that may be going for the same target at once.
 pub const MAX_ATTACKERS: usize = 2;
 /// Seconds between two turns starting, so two blades don't come down together.
-pub const TURN_GAP: f32 = 0.55;
+pub const TURN_GAP: f32 = 0.4;
 /// Seconds a turn lasts before an enemy that never got close gives it up.
 pub const TURN_TIMEOUT: f32 = 2.5;
-/// Seconds an enemy holds back after its turn.
-pub const TURN_REST: Interval = Interval::new(0.9, 1.7);
-/// The same for an enemy fighting alone.
-pub const LONE_TURN_REST: Interval = Interval::new(0.35, 0.8);
+/// Seconds until a warrior that was just hurt may answer, however long it meant to rest.
+pub const ANSWER_DELAY: f32 = 0.25;
+/// World units by which an enemy opposite the one already going in is preferred as the second.
+pub const FLANK_BIAS: f32 = 40.0;
 /// Only enemies this close to the target can be given a turn.
 pub const TURN_DISTANCE: f32 = 170.0;
 

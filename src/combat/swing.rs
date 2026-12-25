@@ -52,14 +52,14 @@ impl Lunge {
 pub struct SwingSpec {
     /// Seconds each frame shows.
     pub frames: &'static [f32],
+    /// First frame from which a blow no longer stops the swing; the frame count for never.
+    pub commit: usize,
     /// First and last damaging frame, by facing direction ([`FacingDirection::index`]).
     pub strike: [(usize, usize); 4],
     /// First frame movement may cut the swing short from; the frame count for never.
     pub move_cancel: usize,
     /// First frame the next swing may start from.
     pub chain: usize,
-    /// Extra seconds before the next swing.
-    pub rest: f32,
     /// How far the blade reaches from the fighter's chest to the edge of a hurtbox.
     pub reach: f32,
     /// Half the arc the blade covers around the facing direction, in degrees.
@@ -85,7 +85,7 @@ impl SwingSpec {
 
     /// Seconds from one swing starting to the earliest next one.
     pub fn cooldown(&self) -> f32 {
-        self.start_of(self.chain) + self.rest
+        self.start_of(self.chain)
     }
 
     /// Whether the blade covers a hurtbox: some part of the box is within reach and inside the
@@ -173,6 +173,11 @@ impl Swing {
     fn is_striking(&self) -> bool {
         let (first, last) = self.spec.strike[self.facing.index()];
         self.elapsed >= self.spec.start_of(first) && self.previous < self.spec.start_of(last + 1)
+    }
+
+    /// Whether the fighter swings on through a blow.
+    pub fn is_committed(&self) -> bool {
+        self.elapsed >= self.spec.start_of(self.spec.commit)
     }
 
     /// Whether the fighter may cut this swing short with the next one.

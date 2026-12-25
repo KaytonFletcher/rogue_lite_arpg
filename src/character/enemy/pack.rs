@@ -2,26 +2,48 @@
 //! in at a time.
 //!
 //! [`hand_out_turns`] gives an [`AttackTurn`] to one waiting enemy at a time. The brain reads it:
-//! with a turn an enemy closes in and swings, without one it keeps its distance. The turn ends with
-//! the swing, or runs out if the enemy never gets close.
+//! with a turn an enemy closes in and swings, without one it keeps its distance. A turn is good for
+//! one swing, and runs out if the enemy never gets close.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::character::perception::KnownTargets;
+use crate::interval::Interval;
 use crate::prelude::*;
 use crate::tuning::{
-    LONE_TURN_REST, MAX_ATTACKERS, TURN_DISTANCE, TURN_GAP, TURN_REST, TURN_TIMEOUT,
+    ANSWER_DELAY, FLANK_BIAS, MAX_ATTACKERS, TURN_DISTANCE, TURN_GAP, TURN_TIMEOUT,
 };
 
 /// A melee enemy that waits for an [`AttackTurn`] before it swings.
-#[derive(Component, Clone, Copy, Debug, Default)]
+#[derive(Component, Clone, Copy, Debug)]
 pub(in crate::character) struct TakesTurns {
+    /// Seconds it holds back after a turn.
+    rest: Interval,
+    /// Whether a blow cuts that rest down to [`ANSWER_DELAY`].
+    answers_blows: bool,
     /// Game time from which it may be given the next turn.
     ready_at: f32,
 }
 
-/// Leave to go in and swing at the target.
+impl TakesTurns {
+    pub fn new(rest: Interval) -> Self {
+        Self {
+            rest,
+            answers_blows: false,
+            ready_at: 0.0,
+        }
+    }
+
+    pub fn answering_blows(self) -> Self {
+        Self {
+            answers_blows: true,
+            ..self
+        }
+    }
+}
+
+/// Leave to go in and start a swing at the target.
 #[derive(Component, Clone, Copy, Debug)]
 pub(in crate::character) struct AttackTurn {
     ends_at: f32,
@@ -31,7 +53,8 @@ pub(in crate::character) struct AttackTurn {
 #[derive(Clone, Copy, Debug)]
 struct Waiting {
     enemy: Entity,
-    distance: f32,
+    /// Where it stands, seen from the target.
+    offset: Vec2,
     seconds_ready: f32,
 }
 
@@ -39,25 +62,36 @@ struct Waiting {
 /// doesn't take every turn.
 const PATIENCE: f32 = 45.0;
 
-/// Who goes in next on one target, if anyone may: the closest, with a bonus for having waited.
-fn pick_next(attackers: usize, seconds_since_last: f32, waiting: &[Waiting]) -> Option<Entity> {
-    if attackers >= MAX_ATTACKERS || seconds_since_last < TURN_GAP {
-        return None;
-    }
-    let cost = |waiting: &Waiting| waiting.distance - waiting.seconds_ready * PATIENCE;
-    waiting
-        .iter()
-        .filter(|waiting| waiting.distance <= TURN_DISTANCE)
-        .min_by(|first, second| cost(first).total_cmp(&cost(second)))
-        .map(|waiting| waiting.enemy)
-}
-
 /// The enemies fighting one target this frame.
 #[derive(Default)]
 struct Engagement {
-    enemies: usize,
-    attackers: usize,
+    /// Where those going in stand, seen from the target.
+    attackers: Vec<Vec2>,
     waiting: Vec<Waiting>,
+}
+
+impl Engagement {
+    /// Who goes in next, if anyone may: the closest, with a bonus for having waited and for
+    /// coming from another side than whoever is already going in.
+    fn pick_next(&self, seconds_since_last: f32) -> Option<Entity> {
+        let is_too_soon = !self.attackers.is_empty() && seconds_since_last < TURN_GAP;
+        if is_too_soon || self.attackers.len() >= MAX_ATTACKERS {
+            return None;
+        }
+        let cost = |waiting: &Waiting| {
+            let same_side: f32 = self
+                .attackers
+                .iter()
+                .map(|attacker| attacker.normalize_or_zero().dot(waiting.offset.normalize_or_zero()))
+                .sum();
+            waiting.offset.length() - waiting.seconds_ready * PATIENCE + same_side * FLANK_BIAS
+        };
+        self.waiting
+            .iter()
+            .filter(|waiting| waiting.offset.length() <= TURN_DISTANCE)
+            .min_by(|first, second| cost(first).total_cmp(&cost(second)))
+            .map(|waiting| waiting.enemy)
+    }
 }
 
 pub(super) fn hand_out_turns(
@@ -66,6 +100,7 @@ pub(super) fn hand_out_turns(
     known_targets: KnownTargets,
     mut fighters: Query<(
         Entity,
+        &Transform,
         &mut TakesTurns,
         Option<&AttackTurn>,
         Has<Swing>,
@@ -75,7 +110,7 @@ pub(super) fn hand_out_turns(
 ) {
     let now = time.elapsed_secs();
     let mut engagements: HashMap<Entity, Engagement> = HashMap::default();
-    for (enemy, mut takes_turns, turn, is_swinging, interruption) in &mut fighters {
+    for (enemy, transform, mut takes_turns, turn, is_swinging, interruption) in &mut fighters {
         let Some(target) = known_targets.target(enemy) else {
             if turn.is_some() {
                 commands.entity(enemy).try_remove::<AttackTurn>();
@@ -83,9 +118,10 @@ pub(super) fn hand_out_turns(
             continue;
         };
         let engagement = engagements.entry(target.subject()).or_default();
-        engagement.enemies += 1;
+        let offset = transform.translation.xy() - target.believed_position();
         match turn {
-            Some(turn) if is_swinging || now < turn.ends_at => engagement.attackers += 1,
+            _ if is_swinging => engagement.attackers.push(offset),
+            Some(turn) if now < turn.ends_at => engagement.attackers.push(offset),
             Some(_) => {
                 commands.entity(enemy).try_remove::<AttackTurn>();
                 takes_turns.ready_at = now + TURN_GAP;
@@ -93,7 +129,7 @@ pub(super) fn hand_out_turns(
             None if now >= takes_turns.ready_at && !interruption.is_interrupted() => {
                 engagement.waiting.push(Waiting {
                     enemy,
-                    distance: target.distance(),
+                    offset,
                     seconds_ready: now - takes_turns.ready_at,
                 });
             }
@@ -106,7 +142,7 @@ pub(super) fn hand_out_turns(
         let since_last = last_turn_at
             .get(&target)
             .map_or(f32::INFINITY, |last| now - last);
-        if let Some(enemy) = pick_next(engagement.attackers, since_last, &engagement.waiting) {
+        if let Some(enemy) = engagement.pick_next(since_last) {
             last_turn_at.insert(target, now);
             commands.entity(enemy).insert(AttackTurn {
                 ends_at: now + TURN_TIMEOUT,
@@ -115,79 +151,110 @@ pub(super) fn hand_out_turns(
     }
 }
 
-/// Ends an enemy's turn with its swing, however that ended, and has it hold back a while: longer
-/// in a pack, where others go next.
-pub(super) fn on_swing_finished_end_turn(
+/// Uses up an enemy's turn when it swings. At the end of the swing would be too late: the brain
+/// decides what comes next in the same moment.
+pub(super) fn on_swing_started_use_turn(started: On<Add<Swing>>, mut commands: Commands) {
+    commands.entity(started.entity).try_remove::<AttackTurn>();
+}
+
+/// Has an enemy hold back a while after its swing. One knocked out of it answers the blow.
+pub(super) fn on_swing_finished_rest(
     finished: On<ActionFinished>,
     time: Res<Time<Virtual>>,
-    mut commands: Commands,
     attacks: Query<(), With<Attack>>,
-    mut fighters: Query<(&mut TakesTurns, Has<AttackTurn>)>,
-    turn_takers: Query<Entity, With<TakesTurns>>,
-    known_targets: KnownTargets,
+    mut fighters: Query<(&mut TakesTurns, InterruptionState)>,
 ) {
-    let enemy = finished.holder;
     if !attacks.contains(finished.source) {
         return;
     }
-    let Ok((mut takes_turns, true)) = fighters.get_mut(enemy) else {
+    let Ok((mut takes_turns, interruption)) = fighters.get_mut(finished.holder) else {
         return;
     };
-    let is_alone = known_targets.target(enemy).is_none_or(|target| {
-        !turn_takers.iter().any(|other| {
-            other != enemy
-                && known_targets
-                    .target(other)
-                    .is_some_and(|others_target| others_target.subject() == target.subject())
-        })
-    });
-    let rest = if is_alone { LONE_TURN_REST } else { TURN_REST };
-    takes_turns.ready_at = time.elapsed_secs() + rest.pick_random_value();
-    commands.entity(enemy).try_remove::<AttackTurn>();
+    let rest = if takes_turns.answers_blows && interruption.is_interrupted() {
+        ANSWER_DELAY
+    } else {
+        takes_turns.rest.pick_random_value()
+    };
+    takes_turns.ready_at = time.elapsed_secs() + rest;
+}
+
+/// Lets an enemy that is hurt while it holds back answer soon.
+pub(super) fn on_hurt_cut_rest_short(
+    hurt: On<DamageDealt>,
+    time: Res<Time<Virtual>>,
+    mut fighters: Query<&mut TakesTurns>,
+) {
+    if let Ok(mut takes_turns) = fighters.get_mut(hurt.entity)
+        && takes_turns.answers_blows
+    {
+        let answers_at = time.elapsed_secs() + ANSWER_DELAY;
+        takes_turns.ready_at = takes_turns.ready_at.min(answers_at);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn waiting(index: u32, distance: f32, seconds_ready: f32) -> Waiting {
+    fn waiting(index: u32, offset: Vec2, seconds_ready: f32) -> Waiting {
         Waiting {
             enemy: Entity::from_raw_u32(index).expect("small indices are valid"),
-            distance,
+            offset,
             seconds_ready,
         }
     }
 
+    /// Who goes in next, long after the last one, with `attackers` going in from the right.
+    fn next(attackers: usize, waiting: &[Waiting]) -> Option<Entity> {
+        next_after(9.0, attackers, waiting)
+    }
+
+    fn next_after(seconds: f32, attackers: usize, waiting: &[Waiting]) -> Option<Entity> {
+        let engagement = Engagement {
+            attackers: vec![Vec2::X * 40.0; attackers],
+            waiting: waiting.to_vec(),
+        };
+        engagement.pick_next(seconds)
+    }
+
     #[test]
     fn at_most_two_attack_at_once() {
-        let pack = [waiting(1, 60.0, 0.0), waiting(2, 80.0, 0.0)];
-        assert!(pick_next(0, 9.0, &pack).is_some(), "nobody is attacking");
-        assert!(pick_next(1, 9.0, &pack).is_some(), "one may join another");
-        assert!(pick_next(2, 9.0, &pack).is_none(), "two is a full turn");
+        let pack = [waiting(1, Vec2::X * 60.0, 0.0)];
+        assert!(next(0, &pack).is_some(), "nobody is attacking");
+        assert!(next(1, &pack).is_some(), "one may join another");
+        assert!(next(2, &pack).is_none(), "two is a full turn");
     }
 
     #[test]
     fn turns_are_spaced_so_blades_do_not_fall_together() {
-        let pack = [waiting(1, 60.0, 0.0)];
-        assert!(pick_next(1, TURN_GAP * 0.5, &pack).is_none(), "too soon");
-        assert!(pick_next(1, TURN_GAP * 1.1, &pack).is_some(), "spaced out");
+        let pack = [waiting(1, Vec2::X * 60.0, 0.0)];
+        assert!(next_after(TURN_GAP * 0.5, 1, &pack).is_none(), "too soon");
+        assert!(next_after(TURN_GAP * 1.1, 1, &pack).is_some(), "spaced out");
+        assert!(next_after(0.0, 0, &pack).is_some(), "nobody to wait for");
     }
 
     #[test]
     fn the_closest_goes_first_until_another_has_waited_longer() {
-        let (near, far) = (waiting(1, 60.0, 0.0), waiting(2, 100.0, 0.0));
-        assert_eq!(pick_next(0, 9.0, &[far, near]), Some(near.enemy), "closest");
-        let patient = waiting(2, 100.0, 1.0);
-        assert_eq!(
-            pick_next(0, 9.0, &[patient, near]),
-            Some(patient.enemy),
-            "a second of waiting beats 40 units"
-        );
+        let (near, far) = (Vec2::X * 60.0, Vec2::X * 100.0);
+        let pack = [waiting(2, far, 0.0), waiting(1, near, 0.0)];
+        assert_eq!(next(0, &pack), Some(pack[1].enemy), "closest");
+        let pack = [waiting(2, far, 1.0), waiting(1, near, 0.0)];
+        assert_eq!(next(0, &pack), Some(pack[0].enemy), "a second beats 40 units");
+    }
+
+    #[test]
+    fn the_second_attacker_comes_from_the_other_side() {
+        let pack = [
+            waiting(1, Vec2::X * 70.0, 0.0),
+            waiting(2, Vec2::NEG_X * 90.0, 0.0),
+        ];
+        assert_eq!(next(0, &pack), Some(pack[0].enemy), "closest");
+        assert_eq!(next(1, &pack), Some(pack[1].enemy), "from behind");
     }
 
     #[test]
     fn an_enemy_across_the_clearing_gets_no_turn() {
-        let far = [waiting(1, TURN_DISTANCE + 1.0, 60.0)];
-        assert!(pick_next(0, 9.0, &far).is_none(), "nobody is close enough");
+        let far = [waiting(1, Vec2::X * (TURN_DISTANCE + 1.0), 60.0)];
+        assert!(next(0, &far).is_none(), "nobody is close enough");
     }
 }

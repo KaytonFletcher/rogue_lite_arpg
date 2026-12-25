@@ -8,8 +8,9 @@ use super::{RunningMotionOf, Steering};
 use crate::prelude::*;
 use crate::tuning::{CROWD_SPACING, OBSTACLE_LOOKAHEAD};
 
-/// Radius of the feet probed along the way ahead, a little wider than the body collider.
-const PROBE_RADIUS: f32 = 11.0;
+/// Radius of the feet probed along the way ahead: a little less than the body collider, or a
+/// walker touching an obstacle would find every way blocked, even straight back.
+const PROBE_RADIUS: f32 = 9.0;
 /// Seconds between looks at the way ahead.
 const PROBE_SECONDS: f32 = 0.1;
 /// How hard neighbours push compared with the walker's own direction.

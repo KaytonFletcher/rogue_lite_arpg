@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::damage::Knockback;
 use crate::prelude::*;
-use crate::tuning::{PROJECTILE_STAGGER_SECONDS, STAGGER_IMMUNITY_SECONDS};
+use crate::tuning::{COMMITTED_SHOVE, PROJECTILE_STAGGER_SECONDS, STAGGER_IMMUNITY_SECONDS};
 
 /// How firmly a character stands, and until when it can't be staggered again. The default feels
 /// every blow in full.
@@ -13,8 +13,6 @@ use crate::tuning::{PROJECTILE_STAGGER_SECONDS, STAGGER_IMMUNITY_SECONDS};
 pub struct Poise {
     /// Fraction of a blow's knockback and stagger felt.
     flinch: f32,
-    /// Whether a swing in progress goes on through a blow.
-    swings_through: bool,
     /// Game time until which blows only push, so a fast weapon can't hold anyone helpless.
     steady_until: f32,
 }
@@ -23,26 +21,24 @@ impl Default for Poise {
     fn default() -> Self {
         Self {
             flinch: 1.0,
-            swings_through: false,
             steady_until: 0.0,
         }
     }
 }
 
 impl Poise {
-    /// Feels only the fraction `flinch` of each blow, and swings on through it.
+    /// Feels only the fraction `flinch` of each blow.
     pub fn heavy(flinch: f32) -> Self {
         Self {
             flinch,
-            swings_through: true,
             ..Self::default()
         }
     }
 
     /// Takes a blow at game time `now` that would stagger for `stagger` seconds, and returns how
-    /// long it does.
-    fn take_blow(&mut self, stagger: f32, is_swinging: bool, now: f32) -> f32 {
-        if now < self.steady_until || (is_swinging && self.swings_through) {
+    /// long it does. Nothing staggers a fighter committed to a swing.
+    fn take_blow(&mut self, stagger: f32, is_committed: bool, now: f32) -> f32 {
+        if is_committed || now < self.steady_until {
             return 0.0;
         }
         let stagger = stagger * self.flinch;
@@ -58,9 +54,9 @@ pub(super) fn on_damage_dealt_knockback(
     mut commands: Commands,
     time: Res<Time<Virtual>>,
     knockbacks: Query<&Knockback>,
-    mut fighters: Query<(&Mass, &mut Poise, Option<&KnockedBack>, Has<Swing>), With<Kinematics>>,
+    mut fighters: Query<(&Mass, &mut Poise, Option<&KnockedBack>, Option<&Swing>), With<Kinematics>>,
 ) {
-    let Ok((mass, mut poise, knocked_back, is_swinging)) = fighters.get_mut(hit.entity) else {
+    let Ok((mass, mut poise, knocked_back, swing)) = fighters.get_mut(hit.entity) else {
         return;
     };
     let source_knockback = hit
@@ -71,8 +67,10 @@ pub(super) fn on_damage_dealt_knockback(
         (None, Some(knockback)) => (knockback.0 / mass.0, PROJECTILE_STAGGER_SECONDS),
         (None, None) => return,
     };
-    let distance = distance * poise.flinch;
-    let stagger = poise.take_blow(stagger, is_swinging, time.elapsed_secs());
+    let is_committed = swing.is_some_and(Swing::is_committed);
+    let footing = if is_committed { COMMITTED_SHOVE } else { 1.0 };
+    let distance = distance * poise.flinch * footing;
+    let stagger = poise.take_blow(stagger, is_committed, time.elapsed_secs());
     // A shove must not cut short the stagger still running.
     if stagger <= 0.0 && knocked_back.is_some_and(KnockedBack::is_staggered) {
         return;
@@ -98,25 +96,10 @@ mod tests {
     }
 
     #[test]
-    fn a_heavy_fighter_swings_on_through_a_blow() {
+    fn nothing_stops_a_committed_swing_and_a_heavy_fighter_feels_less() {
         let mut poise = Poise::heavy(0.4);
-        assert!(
-            poise.take_blow(0.5, true, 0.0) <= 0.0,
-            "nothing stops its swing"
-        );
+        assert_eq!(poise.take_blow(0.5, true, 0.0), 0.0, "it swings on");
         let stagger = poise.take_blow(0.5, false, 0.0);
-        assert!(
-            (stagger - 0.2).abs() < 0.001,
-            "between swings it feels less, {stagger} s"
-        );
-    }
-
-    #[test]
-    fn a_warrior_is_knocked_out_of_its_swing() {
-        let mut poise = Poise::default();
-        assert!(
-            poise.take_blow(0.2, true, 0.0) > 0.0,
-            "a solid blow interrupts"
-        );
+        assert!((stagger - 0.2).abs() < 0.001, "staggered {stagger} s");
     }
 }

@@ -20,7 +20,7 @@ use crate::interval::Interval;
 use crate::prelude::*;
 use crate::tuning::{
     CIRCLE_PACE, CIRCLE_RING, CIRCLE_RING_SPREAD, STEP_BACK_RANGE, TURN_DISTANCE, WARRIOR_HEALTH,
-    WARRIOR_SPEED, WARRIOR_SWORD,
+    WARRIOR_REST, WARRIOR_SPEED, WARRIOR_SWORD,
 };
 
 const HEAL_KEY: ActionKey = ActionKey::Ability(Ability::Heal);
@@ -269,7 +269,7 @@ fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl 
         Mass(250.0)
         ~{FightingStyle(&WARRIOR_SWORD)}
         ~{FacesTarget { within: TURN_DISTANCE }}
-        ~{TakesTurns::default()}
+        ~{TakesTurns::new(WARRIOR_REST).answering_blows()}
         ~{CrowdSense::default()}
         Experience(20.0)
         ground_sight_ray()
