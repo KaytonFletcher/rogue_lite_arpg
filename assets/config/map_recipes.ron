@@ -382,8 +382,8 @@ RecipeFile(
                 (Enemy(Warrior), (67, 13)),
                 (Enemy(Warrior), (69, 14)),
                 (Enemy(Warrior), (71, 12)),
-                (Enemy(Warrior), (69, 9)),
-                (Enemy(Risen), (72, 9)),
+                (Enemy(Warrior), (69, 8)),
+                (Enemy(Risen), (72, 8)),
             ],
             props: [
                 (

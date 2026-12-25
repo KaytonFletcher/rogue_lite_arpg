@@ -249,14 +249,14 @@ mod tests {
         let mut marks = TileGrid::new(UVec2::new(3, 3), None);
         marks.set(IVec2::ONE, Some(GroundMark::Scorch));
         let first = mark_first(GroundMark::Scorch);
-        let mut masks: Vec<_> = (0..4)
+        let mut corners_drawn: Vec<_> = (0..4)
             .flat_map(|y| (0..4).map(move |x| IVec2::new(x, y)))
             .filter_map(|corner| mark_piece(&marks, 0, GroundMark::Scorch, corner))
             .map(|piece| piece - first)
             .collect();
-        masks.sort_unstable();
+        corners_drawn.sort_unstable();
         assert_eq!(
-            masks,
+            corners_drawn,
             [1, 2, 4, 8],
             "a lone cell is drawn by its four corner pieces"
         );

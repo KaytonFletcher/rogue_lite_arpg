@@ -177,7 +177,7 @@ impl Clip {
         }
     }
 
-    const fn from_column(self, first_column: usize) -> Self {
+    const fn starting_at(self, first_column: usize) -> Self {
         Self {
             first_column,
             ..self
@@ -248,7 +248,7 @@ impl Default for AnimationSheet {
                 Clip::new(3, 0.5).in_rows([14, 15, 12, 13]),
                 // Column 0 of a walk row is the standing pose; the loop is columns 1-8.
                 // Including it puts a stand-still hitch in every stride.
-                Clip::new(8, 0.1).from_column(1).in_rows([10, 11, 8, 9]),
+                Clip::new(8, 0.1).starting_at(1).in_rows([10, 11, 8, 9]),
                 Clip::new(9, 0.1).in_rows([18, 19, 16, 17]),
                 Clip::new(5, 0.4).in_rows([20; 4]),
             ],
