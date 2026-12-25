@@ -211,22 +211,22 @@ impl Clip {
     }
 }
 
-/// The strip that hides the blade in mid-swing, drawn over or behind the body.
+/// The smear the blade leaves in mid-swing, drawn over or behind the body.
 #[derive(Clone, Copy, Debug)]
 struct SwingEffect {
-    /// First attack frame it shows on.
+    /// Attack frame its first column shows on; the rest follow frame by frame.
     first_frame: usize,
-    /// Column of the effect sheet shown on that frame; the rest follow frame by frame.
-    first_column: usize,
+    /// First of its four rows, one per direction, in the effect sheet.
+    first_row: usize,
 }
 
 /// Columns of the swing effect sheet.
-const SWING_EFFECT_COLUMNS: usize = 4;
+const SWING_EFFECT_COLUMNS: usize = 3;
 
 impl SwingEffect {
     /// The effect sheet column to show on attack `frame`.
     fn column(self, frame: usize) -> Option<usize> {
-        let column = self.first_column + frame.checked_sub(self.first_frame)?;
+        let column = frame.checked_sub(self.first_frame)?;
         (column < SWING_EFFECT_COLUMNS).then_some(column)
     }
 }
@@ -300,11 +300,9 @@ impl AnimationSheet {
     /// The knight with his sword.
     pub(super) fn knight_sword() -> Self {
         let mut sheet = Self::three_quarter(Clip::new(4, 0.3), Clip::new(8, 0.1), 8, 0.2);
-        // The effect was made for the warrior. On the knight's shorter attack it starts on the
-        // blow, a column in, so his wind-up shows the blade.
         sheet.swing_effect = Some(SwingEffect {
             first_frame: 3,
-            first_column: 1,
+            first_row: 0,
         });
         sheet
     }
@@ -315,16 +313,21 @@ impl AnimationSheet {
         let mut sheet = Self::three_quarter(Clip::new(4, 0.3), walk, 10, 0.15);
         sheet.swing_effect = Some(SwingEffect {
             first_frame: 2,
-            first_column: 0,
+            first_row: 4,
         });
         sheet
     }
 
-    /// The Risen (Game Bible, Art experiments 8.4). Its swing effect is painted into the body.
+    /// The Risen (Game Bible, Art experiments 8.4).
     pub(super) fn risen() -> Self {
         let idle = Clip::new(8, 0.15).with_opening_hold(Interval::new(0.3, 1.5));
         let walk = Clip::new(8, 0.15).with_stride(RISEN_STRIDE);
-        Self::three_quarter(idle, walk, 8, 0.15)
+        let mut sheet = Self::three_quarter(idle, walk, 8, 0.15);
+        sheet.swing_effect = Some(SwingEffect {
+            first_frame: 4,
+            first_row: 8,
+        });
+        sheet
     }
 
     fn get(&self, state: CharacterAnimationState, direction: FacingDirection) -> &Clip {
@@ -607,15 +610,16 @@ fn show_swing_effects(
         let Ok((swing, sheet)) = fighters.get(fighter) else {
             continue;
         };
-        let column = sheet
-            .swing_effect
-            .and_then(|effect| effect.column(swing.frame()));
-        let Some(column) = column else {
+        let picture = sheet.swing_effect.and_then(|effect| {
+            let row = effect.first_row + swing.facing.index();
+            Some(row * SWING_EFFECT_COLUMNS + effect.column(swing.frame())?)
+        });
+        let Some(picture) = picture else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };
         if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = swing.facing.index() * SWING_EFFECT_COLUMNS + column;
+            atlas.index = picture;
         }
         let layer = match swing.facing {
             FacingDirection::Up => ZLayer::BehindSprite,
@@ -714,6 +718,7 @@ mod tests {
     fn the_swing_effect_covers_the_blow_but_not_the_wind_up() {
         for (sheet, spec) in [
             (AnimationSheet::warrior(), &WARRIOR_SWORD),
+            (AnimationSheet::risen(), &RISEN_SWORD),
             (AnimationSheet::knight_sword(), &KNIGHT_SWORD),
         ] {
             let effect = sheet.swing_effect.expect("sword sheets have an effect");

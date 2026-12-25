@@ -1,6 +1,5 @@
 use avian2d::prelude::*;
 use bevy::prelude::*;
-use bevy::sprite::Anchor;
 
 use super::equipment::DEFAULT_EQUIPMENT_POSES;
 use crate::interval::Interval;
@@ -162,8 +161,6 @@ fn on_healing_tome_took_effect(
     took_effect: On<ActionTookEffect>,
     mut commands: Commands,
     tome_query: Query<&HealingTome>,
-    sprites: Res<SpriteAssets>,
-    sprite_layouts: Res<SpriteSheetLayouts>,
 ) -> Result {
     let tome = tome_query.get(took_effect.source)?;
     let health_to_add = tome.healing.pick_random_value();
@@ -171,20 +168,5 @@ fn on_healing_tome_took_effect(
         entity: took_effect.holder,
         amount: health_to_add,
     });
-    let holder = took_effect.holder;
-    commands.spawn_scene(bsn! {
-        @heal_tome_vfx(&sprites, &sprite_layouts)
-        ChildOf(holder)
-    });
-
     Ok(())
-}
-
-/// A burst of healing light over the tome's holder.
-fn heal_tome_vfx(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
-    let image = sprites.tome_of_healing_effect.clone();
-    bsn! {
-        @one_shot_vfx(image, sprite_layouts.spell_effect.clone(), 10, 0.1)
-        Anchor(Vec2::new(0.0, 0.10))
-    }
 }

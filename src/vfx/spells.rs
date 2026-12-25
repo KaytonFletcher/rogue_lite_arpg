@@ -1,0 +1,368 @@
+//! Fire and frost: what trails a spell, what it does where it ends, and what clings to whoever it
+//! hit. Healing and the war cry are here too.
+
+use bevy::asset::RenderAssetUsages;
+use bevy::ecs::entity_disabling::Disabled;
+use bevy::prelude::*;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+
+use super::particles::{Burst, Emitter, Particles, Shape, about};
+use crate::interval::Interval;
+use crate::prelude::*;
+
+/// What a projectile is made of. It decides everything about how the spell looks but the
+/// projectile's own picture.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Element {
+    #[default]
+    Fire,
+    Frost,
+}
+
+const FIRE: &[Color] = &[
+    Color::srgb_u32(0xFF_ECBA),
+    Color::srgb_u32(0xF8_B872),
+    Color::srgb_u32(0xE3_7845),
+    Color::srgb_u32(0xB9_4324),
+    Color::srgb_u32(0x86_1309),
+];
+const ICE: &[Color] = &[
+    Color::srgb_u32(0xDF_E5EB),
+    Color::srgb_u32(0xB8_DACD),
+    Color::srgb_u32(0x8F_B5AC),
+    Color::srgb_u32(0x69_908D),
+];
+
+static EMBER_TRAIL: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Flame3, Shape::Clod, Shape::Dot, Shape::Dot],
+    colors: FIRE,
+    seconds: Interval::new(0.16, 0.42),
+    speed: Interval::new(2.0, 22.0),
+    rise: Interval::new(4.0, 26.0),
+    scatter: 3.5,
+    gravity: -30.0,
+    drag: 2.0,
+    ..Burst::NONE
+};
+static FROST_TRAIL: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Glint2, Shape::Dot, Shape::Dot],
+    colors: ICE,
+    seconds: Interval::new(0.25, 0.6),
+    speed: Interval::new(2.0, 14.0),
+    rise: Interval::new(-6.0, 6.0),
+    scatter: 5.0,
+    gravity: 30.0,
+    drag: 2.0,
+    ..Burst::NONE
+};
+
+static FIRE_IMPACT: Burst = Burst {
+    count: 7,
+    shapes: &[
+        Shape::Flame1,
+        Shape::Flame1,
+        Shape::Flame2,
+        Shape::Flame3,
+        Shape::Dot,
+    ],
+    colors: FIRE,
+    seconds: Interval::new(0.2, 0.42),
+    speed: Interval::new(15.0, 75.0),
+    rise: Interval::new(5.0, 40.0),
+    scatter: 4.0,
+    gravity: -40.0,
+    drag: 6.0,
+    ..Burst::NONE
+};
+static FIRE_SPARKS: Burst = Burst {
+    count: 9,
+    shapes: &[Shape::Streak, Shape::Dot, Shape::Dot],
+    colors: FIRE,
+    seconds: Interval::new(0.25, 0.7),
+    speed: Interval::new(40.0, 130.0),
+    rise: Interval::new(20.0, 100.0),
+    gravity: 240.0,
+    drag: 2.0,
+    bounce: 0.3,
+    ..Burst::NONE
+};
+static SOOT: Burst = Burst {
+    count: 3,
+    shapes: &[Shape::Puff2, Shape::Puff1, Shape::Wisp1, Shape::Wisp2],
+    colors: &[Color::srgb_u32(0x57_4B4E), Color::srgb_u32(0x3B_3237)],
+    seconds: Interval::new(0.5, 0.85),
+    speed: Interval::new(4.0, 16.0),
+    rise: Interval::new(14.0, 26.0),
+    scatter: 5.0,
+    drag: 1.0,
+    ..Burst::NONE
+};
+static FROST_IMPACT: Burst = Burst {
+    count: 3,
+    shapes: &[Shape::Puff2, Shape::Puff1, Shape::Wisp1, Shape::Wisp2],
+    colors: &[
+        Color::srgb_u32(0xB8_DACD),
+        Color::srgb_u32(0x8F_B5AC),
+        Color::srgb_u32(0x69_908D),
+    ],
+    seconds: Interval::new(0.25, 0.45),
+    speed: Interval::new(10.0, 40.0),
+    rise: Interval::new(0.0, 10.0),
+    scatter: 3.0,
+    drag: 5.0,
+    ..Burst::NONE
+};
+static ICE_SHARDS: Burst = Burst {
+    count: 10,
+    shapes: &[Shape::Chip, Shape::Clod, Shape::Clod, Shape::Dot],
+    colors: ICE,
+    seconds: Interval::new(0.5, 1.1),
+    speed: Interval::new(30.0, 110.0),
+    rise: Interval::new(20.0, 90.0),
+    gravity: 330.0,
+    drag: 1.5,
+    bounce: 0.4,
+    ..Burst::NONE
+};
+/// Leaves the staff with the spell.
+static CAST_FIRE: Burst = Burst {
+    count: 6,
+    spread: 38.0,
+    ..FIRE_SPARKS
+};
+static CAST_FROST: Burst = Burst {
+    count: 6,
+    shapes: &[Shape::Glint2, Shape::Dot],
+    spread: 38.0,
+    gravity: 60.0,
+    ..ICE_SHARDS
+};
+
+/// Licks up around someone burning.
+pub static FLAMES: Burst = Burst {
+    count: 1,
+    shapes: &[
+        Shape::Flame3,
+        Shape::Flame1,
+        Shape::Flame1,
+        Shape::Flame2,
+        Shape::Flame3,
+        Shape::Dot,
+    ],
+    colors: FIRE,
+    seconds: Interval::new(0.3, 0.55),
+    speed: Interval::new(0.0, 6.0),
+    rise: Interval::new(18.0, 40.0),
+    height: Interval::new(0.0, 26.0),
+    scatter: 9.0,
+    ..Burst::NONE
+};
+/// Sinks off someone frozen.
+pub static FROST: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Dot, Shape::Glint2, Shape::Dot],
+    colors: ICE,
+    seconds: Interval::new(0.4, 0.8),
+    speed: Interval::new(0.0, 6.0),
+    rise: Interval::new(-12.0, -4.0),
+    height: Interval::new(8.0, 40.0),
+    scatter: 11.0,
+    ..Burst::NONE
+};
+/// Rises off someone healed.
+static HEALING: Burst = Burst {
+    count: 14,
+    shapes: &[Shape::Dot, Shape::Glint2, Shape::Glint2, Shape::Dot],
+    colors: &[
+        Color::srgb_u32(0xCA_DC7F),
+        Color::srgb_u32(0x99_B05C),
+        Color::srgb_u32(0x6B_853F),
+    ],
+    seconds: Interval::new(0.5, 1.0),
+    speed: Interval::new(0.0, 8.0),
+    rise: Interval::new(14.0, 42.0),
+    height: Interval::new(0.0, 22.0),
+    scatter: 13.0,
+    ..Burst::NONE
+};
+/// Embers off someone a war cry has stirred.
+pub static RALLIED: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Clod, Shape::Dot, Shape::Dot],
+    colors: &[
+        Color::srgb_u32(0xF8_B872),
+        Color::srgb_u32(0xE3_7845),
+        Color::srgb_u32(0xB9_4324),
+    ],
+    seconds: Interval::new(0.4, 0.8),
+    speed: Interval::new(0.0, 5.0),
+    rise: Interval::new(24.0, 52.0),
+    scatter: 11.0,
+    ..Burst::NONE
+};
+/// Races out along the ground from whoever gives the war cry, about as far as it is heard.
+pub static RALLY_CRY: Burst = Burst {
+    count: 44,
+    shapes: &[Shape::Puff3, Shape::Puff2, Shape::Wisp1, Shape::Dot],
+    colors: &[
+        Color::srgb_u32(0xE3_7845),
+        Color::srgb_u32(0xB9_4324),
+        Color::srgb_u32(0x72_6862),
+        Color::srgb_u32(0x57_4B4E),
+    ],
+    seconds: Interval::new(0.42, 0.5),
+    speed: Interval::new(560.0, 600.0),
+    rise: Interval::new(2.0, 10.0),
+    drag: 2.6,
+    ..Burst::NONE
+};
+
+/// Height over the ground a spell flies at.
+const FLIGHT: f32 = 18.0;
+
+impl Element {
+    fn trail(self) -> Emitter {
+        match self {
+            Self::Fire => Emitter::new(&EMBER_TRAIL, 0.011, FLIGHT),
+            Self::Frost => Emitter::new(&FROST_TRAIL, 0.02, FLIGHT),
+        }
+    }
+
+    fn cast(self) -> &'static Burst {
+        match self {
+            Self::Fire => &CAST_FIRE,
+            Self::Frost => &CAST_FROST,
+        }
+    }
+
+    fn impact(self) -> &'static [&'static Burst] {
+        const BLAZE: &[&Burst] = &[&SOOT, &FIRE_IMPACT, &FIRE_SPARKS];
+        const SHATTER: &[&Burst] = &[&FROST_IMPACT, &ICE_SHARDS];
+        match self {
+            Self::Fire => BLAZE,
+            Self::Frost => SHATTER,
+        }
+    }
+
+    fn glow(self) -> Color {
+        match self {
+            Self::Fire => Color::srgb_u32(0xE3_7845),
+            Self::Frost => Color::srgb_u32(0x8F_B5AC),
+        }
+    }
+}
+
+/// A round pool of light in three flat steps, white, to be tinted. A sprite rather than a light,
+/// because it has to show by day.
+#[derive(Resource)]
+pub(super) struct GlowPicture(Handle<Image>);
+
+pub(super) fn make_glow(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+    const SIDE: u32 = 46;
+    /// Opacity from the rim in.
+    const STEPS: [u8; 3] = [18, 34, 58];
+    let middle = SIDE as f32 / 2.0;
+    let pixels = (0..SIDE * SIDE)
+        .flat_map(|index| {
+            let pixel = UVec2::new(index % SIDE, index / SIDE).as_vec2() + 0.5;
+            let inward = 1.0 - (pixel - middle).length() / middle;
+            let opacity = if inward <= 0.0 {
+                0
+            } else {
+                STEPS[((inward * 3.6) as usize).min(2)]
+            };
+            [255, 255, 255, opacity]
+        })
+        .collect();
+    let image = images.add(Image::new(
+        Extent3d {
+            width: SIDE,
+            height: SIDE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    ));
+    commands.insert_resource(GlowPicture(image));
+}
+
+/// Gives each spell that takes flight its trail and its glow. The templates in a staff are
+/// disabled, so this never sees them.
+pub(super) fn dress_spells(
+    mut commands: Commands,
+    glow: Res<GlowPicture>,
+    spells: Query<(Entity, &Element), Added<Element>>,
+) {
+    for (spell, element) in &spells {
+        commands.entity(spell).insert(element.trail()).with_child((
+            Name::new("Glow"),
+            Sprite {
+                image: glow.0.clone(),
+                color: element.glow(),
+                ..default()
+            },
+            Transform::from_xyz(0.0, 0.0, ZLayer::BehindSprite.z()),
+        ));
+    }
+}
+
+/// Sparks at the staff or mouth a spell leaves from.
+pub(super) fn on_cast(
+    cast: On<FireProjectiles>,
+    mut particles: ResMut<Particles>,
+    sources: Query<&Projectiles>,
+    templates: Query<&Element, Allow<Disabled>>,
+) {
+    if let Ok(projectiles) = sources.get(cast.source)
+        && let Some(element) = templates
+            .iter_many(projectiles.iter())
+            .find_map(Result::ok)
+    {
+        let below = cast.position - Vec2::new(0.0, FLIGHT);
+        particles.throw(element.cast(), below, FLIGHT, cast.aim_direction);
+    }
+}
+
+/// A spell goes out with a burst, whether it hit something or ran out.
+pub(super) fn on_spell_gone(
+    gone: On<Remove<Element>>,
+    mut particles: ResMut<Particles>,
+    spells: Query<(&Element, &Transform)>,
+) {
+    if let Ok((element, transform)) = spells.get(gone.entity) {
+        let below = transform.translation.xy() - Vec2::new(0.0, FLIGHT);
+        for burst in element.impact() {
+            particles.throw(burst, below, FLIGHT, Vec2::ZERO);
+        }
+    }
+}
+
+pub(super) fn on_healed(
+    healed: On<Healed>,
+    mut particles: ResMut<Particles>,
+    characters: Query<&Transform>,
+) {
+    if let Ok(transform) = characters.get(healed.entity) {
+        let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+        particles.throw(&HEALING, feet, 0.0, Vec2::ZERO);
+    }
+}
+
+/// Light catching something that lies on the ground.
+pub static GLINT: Burst = Burst {
+    count: 1,
+    shapes: &[
+        Shape::Dot,
+        Shape::Glint2,
+        Shape::Glint1,
+        Shape::Glint2,
+        Shape::Dot,
+    ],
+    colors: &[Color::srgb_u32(0xFF_F4CD), Color::srgb_u32(0xDE_CEBC)],
+    seconds: about(0.42),
+    ..Burst::NONE
+};

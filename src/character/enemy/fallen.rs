@@ -42,15 +42,15 @@ pub(super) fn fallen_soldier(sprites: &SpriteAssets, position: Vec2) -> impl Bun
 /// Kicks up dust as each body lands, then shows it in place of the enemy that fell.
 pub(super) fn show_fallen_bodies(
     time: Res<Time>,
-    mut commands: Commands,
+    mut particles: ResMut<Particles>,
+    ground: Ground,
     mut bodies: Query<(&mut FallenBody, &Transform, &mut Visibility)>,
-    sprites: Res<SpriteAssets>,
-    sprite_layouts: Res<SpriteSheetLayouts>,
 ) {
     for (mut body, transform, mut visibility) in &mut bodies {
         if body.lands.tick(time.delta()).just_finished() {
-            let feet = transform.translation.xy();
-            commands.spawn_scene(dust_puff(&sprites, &sprite_layouts, feet));
+            let place = transform.translation.xy();
+            let colors = dust_colors(ground.at(place));
+            particles.throw_colored(&LANDING, colors, place, 0.0, Vec2::ZERO);
         }
         if body.shows.tick(time.delta()).just_finished() {
             visibility.set_if_neq(Visibility::Inherited);

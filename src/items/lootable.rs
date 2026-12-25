@@ -1,20 +1,13 @@
-use std::f32::consts::PI;
+use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
+use bevy::sprite::Anchor;
 use bevy_firefly::prelude::{Falloff, LightCore, PointLight2d};
 use rand::rng;
 
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(
-        Update,
-        glow_and_rotate_lootables
-            .in_set(VfxSystems::Animate)
-            // Lootable items are never frame-animated, level-up effects, or characters.
-            .ambiguous_with(VfxSystems::Animate),
-    );
-
     app.add_observer(on_item_added_make_lootable)
         .add_observer(on_drop_item);
 }
@@ -39,9 +32,10 @@ const ITEM_DROP_AREA: Rectangle = Rectangle {
                 ..default()
     },
 )]
-struct Lootable {
-    elapsed: f32,
-}
+struct Lootable;
+
+/// Seconds from one glint of a dropped item to the next.
+const GLINT_EVERY: f32 = 1.7;
 
 /// Request to drop an item from its holder's inventory into the world.
 #[derive(EntityEvent)]
@@ -58,14 +52,17 @@ pub struct DropItem {
 fn on_drop_item(
     item_dropped: On<DropItem>,
     mut commands: Commands,
-    item_query: Query<&ItemOf>,
+    item_query: Query<(&ItemOf, &Item)>,
     mut holder_query: Query<&Transform, With<Items>>,
 ) {
     let item_entity = item_dropped.item;
 
-    let Ok(ItemOf {
-        holder: holder_entity,
-    }) = item_query.get(item_entity)
+    let Ok((
+        ItemOf {
+            holder: holder_entity,
+        },
+        item,
+    )) = item_query.get(item_entity)
     else {
         warn!("Lootable item missing parent");
         return;
@@ -78,16 +75,24 @@ fn on_drop_item(
 
     // TODO: Make sure we don't drop items out of bounds
     let mut rng = rng();
-    let offset = ITEM_DROP_AREA.sample_interior(&mut rng);
-    let final_position =
-        (parent_transform.translation.truncate() + offset).extend(ZLayer::OnGround.z());
+    let source = parent_transform.translation.truncate();
+    let place = (source + ITEM_DROP_AREA.sample_interior(&mut rng)).round();
+    // Long things lie down. Only quarter turns keep their pixels square.
+    let (rotation, picture) = match item.kind {
+        ItemKind::Melee => (Quat::from_rotation_z(-FRAC_PI_2), Vec2::splat(32.0)),
+        ItemKind::Staff => (Quat::from_rotation_z(-FRAC_PI_2), Vec2::new(32.0, 64.0)),
+        ItemKind::Potion | ItemKind::Shield => (Quat::IDENTITY, Vec2::splat(32.0)),
+        ItemKind::Tome => (Quat::IDENTITY, Vec2::splat(16.0)),
+    };
 
-    trace!("Dropping item at {}", offset);
+    trace!("Dropping item at {place}");
 
     commands.trigger(Unequip { item: item_entity });
 
     commands.entity(item_entity).remove::<ItemOf>().insert((
-        Lootable::default(),
+        Lootable,
+        Toss::new(source - place, picture),
+        Emitter::new(&GLINT, GLINT_EVERY, 0.0),
         PointLight2d {
             color: Color::WHITE,
             intensity: 0.3,
@@ -97,7 +102,7 @@ fn on_drop_item(
             ..default()
         },
         Visibility::Visible,
-        Transform::from_translation(final_position),
+        Transform::from_translation(place.extend(ZLayer::OnGround.z())).with_rotation(rotation),
         DespawnOnExit(AppState::Playing),
     ));
     commands.spawn_scene(bsn! {
@@ -110,13 +115,13 @@ fn on_lootable_item_interaction(
     interaction: On<PlayerInteraction>,
     mut commands: Commands,
     player: Single<Entity, With<Player>>,
-    mut item_visuals: Query<(&mut Sprite, &mut Transform)>,
+    mut item_visuals: Query<(&mut Anchor, &mut Transform)>,
 ) {
     let item_entity = interaction.entity;
 
-    // Undo the ground glow and spin, so the item looks normal once equipped.
-    if let Ok((mut sprite, mut transform)) = item_visuals.get_mut(item_entity) {
-        sprite.color = Color::WHITE;
+    // Pick it up straight, so the item looks normal once equipped.
+    if let Ok((mut anchor, mut transform)) = item_visuals.get_mut(item_entity) {
+        *anchor = Anchor::CENTER;
         transform.rotation = Quat::IDENTITY;
     }
 
@@ -127,6 +132,8 @@ fn on_lootable_item_interaction(
             YSort,
             Lifespan,
             Lootable,
+            Toss,
+            Emitter,
             PointLight2d,
             DespawnOnExit<AppState>,
         )>()
@@ -134,19 +141,6 @@ fn on_lootable_item_interaction(
 
     // Remove interaction zone once itme is picked up
     commands.entity(interaction.zone).despawn();
-}
-
-fn glow_and_rotate_lootables(
-    mut query: Query<(&mut Lootable, &mut Transform, &mut Sprite)>,
-    time: Res<Time>,
-) {
-    for (mut lootable, mut transform, mut sprite) in &mut query {
-        lootable.elapsed += time.delta_secs();
-        let rotation_angle = (lootable.elapsed / 6.0) * 2.0 * PI;
-        transform.rotation = Quat::from_rotation_z(rotation_angle);
-        let brightness = 1.1 + 0.25 * (lootable.elapsed * 2.0).sin();
-        sprite.color = Color::srgb(brightness, brightness, brightness);
-    }
 }
 
 fn on_item_added_make_lootable(item_added: On<Add<Item>>, mut commands: Commands) {

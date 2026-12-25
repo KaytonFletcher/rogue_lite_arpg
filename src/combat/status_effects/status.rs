@@ -160,34 +160,33 @@ pub(super) fn while_burning(
 pub(super) fn apply_burning(
     mut commands: Commands,
     status_query: Query<(Entity, &StatusOf), (With<Burning>, Without<StatusApplied>)>,
-    sprites: Res<SpriteAssets>,
-    sprite_layouts: Res<SpriteSheetLayouts>,
 ) {
     for (status, status_of) in &status_query {
         commands.entity(status).insert(StatusApplied);
 
         let target = status_of.0;
         commands.spawn_scene(bsn! {
-            @burn_vfx(&sprites, &sprite_layouts, status)
+            @burn_vfx(status)
             ChildOf(target)
         });
     }
 }
 
 /// Flames licking up around the burning character.
-fn burn_vfx(
-    sprites: &SpriteAssets,
-    sprite_layouts: &SpriteSheetLayouts,
-    status: Entity,
-) -> impl Scene {
+fn burn_vfx(status: Entity) -> impl Scene {
     bsn! {
-        @looping_vfx(sprites.flame.clone(), sprite_layouts.flame_vfx.clone(), 8, 0.1)
-        StatusVfxOf(status)
-        Transform {
-            translation: Vec3::new(0.0, {CHARACTER_FEET_POS_OFFSET + 8.0}, {ZLayer::SpriteForeground.z()}),
-            scale: Vec3::new(1.2, 1.2, 1.0),
-        }
+        @clinging_vfx(status, Emitter::new(&FLAMES, 0.035, 0.0))
         @point_light(Color::from(YELLOW_300), 2.0, 150.0, 10.0)
+    }
+}
+
+/// Particles rising from the feet of the character `status` is on, for as long as it lasts.
+fn clinging_vfx(status: Entity, emitter: Emitter) -> impl Scene {
+    bsn! {
+        StatusVfxOf(status)
+        ~{emitter}
+        Visibility::Inherited
+        Transform::from_xyz(0.0, CHARACTER_FEET_POS_OFFSET, 0.0)
     }
 }
 
@@ -209,6 +208,10 @@ pub(super) fn apply_frozen(
             @grounded_ice_vfx(&sprites, status)
             ChildOf(target)
         });
+        commands.spawn_scene(bsn! {
+            @clinging_vfx(status, Emitter::new(&FROST, 0.07, 0.0))
+            ChildOf(target)
+        });
     }
 }
 
@@ -219,10 +222,8 @@ fn grounded_ice_vfx(sprites: &SpriteAssets, status: Entity) -> impl Scene {
         Sprite { image }
         StatusVfxOf(status)
         @point_light(Color::from(BLUE_400), 1.4, 80.0, 5.0)
-        Transform {
-            translation: Vec3::new(0.0, {CHARACTER_FEET_POS_OFFSET + 16.0}, {ZLayer::SpriteForeground.z()}),
-            scale: Vec3::new(1.4, 1.4, 1.0),
-        }
+        // The picture's foot is 8 px below its center.
+        Transform::from_xyz(0.0, {CHARACTER_FEET_POS_OFFSET + 5.0}, {ZLayer::AboveSprite.z()})
     }
 }
 
@@ -232,32 +233,17 @@ fn grounded_ice_vfx(sprites: &SpriteAssets, status: Entity) -> impl Scene {
 #[require(StatusKind::Rally)]
 pub struct Rallied;
 
-/// Marks a rallied character with rising arrows at its feet for as long as the status lasts.
+/// Lets embers rise off a rallied character for as long as the status lasts.
 pub(super) fn apply_rallied(
     mut commands: Commands,
     status_query: Query<(Entity, &StatusOf), (With<Rallied>, Without<StatusApplied>)>,
-    sprites: Res<SpriteAssets>,
-    sprite_layouts: Res<SpriteSheetLayouts>,
 ) {
     for (status, status_of) in &status_query {
         commands.entity(status).insert(StatusApplied);
         let target = status_of.0;
         commands.spawn_scene(bsn! {
-            @rallied_aura_vfx(&sprites, &sprite_layouts, status)
+            @clinging_vfx(status, Emitter::new(&RALLIED, 0.06, 0.0))
             ChildOf(target)
         });
-    }
-}
-
-fn rallied_aura_vfx(
-    sprites: &SpriteAssets,
-    sprite_layouts: &SpriteSheetLayouts,
-    status: Entity,
-) -> impl Scene {
-    bsn! {
-        @looping_vfx(sprites.rallied_aura.clone(), sprite_layouts.rallied_aura.clone(), 12, 0.083)
-        StatusVfxOf(status)
-        // The sheet's feet sit 14 px below its centre.
-        Transform::from_xyz(0.0, {CHARACTER_FEET_POS_OFFSET + 14.0}, {ZLayer::SpriteForeground.z()})
     }
 }

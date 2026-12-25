@@ -44,6 +44,7 @@
 mod blueprint;
 mod build;
 mod cart_ruts;
+mod footing;
 mod ground;
 mod ground_pieces;
 mod moor;
@@ -61,6 +62,7 @@ use ::bevy::prelude::*;
 
 pub use self::blueprint::{MapBlueprint, Zone};
 pub use self::build::{MapRequest, NextMap};
+pub use self::footing::{Footing, Ground};
 #[cfg(feature = "dev_tools")]
 pub use self::recipe::MapRecipe;
 #[cfg(feature = "dev")]

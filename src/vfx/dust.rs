@@ -1,0 +1,267 @@
+//! What feet and falling bodies stir up, in the color of the ground they are on.
+
+use bevy::prelude::*;
+
+use super::particles::{Burst, Particles, Shape, about};
+use crate::interval::Interval;
+use crate::prelude::*;
+
+/// Height of a 3/4 character's soles over its center.
+const SOLES: f32 = -27.0;
+/// Ground covered from one footfall to the next.
+const STRIDE: f32 = 21.0;
+/// Half the distance between a walker's feet.
+const HALF_STANCE: f32 = 3.0;
+/// Slower than this, feet stir nothing up.
+const STIRRING_SPEED: f32 = 40.0;
+/// Turning on the spot at this speed skids.
+const SKID_SPEED: f32 = 95.0;
+/// Farther than this in one frame is a jump to another place, not a step.
+const LEAP: f32 = 24.0;
+
+/// The dust of each ground, fresh to settled.
+pub fn dust_colors(footing: Footing) -> &'static [Color] {
+    const EARTH: &[Color] = &[
+        Color::srgb_u32(0x7E_654F),
+        Color::srgb_u32(0x64_4B3A),
+        Color::srgb_u32(0x49_3326),
+    ];
+    const ASH: &[Color] = &[
+        Color::srgb_u32(0x8F_857D),
+        Color::srgb_u32(0x72_6862),
+        Color::srgb_u32(0x57_4B4E),
+    ];
+    const SPRAY: &[Color] = &[
+        Color::srgb_u32(0x8F_B5AC),
+        Color::srgb_u32(0x69_908D),
+        Color::srgb_u32(0x48_6C6E),
+    ];
+    const SOD: &[Color] = &[
+        Color::srgb_u32(0x64_4B3A),
+        Color::srgb_u32(0x49_3326),
+        Color::srgb_u32(0x3D_4A29),
+    ];
+    const MUD: &[Color] = &[
+        Color::srgb_u32(0x49_3326),
+        Color::srgb_u32(0x3B_3237),
+        Color::srgb_u32(0x2F_1D14),
+    ];
+    match footing {
+        Footing::Earth => EARTH,
+        Footing::Ash | Footing::Hard => ASH,
+        Footing::Shallows => SPRAY,
+        Footing::Grass => SOD,
+        Footing::Mud => MUD,
+    }
+}
+
+static LUNGE: Burst = Burst {
+    count: 5,
+    shapes: &[Shape::Puff3, Shape::Puff2, Shape::Wisp1, Shape::Wisp2],
+    seconds: Interval::new(0.28, 0.48),
+    speed: Interval::new(25.0, 115.0),
+    spread: 48.0,
+    rise: Interval::new(4.0, 14.0),
+    scatter: 4.0,
+    drag: 5.5,
+    ..Burst::NONE
+};
+static SKID: Burst = Burst { count: 3, ..LUNGE };
+/// A ring rolling out from under a body as it hits the ground.
+pub static LANDING: Burst = Burst {
+    count: 15,
+    shapes: &[Shape::Puff3, Shape::Puff2, Shape::Wisp1, Shape::Wisp2],
+    seconds: Interval::new(0.35, 0.6),
+    speed: Interval::new(35.0, 75.0),
+    rise: Interval::new(2.0, 8.0),
+    start: 19.0,
+    drag: 4.0,
+    ..Burst::NONE
+};
+static FOOTFALL: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Clod, Shape::Puff3, Shape::Wisp2],
+    seconds: Interval::new(0.22, 0.34),
+    speed: Interval::new(3.0, 10.0),
+    rise: Interval::new(4.0, 9.0),
+    drag: 3.0,
+    ..Burst::NONE
+};
+/// Clods and blades of grass flicked up by a step.
+static FLICKED: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Blade, Shape::Dot],
+    colors: &[Color::srgb_u32(0x63_6438), Color::srgb_u32(0x3D_4A29)],
+    seconds: Interval::new(0.25, 0.45),
+    speed: Interval::new(8.0, 28.0),
+    rise: Interval::new(30.0, 55.0),
+    gravity: 260.0,
+    ..Burst::NONE
+};
+static MUD_CLODS: Burst = Burst {
+    shapes: &[Shape::Clod, Shape::Dot],
+    colors: &[Color::srgb_u32(0x3B_3237), Color::srgb_u32(0x2F_1D14)],
+    ..FLICKED
+};
+static RIPPLE: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Ripple1, Shape::Ripple2, Shape::Ripple3],
+    colors: &[
+        Color::srgb_u32(0x8F_B5AC),
+        Color::srgb_u32(0x69_908D),
+        Color::srgb_u32(0x48_6C6E),
+    ],
+    seconds: about(0.45),
+    ..Burst::NONE
+};
+static SPLASH: Burst = Burst {
+    count: 3,
+    shapes: &[Shape::Dot],
+    colors: &[Color::srgb_u32(0xB8_DACD), Color::srgb_u32(0x69_908D)],
+    ..FLICKED
+};
+
+/// Kicks up dust behind a fighter as it pushes off into a lunge.
+pub(super) fn kick_up_dust(
+    mut particles: ResMut<Particles>,
+    ground: Ground,
+    fighters: Query<(&Swing, &Transform)>,
+) {
+    for (swing, transform) in &fighters {
+        if swing.starts_lunge() {
+            let feet = transform.translation.xy() + Vec2::new(0.0, SOLES);
+            let colors = dust_colors(ground.at(feet));
+            particles.throw_colored(&LUNGE, colors, feet, 0.0, -swing.step_direction());
+        }
+    }
+}
+
+/// How far a character on foot has come since its last footfall.
+#[derive(Component, Debug, Default)]
+pub struct Steps {
+    last: Option<Vec2>,
+    walked: f32,
+    /// Which way it was going, by speed.
+    velocity: Vec2,
+    on_left_foot: bool,
+}
+
+/// What a frame of walking stirs up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Stir {
+    Nothing,
+    Footfall,
+    /// Turning back at speed, away from the given direction.
+    Skid(Vec2),
+}
+
+impl Steps {
+    /// Follows the walker to `feet`, `delta_secs` after the last time.
+    fn follow(&mut self, feet: Vec2, delta_secs: f32) -> Stir {
+        let Some(last) = self.last.replace(feet) else {
+            return Stir::Nothing;
+        };
+        let moved = feet - last;
+        if delta_secs <= 0.0 || moved.length() > LEAP {
+            return Stir::Nothing;
+        }
+        let velocity = moved / delta_secs;
+        let speed = velocity.length();
+        let before = std::mem::replace(&mut self.velocity, velocity);
+        if speed < STIRRING_SPEED {
+            return Stir::Nothing;
+        }
+        if before.length() > SKID_SPEED && speed > SKID_SPEED && before.dot(velocity) < 0.0 {
+            self.walked = 0.0;
+            return Stir::Skid(before);
+        }
+        self.walked += moved.length();
+        if self.walked < STRIDE {
+            return Stir::Nothing;
+        }
+        self.walked -= STRIDE;
+        self.on_left_foot = !self.on_left_foot;
+        Stir::Footfall
+    }
+}
+
+/// Leaves a faint trace of every step.
+pub(super) fn follow_steps(
+    time: Res<Time>,
+    mut particles: ResMut<Particles>,
+    ground: Ground,
+    mut walkers: Query<(&mut Steps, &Transform, Option<&EnemyKind>)>,
+) {
+    for (mut steps, transform, kind) in &mut walkers {
+        if kind == Some(&EnemyKind::Bat) {
+            continue;
+        }
+        let feet = transform.translation.xy() + Vec2::new(0.0, SOLES);
+        match steps.follow(feet, time.delta_secs()) {
+            Stir::Nothing => {}
+            Stir::Skid(before) => {
+                let colors = dust_colors(ground.at(feet));
+                particles.throw_colored(&SKID, colors, feet, 0.0, before);
+            }
+            Stir::Footfall => {
+                let side = if steps.on_left_foot { -1.0 } else { 1.0 };
+                let foot = feet + Vec2::new(side * HALF_STANCE, 0.0);
+                let footing = ground.at(foot);
+                match footing {
+                    Footing::Earth | Footing::Ash => {
+                        let colors = &dust_colors(footing)[1..];
+                        particles.throw_colored(&FOOTFALL, colors, foot, 0.0, Vec2::ZERO);
+                    }
+                    Footing::Grass => particles.throw(&FLICKED, foot, 0.0, Vec2::ZERO),
+                    Footing::Mud => particles.throw(&MUD_CLODS, foot, 0.0, Vec2::ZERO),
+                    Footing::Shallows => {
+                        particles.throw(&RIPPLE, foot, 0.0, Vec2::ZERO);
+                        particles.throw(&SPLASH, foot, 0.0, Vec2::ZERO);
+                    }
+                    Footing::Hard => {}
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FRAME: f32 = 1.0 / 60.0;
+
+    /// Walks at `speed` for a second and counts footfalls.
+    fn footfalls(speed: f32) -> usize {
+        let mut steps = Steps::default();
+        (0..60)
+            .filter(|&frame| {
+                let feet = Vec2::X * speed * frame as f32 * FRAME;
+                steps.follow(feet, FRAME) == Stir::Footfall
+            })
+            .count()
+    }
+
+    #[test]
+    fn steps_come_with_the_ground_covered() {
+        assert_eq!(footfalls(20.0), 0, "creeping stirs nothing up");
+        assert_eq!(footfalls(126.0), 5, "one step per stride");
+    }
+
+    #[test]
+    fn turning_back_at_speed_skids_and_a_jump_does_not() {
+        let mut steps = Steps::default();
+        steps.follow(Vec2::ZERO, FRAME);
+        steps.follow(Vec2::new(2.0, 0.0), FRAME);
+        assert_eq!(
+            steps.follow(Vec2::ZERO, FRAME),
+            Stir::Skid(Vec2::new(2.0 / FRAME, 0.0)),
+            "the dust goes on the old way"
+        );
+        assert_eq!(
+            steps.follow(Vec2::new(500.0, 0.0), FRAME),
+            Stir::Nothing,
+            "taken somewhere else"
+        );
+    }
+}
