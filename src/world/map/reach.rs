@@ -172,7 +172,7 @@ impl<'a> WalkGrid<'a> {
                     })
                 })
             })
-            .cloned()
+            .copied()
             .collect()
     }
 

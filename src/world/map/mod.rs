@@ -15,6 +15,8 @@
 //!   │                        and haze above characters (picked in tile_appearance.rs)
 //!   spawn_colliders    ─▶ merged Static rects over blocking runs (Wall/Water/DeadZone)
 //!   spawn_props        ─▶ prop sprites, baked shadow layer, colliders (props/)
+//!   (while playing)       water.rs: glints, laps, fish │ air.rs: ash, leaves │ props/: flames,
+//!                         smoke, gusts, crows, hens. Loose pixels go through `world::specks`
 //!   spawn_placements   ─▶ player transform │ SpawnEnemies/Npcs/Chests │ portal Exit
 //!   TileToWorld: tile ◄──► world conversions (single source of truth)
 //! ```

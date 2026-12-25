@@ -194,11 +194,27 @@ impl PropStage<'_, '_, '_> {
             });
         }
         let prop = prop.id();
-        let from_center = |height: f32| foot + Vec2::new(0.0, height) - center;
+        self.bring_to_life(prop, placement, spec, foot, center.extend(z));
+    }
+
+    /// Adds what a prop does besides standing there: move, serve the player, burn, smoke. Its
+    /// sprite's middle is at `rest`.
+    fn bring_to_life(
+        &mut self,
+        prop: Entity,
+        placement: &PropPlacement,
+        spec: &PropSpec,
+        foot: Vec2,
+        rest: Vec3,
+    ) {
+        let look = spec.look(placement.art);
+        let z = rest.z;
+        let phase = placement.foot.x as f32;
+        let from_center = |height: f32| foot + Vec2::new(0.0, height) - rest.truncate();
         if let Some(motion) = spec.motion {
             self.commands.entity(prop).insert(Moving {
                 motion,
-                rest: center.extend(z),
+                rest,
                 phase,
                 flipped: placement.flipped,
             });
