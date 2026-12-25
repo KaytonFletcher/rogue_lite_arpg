@@ -18,7 +18,7 @@ pub mod prelude {
     #[cfg(feature = "dev_tools")]
     pub use super::damage::DevMode;
     pub use super::damage::{
-        AttemptDamage, CombatSide, CreditedAttackOf, Damage, DamageDealt, Defeated,
+        AttemptDamage, CombatSide, CreditedAttackOf, Damage, DamageDealt, Defeated, Knockback,
     };
     pub use super::health::{AttemptHeal, Healed, Health, IFrames, Mana, ManaCost, ManaDrainRate};
     pub use super::hitbox::{HitBox, LifeSteal, hurtbox, hurtbox_at};

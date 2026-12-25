@@ -341,21 +341,21 @@ mod tests {
     }
 
     #[test]
-    fn warrior_hits_on_the_frames_the_art_specifies() {
+    fn warrior_hits_on_the_frames_the_art_draws() {
         for (facing, start, end) in [
-            (FacingDirection::Down, 0.345, 0.405),
-            (FacingDirection::Up, 0.345, 0.405),
-            (FacingDirection::Right, 0.405, 0.525),
-            (FacingDirection::Left, 0.405, 0.525),
+            (FacingDirection::Down, 0.375, 0.435),
+            (FacingDirection::Up, 0.375, 0.435),
+            (FacingDirection::Right, 0.435, 0.555),
+            (FacingDirection::Left, 0.435, 0.555),
         ] {
             let window = strike_window(&WARRIOR_SWORD, facing);
             assert_near(window.0, start, "strike start");
             assert_near(window.1, end, "strike end");
         }
-        assert_near(WARRIOR_SWORD.seconds(), 1.085, "attack length");
+        assert_near(WARRIOR_SWORD.seconds(), 1.115, "attack length");
         assert_near(
             WARRIOR_SWORD.start_of(WARRIOR_SWORD.move_cancel),
-            0.765,
+            0.795,
             "cancel",
         );
     }

@@ -73,10 +73,11 @@ pub static KNIGHT_AXE: SwingSpec = SwingSpec {
     },
 };
 
-/// The Kingdom warrior's long sword. Frame times, hit frames, cancel frame and root motion are
-/// the Bible's; the blade lands about 30 from his feet.
+/// The Kingdom warrior's long sword. Hit frames, cancel frame, root motion and frame times are the
+/// Bible's, but the blade starts to rise 0.03 s slower, so there is time to see it and step away.
+/// Only a blow in that first frame stops it.
 pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
-    frames: &[0.12, 0.18, 0.045, 0.06, 0.12, 0.08, 0.08, 0.08, 0.08, 0.24],
+    frames: &[0.15, 0.18, 0.045, 0.06, 0.12, 0.08, 0.08, 0.08, 0.08, 0.24],
     commit: 1,
     strike: [(3, 3), (4, 4), (3, 3), (4, 4)],
     move_cancel: 8,
@@ -92,7 +93,7 @@ pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
         held_back_until: Some(7),
     },
     damage: Damage::Range {
-        amount: Interval::new(10.0, 14.0),
+        amount: Interval::new(9.0, 13.0),
     },
     impact: Impact {
         knockback: 16.0,
@@ -132,7 +133,7 @@ pub const HIT_SHAKE_SECONDS: f32 = 0.12;
 pub const PROJECTILE_STAGGER_SECONDS: f32 = 0.12;
 /// After a stagger ends, blows still hurt and push but can't stagger again for this long, so
 /// neither side is held helpless by a fast weapon.
-pub const STAGGER_IMMUNITY_SECONDS: f32 = 0.7;
+pub const STAGGER_IMMUNITY_SECONDS: f32 = 0.9;
 /// Fraction of a blow's knockback felt by a fighter whose swing goes on through it.
 pub const COMMITTED_SHOVE: f32 = 0.3;
 /// Seconds the player can't be hurt again after a hit.
@@ -169,11 +170,11 @@ pub const RISEN_HOVER_RANGE: Interval = Interval::new(58.0, 84.0);
 /// Most melee enemies that may be going for the same target at once.
 pub const MAX_ATTACKERS: usize = 2;
 /// Seconds between two turns starting, so two blades don't come down together.
-pub const TURN_GAP: f32 = 0.4;
+pub const TURN_GAP: f32 = 0.45;
 /// Seconds a turn lasts before an enemy that never got close gives it up.
 pub const TURN_TIMEOUT: f32 = 2.5;
 /// Seconds until a warrior that was just hurt may answer, however long it meant to rest.
-pub const ANSWER_DELAY: f32 = 0.25;
+pub const ANSWER_DELAY: f32 = 0.2;
 /// World units by which an enemy opposite the one already going in is preferred as the second.
 pub const FLANK_BIAS: f32 = 40.0;
 /// Only enemies this close to the target can be given a turn.
