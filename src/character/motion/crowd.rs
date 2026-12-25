@@ -88,7 +88,8 @@ pub(super) fn steer_through_crowd(
     mut running_motions: Query<(&RunningMotionOf, &mut Steering)>,
     mut cells: Local<HashMap<Cell, Vec<(Entity, Vec2)>>>,
 ) {
-    // A cell nobody stood in last frame is dropped, so the grid doesn't grow with the ground covered.
+    // A cell nobody stood in last frame is dropped, so the grid doesn't grow with the ground
+    // covered.
     cells.retain(|_, walkers_in_cell| {
         let was_used = !walkers_in_cell.is_empty();
         walkers_in_cell.clear();

@@ -1,5 +1,5 @@
-//! Everything drawn from a few loose pixels: sparks, dust, embers, smoke, falling leaves, ash, light
-//! on the water.
+//! Everything drawn from a few loose pixels: sparks, dust, embers, smoke, falling leaves, ash,
+//! light on the water.
 //!
 //! Effects draw them afresh every frame with [`Specks::draw`], and [`show_specks`] then moves a
 //! shared pool of sprites to where they belong. They all show parts of one small picture. Nothing

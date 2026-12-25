@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use crate::prelude::*;
 
 /// A sensor that damages each opponent it touches once, credited to its [`CreditedAttackOf`]
-/// attacker. Its hits name the hitbox itself as their source, so its [`Knockback`], [`Effects`] and
+/// attacker. Its hits name the hitbox itself as their source, so its knockback, [`Effects`] and
 /// [`LifeSteal`] apply.
 #[derive(Component, Clone, Debug)]
 #[require(Sensor, CollidingEntities)]
