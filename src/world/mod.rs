@@ -2,6 +2,7 @@ mod chest;
 mod gold;
 mod map;
 mod portal;
+mod specks;
 
 use bevy::prelude::*;
 use rand::{Rng, RngExt, SeedableRng};
@@ -21,7 +22,13 @@ pub mod prelude {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((chest::plugin, gold::plugin, portal::plugin, map::plugin));
+    app.add_plugins((
+        chest::plugin,
+        gold::plugin,
+        portal::plugin,
+        map::plugin,
+        specks::plugin,
+    ));
 
     let seed = std::env::var("MAP_SEED")
         .ok()

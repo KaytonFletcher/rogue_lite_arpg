@@ -4,7 +4,7 @@ use std::collections::{HashSet, VecDeque};
 
 use bevy::prelude::*;
 
-use super::blueprint::{MapBlueprint, PlacementKind};
+use super::blueprint::{MapBlueprint, Placement, PlacementKind};
 use super::props::{PropCatalog, PropPlacement};
 use super::spawn::TILE_SIZE;
 use crate::prelude::*;
@@ -131,8 +131,25 @@ impl<'a> WalkGrid<'a> {
         seen
     }
 
+    /// Tiles where a character would be placed out of the player's reach.
+    pub(super) fn cut_off_tiles(&self) -> Vec<IVec2> {
+        let Ok(start) = self.blueprint.player_start() else {
+            return Vec::new();
+        };
+        let reached = self.flood(start);
+        self.blueprint
+            .tiles
+            .iter()
+            .map(|(tile, _)| tile)
+            .filter(|&tile| {
+                let cell = self.index(Self::cell_at(feet_on(tile)));
+                !cell.is_some_and(|cell| reached[cell])
+            })
+            .collect()
+    }
+
     /// Placements whose tile the player cannot walk to.
-    pub(super) fn cut_off(&self) -> Vec<PlacementKind> {
+    pub(super) fn cut_off(&self) -> Vec<Placement> {
         let Ok(start) = self.blueprint.player_start() else {
             return Vec::new();
         };
@@ -155,7 +172,7 @@ impl<'a> WalkGrid<'a> {
                     })
                 })
             })
-            .map(|placement| placement.kind)
+            .cloned()
             .collect()
     }
 
@@ -164,7 +181,7 @@ impl<'a> WalkGrid<'a> {
         !self
             .cut_off()
             .iter()
-            .any(|kind| matches!(kind, PlacementKind::Exit))
+            .any(|placement| matches!(placement.kind, PlacementKind::Exit))
     }
 }
 

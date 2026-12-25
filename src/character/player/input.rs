@@ -25,7 +25,10 @@ pub(super) fn plugin(app: &mut App) {
         (match_player_controls_to_play, release_buffered_attack).in_set(InGameSystems::PlayerInput),
     );
 
-    app.add_observer(on_player_aim);
+    app.add_observer(on_player_aim).add_systems(
+        Update,
+        hide_reticle_on_player.in_set(InGameSystems::HudOverlay),
+    );
 
     app.add_systems(OnEnter(AppState::Playing), grab_cursor)
         .add_systems(OnExit(PauseState::Paused), grab_cursor)
@@ -250,6 +253,17 @@ fn on_player_aim(
         let offset = new_world_aim_position - player_transform.translation.xy();
         place_player_aim(offset, &mut player_vision, &mut player_aim);
     }
+}
+
+/// Nearer than this the reticle would cover the player's face, so it doesn't show.
+const RETICLE_CLEARANCE: f32 = 28.0;
+
+fn hide_reticle_on_player(
+    mut reticle: Single<(&Transform, &mut Sprite), (With<PlayerAim>, Changed<Transform>)>,
+) {
+    let is_clear = reticle.0.translation.xy().length() > RETICLE_CLEARANCE;
+    let color = Color::WHITE.with_alpha(if is_clear { 1.0 } else { 0.0 });
+    reticle.1.color = color;
 }
 
 /// Moves the reticle to `offset` from the player, at most [`AIM_DISTANCE`] away, and points the

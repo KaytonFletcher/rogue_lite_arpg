@@ -2,10 +2,13 @@
 //!
 //! `assets/config/props.ron` (built by `tools/art/pack_props.py`) says what each prop looks like
 //! and how it behaves. Maps place props by id and foot position; `spawn.rs` turns them into
-//! sprites, one baked shadow layer and colliders, and `life.rs` moves the flames, smoke and
-//! breathing villagers and thins out whatever hides the player.
+//! sprites, one baked shadow layer and colliders. `life.rs` moves the flames, plants and
+//! villagers and thins out whatever hides the player, `plume.rs` draws smoke and embers, and
+//! `critters.rs` runs the crows and hens.
 
+mod critters;
 mod life;
+mod plume;
 mod spawn;
 
 use std::collections::BTreeMap;
@@ -13,12 +16,13 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use serde::Deserialize;
 
+pub use self::critters::CritterKind;
 pub(super) use self::spawn::spawn_props;
 use super::spawn::TILE_SIZE;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins(life::plugin);
+    app.add_plugins((critters::plugin, life::plugin, plume::plugin));
 }
 
 /// Index of a prop in the [`PropCatalog`].
@@ -166,6 +170,8 @@ pub enum PropMotion {
     Stroll { reach: f32, speed: f32, hops: f32 },
     /// Flies loops `height` pixels above the ground.
     Flutter { height: f32 },
+    /// Floats, a pixel up and down.
+    Bob,
 }
 
 /// One drawing of a prop, with the shadow it casts.
@@ -199,6 +205,12 @@ pub struct PropSpec {
     /// Animation speed in frames per second.
     #[serde(default)]
     fps: f32,
+    /// The second frame is this plant leaning in a gust.
+    #[serde(default)]
+    sways: bool,
+    /// A tree that drops leaves, unless the war has taken them.
+    #[serde(default)]
+    sheds: bool,
     /// Tall enough to hide a character, so it thins out while it covers the player.
     #[serde(default)]
     tall: bool,
@@ -209,8 +221,13 @@ pub struct PropSpec {
     /// Height above the foot where hearth smoke leaves the roof.
     #[serde(default)]
     smoke: Option<f32>,
+    /// Height above the foot where the war look still smolders.
+    #[serde(default)]
+    smolder: Option<f32>,
     #[serde(default)]
     motion: Option<PropMotion>,
+    #[serde(default)]
+    critter: Option<CritterKind>,
     /// The work this villager does for the player.
     #[serde(default)]
     npc: Option<NpcKind>,
@@ -227,6 +244,11 @@ impl PropSpec {
 
     pub fn has_war_look(&self) -> bool {
         self.war.is_some()
+    }
+
+    /// Whether it moves about, and so carries its shadow along.
+    fn is_mobile(&self) -> bool {
+        self.motion.is_some() || self.critter.is_some()
     }
 }
 

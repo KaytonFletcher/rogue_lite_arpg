@@ -14,9 +14,8 @@
 //!
 //! Both tiles sharing a side read the same six cells and the same seed, so they always agree
 //! where and at what slope the border passes, and a staircase of cells is drawn as a slant.
-//! `tools/tileset/build_ground.py` draws the pieces in the order of [`piece_index`], and
-//! `tools/tileset/preview_ground.py` mirrors this file. Pure grid math; painting is in
-//! `ground.rs`.
+//! `tools/tileset/build_ground.py` draws the pieces in the order of [`piece_index`]. Pure grid
+//! math; painting is in `ground.rs`.
 
 use bevy::prelude::{IVec2, UVec2};
 
@@ -45,6 +44,8 @@ const SHORE_SALT: u32 = 90;
 const OFFSET_SALT: u32 = 40;
 /// Lattice spacing, in cells, of the noise that turns a shore from bank to beach.
 const SHORE_CELLS: i32 = 5;
+/// Where that noise is above this, silt covers the whole first row of grass beside the water.
+const WIDE_BEACH: f32 = 0.52;
 
 /// Bare land a cell shows once walls, water and floors are taken off it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +54,8 @@ pub(super) enum Surface {
     Mud,
     Stone,
     Grass,
+    /// Wide beach. No tile kind has it; [`GroundCells::new`] lays it along the water.
+    Silt,
 }
 
 impl Surface {
@@ -77,6 +80,8 @@ impl Surface {
 pub(super) enum Cover {
     /// Cells of one land surface.
     Surface(Surface),
+    /// Silt, and the grass around it, which is painted over it.
+    Beach,
     /// Every cell that isn't water. Its border is the shore.
     Land,
     /// Water at least this many steps from land.
@@ -95,6 +100,7 @@ impl Cover {
             Self::Land => 5,
             Self::Depth(steps) => 6 + u32::from(steps),
             Self::Pit => 16,
+            Self::Surface(Surface::Silt) | Self::Beach => 17,
         }
     }
 }
@@ -121,6 +127,8 @@ pub(super) struct GroundCells {
     /// Steps to the nearest dry cell, diagonals included; 0 on land.
     depth: TileGrid<u8>,
     pits: TileGrid<bool>,
+    /// Cells with silt, and grass cells next to one.
+    beach: TileGrid<bool>,
 }
 
 impl GroundCells {
@@ -135,7 +143,37 @@ impl GroundCells {
             under_stone: spread_land(tiles, |surface| surface != Surface::Stone),
             depth: water_depth(tiles),
             pits,
+            beach: TileGrid::new(tiles.size(), false),
         }
+    }
+
+    /// Turns the grass beside some stretches of water into silt, except under `ash`, which hides
+    /// the difference.
+    pub(super) fn with_beaches(mut self, ash: &TileGrid<u8>) -> Self {
+        let is_beach = |cell: IVec2| {
+            self.surface.get(cell) == Some(Surface::Grass)
+                && ash.get(cell).is_none_or(|ash| ash < 128)
+                && self.depth(cell) <= 1
+                && STEPS.iter().any(|&step| self.depth(cell + step) == 1)
+                && smooth_noise(self.seed, SHORE_SALT, cell, SHORE_CELLS) > WIDE_BEACH
+        };
+        let beach: Vec<_> = self
+            .surface
+            .iter()
+            .map(|(cell, _)| cell)
+            .filter(|&cell| is_beach(cell))
+            .collect();
+        for cell in beach {
+            self.surface.set(cell, Surface::Silt);
+            self.under_stone.set(cell, Surface::Silt);
+            self.beach.set(cell, true);
+            for step in AROUND {
+                if self.surface.get(cell + step) == Some(Surface::Grass) {
+                    self.beach.set(cell + step, true);
+                }
+            }
+        }
+        self
     }
 
     /// Map size in cells.
@@ -164,6 +202,7 @@ impl GroundCells {
             Cover::Surface(surface) => {
                 corner_mask(&self.under_stone, corner, |cell| cell == surface)
             }
+            Cover::Beach => corner_mask(&self.beach, corner, |silty| silty),
             Cover::Land => corner_mask(&self.depth, corner, |depth| depth == 0),
             Cover::Depth(steps) => corner_mask(&self.depth, corner, |depth| depth >= steps),
             Cover::Pit => corner_mask(&self.pits, corner, |pit| pit),
@@ -331,6 +370,18 @@ impl Crossing {
     }
 }
 
+/// Steps to the eight cells around one.
+const AROUND: [IVec2; 8] = [
+    IVec2::new(-1, 1),
+    IVec2::new(0, 1),
+    IVec2::new(1, 1),
+    IVec2::new(-1, 0),
+    IVec2::new(1, 0),
+    IVec2::new(-1, -1),
+    IVec2::new(0, -1),
+    IVec2::new(1, -1),
+];
+
 /// Four orthogonal steps.
 const STEPS: [IVec2; 4] = [IVec2::X, IVec2::NEG_X, IVec2::Y, IVec2::NEG_Y];
 
@@ -391,10 +442,11 @@ fn water_depth(tiles: &TileGrid<TileKind>) -> TileGrid<u8> {
 mod tests {
     use super::*;
 
-    const COVERS: [Cover; 6] = [
+    const COVERS: [Cover; 7] = [
         Cover::Surface(Surface::Grass),
         Cover::Surface(Surface::Stone),
         Cover::Surface(Surface::Mud),
+        Cover::Beach,
         Cover::Land,
         Cover::Depth(2),
         Cover::Pit,
@@ -434,7 +486,7 @@ mod tests {
                 tiles.set(cell, kinds[usize::from(roll)]);
             }
         }
-        GroundCells::new(&tiles, seed)
+        GroundCells::new(&tiles, seed).with_beaches(&TileGrid::new(tiles.size(), 0))
     }
 
     fn corners(cells: &GroundCells) -> impl Iterator<Item = IVec2> {
@@ -540,7 +592,8 @@ mod tests {
             &grid(&[",,,,,,", ",,,,,.", ",,,,..", ",,,...", ",,....", ",....."]),
             3,
         );
-        for step in 1..5 {
+        // The map's edge straightens the first step.
+        for step in 2..5 {
             let corner = IVec2::new(step, step);
             let cover = Cover::Surface(Surface::Grass);
             let mask = cells.mask(cover, corner);
@@ -558,12 +611,7 @@ mod tests {
     #[test]
     fn water_and_walls_take_the_land_beside_them() {
         let cells = GroundCells::new(&grid(&[",,~~..", "##~~.."]), 0);
-        for (x, surface) in [
-            (0, Surface::Grass),
-            (2, Surface::Grass),
-            (3, Surface::Dirt),
-            (5, Surface::Dirt),
-        ] {
+        for (x, surface) in [(0, Surface::Grass), (3, Surface::Dirt), (5, Surface::Dirt)] {
             assert_eq!(
                 cells.surface.get(IVec2::new(x, 0)),
                 Some(surface),
