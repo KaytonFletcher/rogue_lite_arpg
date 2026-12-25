@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use serde::Deserialize;
 
-pub use self::critters::CritterKind;
+use self::critters::CritterKind;
 pub(super) use self::spawn::spawn_props;
 use super::spawn::TILE_SIZE;
 use crate::prelude::*;
