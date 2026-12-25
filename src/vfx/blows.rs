@@ -1,18 +1,18 @@
-//! Where a blade lands: sparks off along the blow, and on flesh a few dark drops and threads of
-//! cloth that fall and lie for a moment.
+//! Where a blade lands: sparks off along the blow, and threads of cloth that fall and lie for a
+//! moment. The blood is in `blood.rs`, the flash in `star.rs`.
 
 use bevy::prelude::*;
 
 use super::dust::dust_colors;
-use super::particles::{Burst, Particles, about};
+use super::particles::{Burst, Particles};
 use super::specks::Shape;
 use crate::interval::Interval;
 use crate::prelude::*;
 
 /// Height of a fighter's chest over its feet, and of its feet over its center.
-const CHEST: f32 = 18.0;
+pub(super) const CHEST: f32 = 18.0;
 /// Distance from the target's middle, against the blow, at which the blade bites.
-const BITE_DEPTH: f32 = 7.0;
+pub(super) const BITE_DEPTH: f32 = 7.0;
 /// How far below its feet a blow is sorted, enough to show in front of anyone in the same scuffle.
 const IN_FRONT: f32 = 14.0;
 /// Fraction of a blow's push over which it also scrapes up dust at the feet.
@@ -37,18 +37,9 @@ static SPARKS: Burst = Burst {
     ..Burst::NONE
 };
 
-/// The moment of contact itself.
-static BITE: Burst = Burst {
-    count: 1,
-    shapes: &[Shape::Glint1, Shape::Glint1, Shape::Glint2],
-    colors: &[Color::srgb_u32(0xFF_F4CD), Color::srgb_u32(0xDE_CEBC)],
-    seconds: about(0.09),
-    ..Burst::NONE
-};
-
 /// Falls in an arc and lies where it landed.
 const FLECKS: Burst = Burst {
-    count: 3,
+    count: 2,
     shapes: &[Shape::Clod, Shape::Dot],
     seconds: Interval::new(0.9, 2.0),
     speed: Interval::new(25.0, 95.0),
@@ -57,18 +48,7 @@ const FLECKS: Burst = Burst {
     gravity: 330.0,
     ..Burst::NONE
 };
-static BLOOD: Burst = Burst {
-    shapes: &[Shape::Dot, Shape::Clod, Shape::Clod, Shape::Dot, Shape::Dot],
-    colors: &[Color::srgb_u32(0x6C_000D), Color::srgb_u32(0x32_0006)],
-    ..FLECKS
-};
-/// What a Risen is full of instead.
-static GRAVE_DIRT: Burst = Burst {
-    colors: &[Color::srgb_u32(0x72_6862), Color::srgb_u32(0x3B_3237)],
-    ..FLECKS
-};
 static BLUE_THREADS: Burst = Burst {
-    count: 2,
     colors: &[Color::srgb_u32(0x38_3F67), Color::srgb_u32(0x1F_2646)],
     gravity: 170.0,
     ..FLECKS
@@ -105,16 +85,13 @@ pub(super) fn on_blow_landed(
     let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
     let bite = feet - direction * BITE_DEPTH - Vec2::new(0.0, IN_FRONT);
     let height = CHEST + IN_FRONT;
-    particles.throw(&BITE, bite, height, Vec2::ZERO);
     particles.throw(&SPARKS, bite, height, direction);
 
-    let (inside, cloth) = match kind {
-        Some(EnemyKind::Risen) => (&GRAVE_DIRT, Some(&BLUE_THREADS)),
-        Some(EnemyKind::Warrior) => (&BLOOD, Some(&BLUE_THREADS)),
-        Some(EnemyKind::IceMage | EnemyKind::FireMage | EnemyKind::Bat) => (&BLOOD, None),
-        None => (&BLOOD, Some(&BROWN_THREADS)),
+    let cloth = match kind {
+        Some(EnemyKind::Risen | EnemyKind::Warrior) => Some(&BLUE_THREADS),
+        Some(EnemyKind::IceMage | EnemyKind::FireMage | EnemyKind::Bat) => None,
+        None => Some(&BROWN_THREADS),
     };
-    particles.throw(inside, feet, CHEST, direction);
     if let Some(cloth) = cloth {
         particles.throw(cloth, feet, CHEST, direction);
     }

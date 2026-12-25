@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use super::damage::Knockback;
 use crate::prelude::*;
-use crate::tuning::{COMMITTED_SHOVE, PROJECTILE_STAGGER_SECONDS, STAGGER_IMMUNITY_SECONDS};
+use crate::tuning::{COMMITTED_SHOVE, KILL_SHOVE, PROJECTILE_STAGGER_SECONDS, STAGGER_IMMUNITY_SECONDS};
 
 /// How firmly a character stands, and until when it can't be staggered again. The default feels
 /// every blow in full.
@@ -55,11 +55,17 @@ pub(super) fn on_damage_dealt_knockback(
     time: Res<Time<Virtual>>,
     knockbacks: Query<&Knockback>,
     mut fighters: Query<
-        (&Mass, &mut Poise, Option<&KnockedBack>, Option<&Swing>),
+        (
+            &Mass,
+            &mut Poise,
+            &Health,
+            Option<&KnockedBack>,
+            Option<&Swing>,
+        ),
         With<Kinematics>,
     >,
 ) {
-    let Ok((mass, mut poise, knocked_back, swing)) = fighters.get_mut(hit.entity) else {
+    let Ok((mass, mut poise, health, knocked_back, swing)) = fighters.get_mut(hit.entity) else {
         return;
     };
     let source_knockback = hit
@@ -70,6 +76,15 @@ pub(super) fn on_damage_dealt_knockback(
         (None, Some(knockback)) => (knockback.0 / mass.0, PROJECTILE_STAGGER_SECONDS),
         (None, None) => return,
     };
+    // The dead are thrown back whole, whatever they were doing and however firmly they stood.
+    if health.is_dead() {
+        commands.entity(hit.entity).try_insert(KnockedBack::new(
+            hit.direction.unwrap_or_default(),
+            distance * KILL_SHOVE,
+            0.0,
+        ));
+        return;
+    }
     let is_committed = swing.is_some_and(Swing::is_committed);
     let footing = if is_committed { COMMITTED_SHOVE } else { 1.0 };
     let distance = distance * poise.flinch * footing;

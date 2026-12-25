@@ -3,8 +3,9 @@ use std::f32::consts::FRAC_PI_2;
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
 use bevy_firefly::prelude::{Falloff, LightCore, PointLight2d};
-use rand::rng;
+use rand::{RngExt, rng};
 
+use crate::interval::Interval;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
@@ -14,10 +15,10 @@ pub(super) fn plugin(app: &mut App) {
 
 /// Seconds a dropped item lies on the ground before it disappears.
 const LOOT_LIFESPAN_SECONDS: f32 = 30.0;
-/// The square around its holder that a dropped item lands in.
-const ITEM_DROP_AREA: Rectangle = Rectangle {
-    half_size: Vec2::splat(50.0),
-};
+/// How far to either side of its holder a dropped item may land, and the strips above and below in
+/// which it does: a body lies between them.
+const DROP_REACH: f32 = 46.0;
+const DROP_STRIPS: [Interval; 2] = [Interval::new(8.0, 34.0), Interval::new(-66.0, -56.0)];
 
 #[derive(Component, Clone, Copy, Debug, Default)]
 #[require(
@@ -76,7 +77,12 @@ fn on_drop_item(
     // TODO: Make sure we don't drop items out of bounds
     let mut rng = rng();
     let source = parent_transform.translation.truncate();
-    let place = (source + ITEM_DROP_AREA.sample_interior(&mut rng)).round();
+    let strip = DROP_STRIPS[rng.random_range(0..DROP_STRIPS.len())];
+    let offset = Vec2::new(
+        rng.random_range(-DROP_REACH..DROP_REACH),
+        rng.random_range(strip.min()..strip.max()),
+    );
+    let place = (source + offset).round();
     // Long things lie down. Only quarter turns keep their pixels square.
     let (rotation, picture) = match item.kind {
         ItemKind::Melee => (Quat::from_rotation_z(-FRAC_PI_2), Vec2::splat(32.0)),

@@ -26,9 +26,16 @@ pub struct SpriteSheetLayouts {
     /// Every character sheet `tools/sprites/sheet34.py` packs.
     #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 13))]
     pub three_quarter: Handle<TextureAtlasLayout>,
-    /// Blade smears: 3 frames by 4 directions for each of 3 fighters (`tools/sprites/draw_fx.py`).
-    #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 3, rows = 12))]
+    /// Blade smears: 3 frames by 4 directions for each of 3 fighters and the knight's heavy blow
+    /// (`tools/sprites/draw_fx.py`).
+    #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 3, rows = 16))]
     pub sword_swing: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 16, tile_size_y = 16, columns = 16, rows = 9))]
+    pub stains: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 32, columns = 7, rows = 12))]
+    pub pools: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 48, columns = 3, rows = 8))]
+    pub impact: Handle<TextureAtlasLayout>,
     /// Copper, silver and gold, each with a glint of 4 frames.
     #[asset(texture_atlas_layout(tile_size_x = 10, tile_size_y = 10, columns = 4, rows = 3))]
     pub coins: Handle<TextureAtlasLayout>,
@@ -119,8 +126,15 @@ pub struct SpriteAssets {
     /// The smear a blade leaves, by fighter and direction.
     #[asset(path = "vfx/sword_swing.png")]
     pub sword_swing: Handle<Image>,
-    #[asset(path = "enemies/fallen_warrior.png")]
-    pub fallen_warrior: Handle<Image>,
+    /// Drops, splats, smears and scraps on the ground (`tools/sprites/draw_blood.py`).
+    #[asset(path = "vfx/stains.png")]
+    pub stains: Handle<Image>,
+    /// What runs out from under a body.
+    #[asset(path = "vfx/pools.png")]
+    pub pools: Handle<Image>,
+    /// The star where a blade bites.
+    #[asset(path = "vfx/impact.png")]
+    pub impact: Handle<Image>,
     #[asset(path = "player/knight_unarmed.png")]
     pub knight_unarmed_sprite_sheet: Handle<Image>,
     #[asset(path = "player/knight_sword_34.png")]

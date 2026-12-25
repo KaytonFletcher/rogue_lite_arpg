@@ -1,0 +1,110 @@
+// A fighter's sprite, bent by the blow it just took and with the blood of its wounds on it. All of
+// it happens on whole pixels of the picture, in the colors handed in.
+import bevy_sprite_render::{
+    mesh2d::vertex_output::VertexOutput,
+    mesh2d::view_bindings::globals,
+    sprite_mesh::bindings::material as sprite,
+    sprite_mesh::functions::{get_final_color, sample_sprite_texture},
+};
+
+struct Flesh {
+    // Lean of the head in pixels, how many the body is pressed down, and its shudder.
+    bend: vec4<f32>,
+    // How bad the wounds are from 0 to 1, the number their places are drawn from, and where the
+    // trunk of a body on the ground lies in the picture; zero for one on its feet.
+    wounds: vec4<f32>,
+    dark: vec4<f32>,
+    middle: vec4<f32>,
+    light: vec4<f32>,
+}
+@group(constants::MATERIAL_BIND_GROUP) @binding(20) var<uniform> flesh: Flesh;
+
+const GASHES: i32 = 7;
+// Darker than this is outline, which stays.
+const OUTLINE: f32 = 0.013;
+
+fn scatter(seed: vec2<f32>) -> vec3<f32> {
+    let spread = fract(vec3(seed.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    let mixed = spread + dot(spread, spread.yxz + 33.33);
+    return fract((mixed.xxy + mixed.yzz) * mixed.zyx);
+}
+
+// How bright the blood on this pixel is: 0 for none, 1 to 3.
+fn blood_at(pixel: vec2<f32>, cell: f32) -> i32 {
+    // The trunk of a standing body: 96 pixel sheets, the older 64 pixel ones, a bat.
+    var trunk = vec4(50.0, 51.0, 7.0, 9.0);
+    if cell < 90.0 {
+        trunk = vec4(32.0, 40.0, 9.0, 9.0);
+    }
+    if cell < 60.0 {
+        trunk = vec4(16.0, 18.0, 6.0, 4.0);
+    }
+    let is_lying = flesh.wounds.z > 0.0;
+    if is_lying {
+        trunk = vec4(flesh.wounds.zw, trunk.z + 3.0, trunk.w * 0.6);
+    }
+    var tone = 0;
+    for (var index = 0; index < GASHES; index++) {
+        let place = scatter(vec2(f32(index) * 7.0 + 1.0, flesh.wounds.y));
+        let opens_at = f32(index) / f32(GASHES) * 0.8;
+        let open = clamp((flesh.wounds.x - opens_at) / 0.35, 0.0, 1.0);
+        if open <= 0.0 {
+            continue;
+        }
+        let gash = floor(trunk.xy + (place.xy * 2.0 - 1.0) * trunk.zw);
+        let away = pixel - gash;
+        let ragged = scatter(pixel + flesh.wounds.y).x;
+        if length(away * vec2(0.8, 1.0)) < 0.6 + 1.7 * open + ragged * 0.9 - 0.5 {
+            tone = max(tone, 2);
+        }
+        // On its feet it bleeds down: one long run, and a shorter one beside it once it is wide open.
+        if is_lying {
+            continue;
+        }
+        let long = floor(open * (6.0 + 13.0 * place.z));
+        let short = floor(max(open - 0.5, 0.0) * 14.0 * place.x);
+        let side = select(-1.0, 1.0, place.y > 0.5);
+        let on_long = away.x == 0.0 && away.y >= 0.0 && away.y <= long;
+        let on_short = away.x == side * 2.0 && away.y >= 0.0 && away.y <= short;
+        if on_long || on_short {
+            // Drops follow each other down it.
+            let drop = floor(fract(globals.time * 0.45 + place.z) * (long + 4.0));
+            tone = max(tone, select(2, 3, away.y == drop || away.y == long));
+        }
+    }
+    return tone;
+}
+
+@fragment
+fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
+    let cell = sprite.vertex_scale;
+    let shown = floor(mesh.uv * cell);
+
+    // Which pixel of the picture is seen here. The feet stand still.
+    let height = clamp((0.79 * cell.y - shown.y) / (0.42 * cell.y), 0.0, 1.0);
+    var pixel = shown - flesh.bend.zw;
+    pixel.x -= round(flesh.bend.x * height);
+    if shown.y < 0.62 * cell.y {
+        pixel.y -= flesh.bend.y;
+    }
+    var color = sample_sprite_texture((pixel + 0.5) / cell, mesh.instance_index);
+    if any(pixel < vec2(0.0)) || any(pixel >= cell) {
+        color.a = 0.0;
+    }
+
+    let brightness = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+    if flesh.wounds.x > 0.0 && color.a > 0.5 && brightness > OUTLINE {
+        var tone = blood_at(pixel, cell.x);
+        if tone > 0 {
+            // It takes the shading of what it runs over.
+            if brightness < 0.045 {
+                tone -= 1;
+            }
+            color = vec4(
+                select(select(flesh.light.rgb, flesh.middle.rgb, tone < 3), flesh.dark.rgb, tone < 2),
+                color.a,
+            );
+        }
+    }
+    return get_final_color(color, mesh.instance_index);
+}

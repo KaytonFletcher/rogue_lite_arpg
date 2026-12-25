@@ -33,6 +33,16 @@ pub struct Ground<'w, 's> {
 }
 
 impl Ground<'_, '_> {
+    /// Whether something wet that falls at `place` stays there to be seen.
+    pub fn takes_stains(&self, place: Vec2) -> bool {
+        let tile = self.tiles.world_to_tile_position(place);
+        let kind = tile.and_then(|tile| self.map.single().ok()?.tiles.get(tile));
+        !matches!(
+            kind,
+            None | Some(TileKind::Water | TileKind::Pit | TileKind::DeadZone | TileKind::Wall)
+        )
+    }
+
     /// The footing for feet at `place`, in the world.
     pub fn at(&self, place: Vec2) -> Footing {
         let Ok(map) = self.map.single() else {

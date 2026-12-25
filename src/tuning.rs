@@ -47,6 +47,7 @@ pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
         stagger: 0.22,
         hit_stop: 0.07,
         shake: 2.0,
+        is_heavy: false,
     },
 };
 
@@ -75,6 +76,7 @@ pub static KNIGHT_AXE: SwingSpec = SwingSpec {
         stagger: 0.4,
         hit_stop: 0.1,
         shake: 3.0,
+        is_heavy: true,
     },
 };
 
@@ -105,6 +107,7 @@ pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
         stagger: 0.16,
         hit_stop: 0.06,
         shake: 3.0,
+        is_heavy: false,
     },
 };
 
@@ -129,11 +132,52 @@ pub static RISEN_SWORD: SwingSpec = SwingSpec {
         stagger: 0.28,
         hit_stop: 0.09,
         shake: 4.0,
+        is_heavy: true,
     },
 };
 
 /// How long the shake of a landed blow takes to fade.
-pub const HIT_SHAKE_SECONDS: f32 = 0.12;
+pub const HIT_SHAKE_SECONDS: f32 = 0.16;
+/// How far a blow throws the camera along with it, in art pixels: at least this, more for every
+/// hit point it took, and never more than the last.
+pub const KICK: f32 = 2.0;
+pub const KICK_PER_DAMAGE: f32 = 0.2;
+pub const MOST_KICK: f32 = 9.0;
+/// Seconds until the camera has swung back.
+pub const KICK_SECONDS: f32 = 0.22;
+/// Shake and kick of a blow the player takes, against one he deals.
+pub const HURT_JOLT: f32 = 1.4;
+
+/// How long the edge of the view stays red after it.
+pub const HURT_EDGE_SECONDS: f32 = 0.3;
+
+/// The knight's third blow in a row lands harder. It hurts no more than the others.
+pub const HEAVY_EVERY: u32 = 3;
+/// Seconds after a swing may chain within which the next one still counts as in a row.
+pub const COMBO_GAP: f32 = 0.35;
+/// Its shake, kick and knockback, against those of a plain blow, and its hit-stop.
+pub const HEAVY_JOLT: f32 = 1.5;
+pub const HEAVY_SHOVE: f32 = 1.2;
+pub const HEAVY_HIT_STOP: f32 = 0.10;
+
+/// The same for the blow that kills. Its victim is thrown this much farther than a living one.
+pub const KILL_JOLT: f32 = 1.6;
+pub const KILL_SHOVE: f32 = 1.7;
+pub const KILL_HIT_STOP: f32 = 0.14;
+/// After the last enemy of a fight falls, time runs this slow for this many real seconds.
+pub const LAST_KILL_SPEED: f32 = 0.3;
+pub const LAST_KILL_SECONDS: f32 = 0.15;
+/// Distance from the player within which another enemy means that the fight goes on.
+pub const FIGHT_RANGE: f32 = 340.0;
+
+/// Health fraction below which wounds show and drip.
+pub const BLEEDS_BELOW: f32 = 0.55;
+/// Ground a bleeding fighter covers from one drop to the next, from its first drop to near death.
+pub const DRIP_SPACING: (f32, f32) = (26.0, 9.0);
+/// How badly the player shows his wounds and drips, against an enemy as hurt as he is.
+pub const PLAYER_GORE: f32 = 0.5;
+/// Most stains on the ground at once; the oldest make room.
+pub const MOST_STAINS: usize = 250;
 /// Seconds a projectile staggers for.
 pub const PROJECTILE_STAGGER_SECONDS: f32 = 0.12;
 /// After a stagger ends, blows still hurt and push but can't stagger again for this long, so
@@ -154,11 +198,13 @@ pub const WARRIOR_REST: Interval = Interval::new(0.5, 1.1);
 /// Speed the warrior's walk frames are drawn for.
 pub const WARRIOR_STRIDE: f32 = 64.0;
 
-/// Seconds from a warrior's death to it landing on its back, and to its body lying still.
-pub const DEATH_LANDS_SECONDS: f32 = 0.9;
-pub const DEATH_SECONDS: f32 = 1.5;
-/// Seconds a body lies on the ground.
-pub const FALLEN_BODY_SECONDS: f32 = 90.0;
+// How each death plays: seconds of every frame before the one it ends and stays on. Hold the blow,
+// go down fast. The body lands with the last of them.
+pub static WARRIOR_FALL: [f32; 6] = [0.14, 0.07, 0.07, 0.05, 0.13, 0.07];
+pub static RISEN_FALL: [f32; 5] = [0.14, 0.09, 0.09, 0.08, 0.08];
+pub static KNIGHT_FALL: [f32; 6] = [0.16, 0.09, 0.09, 0.08, 0.16, 0.09];
+pub static LPC_FALL: [f32; 5] = [0.13, 0.08, 0.08, 0.08, 0.1];
+pub static BAT_FALL: [f32; 2] = [0.1, 0.14];
 
 /// Warrior health plus half (Game Bible, Mechanics 4.1).
 pub const RISEN_HEALTH: f32 = WARRIOR_HEALTH * 1.5;

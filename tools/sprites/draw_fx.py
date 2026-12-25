@@ -4,7 +4,7 @@ python3 tools/sprites/draw_fx.py assets [--preview OUT.png]
 
 - vfx/sword_swing.png: the smear a blade leaves. 128px cells centred on the body's cell of the 3/4
   sheets; 3 frames across, 4 directions (down, right, up, left) per fighter down: knight, warrior,
-  Risen. Every arc runs from the blade of the last wind-up frame to the blade of the strike.
+  Risen, and the knight's heavy blow. Every arc runs from the blade of the last wind-up frame to the blade of the strike.
 - items/coins.png: hammered coins, 4 frames of one glint across; copper, silver and gold down.
 - items/health_potion.png: a stoppered flask.
 - projectiles/fireball.png and ice_bolt.png: the bodies only; their trails are particles.
@@ -37,6 +37,7 @@ TONES = {
     "knight": [c("steel", 5), c("steel", 4), c("steel", 3)],
     "warrior": [c("steel", 4), c("steel", 3), c("steel", 2)],
     "risen": [c("ash", 6), c("ash", 4), c("ash", 3)],
+    "heavy": [c("gold", 5), c("steel", 4), c("steel", 3)],
 }
 
 
@@ -46,6 +47,13 @@ def arc(pivot, start, end, radii, width, squash=1.0, fade=0.45, thin=1.0):
     is the share of the sweep that dithers away behind it, `thin` how much of all is left."""
     return dict(pivot=pivot, start=start, end=end, radii=radii, width=width, squash=squash,
                 fade=fade, thin=thin)
+
+
+def heavy(spec):
+    """The same sweep from a blade with more behind it: longer, thicker, and it stays."""
+    grown = tuple(radius + 5 for radius in spec["radii"])
+    return dict(spec, radii=grown, width=spec["width"] * 1.3, fade=spec["fade"] * 0.6,
+                thin=min(spec["thin"] * 1.3, 1.0))
 
 
 def swing(pivot, start, end, radii, width, squash=1.0):
@@ -84,6 +92,9 @@ SMEARS = {
         "left": swing((62, 72), -48, -208, (34, 40), 6),
     },
 }
+
+SMEARS["heavy"] = {direction: [heavy(spec) for spec in specs]
+                   for direction, specs in SMEARS["knight"].items()}
 
 
 def draw_arc(spec, tones):
@@ -295,8 +306,8 @@ def save(array, path):
 def preview(assets, sheet, out):
     """Every smear over the frames it plays on, the way the game stacks them."""
     fighters = [("player/knight_sword_34.png", 3), ("enemies/warrior_34.png", 2),
-                ("enemies/risen_34.png", 4)]
-    board = Image.new("RGBA", (CELL * (FRAMES + 1) * 3, CELL * 4), (66, 56, 48, 255))
+                ("enemies/risen_34.png", 4), ("player/knight_sword_34.png", 3)]
+    board = Image.new("RGBA", (CELL * (FRAMES + 1) * 4, CELL * 4), (66, 56, 48, 255))
     for who, (path, first) in enumerate(fighters):
         body = Image.open(os.path.join(assets, path)).convert("RGBA")
         for facing in range(4):

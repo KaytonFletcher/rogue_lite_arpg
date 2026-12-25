@@ -6,17 +6,20 @@
 //! tiny [`Shape`]s in one flat color on whole art pixels, and it fades by getting smaller or
 //! thinner, never by turning see-through.
 //!
-//! The particles live in a fixed ring of [`CAPACITY`]; when it is full the oldest make room.
+//! The particles live in a fixed ring of [`CAPACITY`]; when it is full the oldest make room. One
+//! that leaves a [`Mark`] ends where it lands, and `blood.rs` picks it up from
+//! [`Particles::landed`].
 
 use bevy::prelude::*;
 use rand::{Rng, RngExt};
 
+use super::blood::{Filling, Mark};
 use super::specks::{Shape, Specks};
 use crate::interval::Interval;
 use crate::prelude::*;
 
 /// Most particles in the air or on the ground at once.
-pub const CAPACITY: usize = 240;
+pub const CAPACITY: usize = 480;
 /// Longest step a particle takes in one frame, so a hitch doesn't fling them.
 const LONGEST_STEP: f32 = 0.05;
 /// How much of a sideways burst shows up and down the screen: the ground is seen at a slant.
@@ -53,6 +56,8 @@ pub struct Burst {
     pub drag: f32,
     /// Share of its speed kept when it hits the ground. Without any it stays where it lands.
     pub bounce: f32,
+    /// What stays on the ground where it comes to rest.
+    pub leaves: Option<Mark>,
 }
 
 /// A range a constant can use for "always `value`".
@@ -75,13 +80,38 @@ impl Burst {
         gravity: 0.0,
         drag: 0.0,
         bounce: 0.0,
+        leaves: None,
     };
+}
+
+/// How a burst is thrown.
+#[derive(Clone, Copy, Debug)]
+pub struct Throw {
+    /// The place on the ground it is thrown from, and the height over it.
+    pub at: Vec2,
+    pub height: f32,
+    /// Which way; all around if zero.
+    pub toward: Vec2,
+    /// How many times its particles, and how many times as fast.
+    pub amount: f32,
+    pub force: f32,
+}
+
+/// A particle that came to rest and leaves something there.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Landed {
+    pub place: Vec2,
+    /// Its speed over the ground as it hit.
+    pub drift: Vec2,
+    pub mark: Mark,
+    pub filling: Filling,
 }
 
 #[derive(Clone, Copy, Debug)]
 struct Particle {
     burst: &'static Burst,
     colors: &'static [Color],
+    filling: Filling,
     /// Where on the ground it is, or is over.
     ground: Vec2,
     height: f32,
@@ -100,15 +130,21 @@ impl Particle {
     fn new(
         burst: &'static Burst,
         colors: &'static [Color],
-        at: Vec2,
-        height: f32,
-        toward: Vec2,
+        filling: Filling,
+        throw: Throw,
         rng: &mut impl Rng,
     ) -> Self {
+        let Throw {
+            at,
+            height,
+            toward,
+            force,
+            ..
+        } = throw;
         let mut roll = |range: Interval| rng.random_range(range.min()..range.max());
-        let speed = roll(burst.speed);
+        let speed = roll(burst.speed) * force;
         let seconds = roll(burst.seconds);
-        let rise = roll(burst.rise);
+        let rise = roll(burst.rise) * force;
         let height = height + roll(burst.height);
         let around = Vec2::from_angle(rng.random_range(0.0..std::f32::consts::TAU))
             * Vec2::new(1.0, GROUND_SLANT);
@@ -123,6 +159,7 @@ impl Particle {
         Self {
             burst,
             colors,
+            filling,
             ground: at + scatter + way * burst.start,
             height,
             drift: way * speed,
@@ -149,6 +186,17 @@ impl Particle {
         self.age < self.seconds
     }
 
+    /// What it leaves behind if it has just come to rest, having flown at `drift`.
+    fn landed(&self, drift: Vec2) -> Option<Landed> {
+        let rests = self.height <= 0.0 && self.rise <= 0.0;
+        self.burst.leaves.filter(|_| rests).map(|mark| Landed {
+            place: self.ground,
+            drift,
+            mark,
+            filling: self.filling,
+        })
+    }
+
     fn shape(&self) -> Shape {
         step_at(self.burst.shapes, self.age / self.seconds)
     }
@@ -163,6 +211,8 @@ impl Particle {
 pub struct Particles {
     ring: Vec<Option<Particle>>,
     next: usize,
+    /// What came to rest this frame and leaves a mark.
+    pub(super) landed: Vec<Landed>,
 }
 
 impl Default for Particles {
@@ -170,6 +220,7 @@ impl Default for Particles {
         Self {
             ring: vec![None; CAPACITY],
             next: 0,
+            landed: Vec::new(),
         }
     }
 }
@@ -190,9 +241,31 @@ impl Particles {
         height: f32,
         toward: Vec2,
     ) {
+        let throw = Throw {
+            at,
+            height,
+            toward,
+            amount: 1.0,
+            force: 1.0,
+        };
+        self.send(burst, colors, Filling::default(), throw);
+    }
+
+    /// A burst of what `filling` a body is full of.
+    pub(super) fn spill(&mut self, burst: &'static Burst, filling: Filling, throw: Throw) {
+        self.send(burst, filling.colors(), filling, throw);
+    }
+
+    fn send(
+        &mut self,
+        burst: &'static Burst,
+        colors: &'static [Color],
+        filling: Filling,
+        throw: Throw,
+    ) {
         let mut rng = rand::rng();
-        for _ in 0..burst.count {
-            self.ring[self.next] = Some(Particle::new(burst, colors, at, height, toward, &mut rng));
+        for _ in 0..(f32::from(burst.count) * throw.amount).round() as u32 {
+            self.ring[self.next] = Some(Particle::new(burst, colors, filling, throw, &mut rng));
             self.next = (self.next + 1) % CAPACITY;
         }
     }
@@ -264,20 +337,26 @@ pub(super) fn clear_particles(mut particles: ResMut<Particles>) {
 }
 
 /// Moves every particle and shows it. Their clock runs on through a [`HitStop`], so the sparks of a
-/// blow fly while the fighters hang still.
+/// blow fly while the fighters hang still, but slow motion slows them too.
 pub(super) fn move_particles(
     real_time: Res<Time<Real>>,
+    virtual_time: Res<Time<Virtual>>,
     map: Res<TileToWorld>,
     mut particles: ResMut<Particles>,
     mut specks: ResMut<Specks>,
 ) {
-    let delta_secs = real_time.delta_secs().min(LONGEST_STEP);
+    let delta_secs = (real_time.delta_secs() * virtual_time.relative_speed()).min(LONGEST_STEP);
     let map_height = map.world_size().y;
-    for slot in &mut particles.ring {
+    let Particles { ring, landed, .. } = &mut *particles;
+    for slot in ring {
         let Some(particle) = slot else {
             continue;
         };
-        if !particle.advance(delta_secs) {
+        let drift = particle.drift;
+        let lives_on = particle.advance(delta_secs);
+        let mark = particle.landed(drift);
+        landed.extend(mark);
+        if !lives_on || mark.is_some() {
             *slot = None;
             continue;
         }
@@ -323,9 +402,14 @@ mod tests {
         let mut pebble = Particle::new(
             &PEBBLES,
             PEBBLES.colors,
-            Vec2::ZERO,
-            10.0,
-            Vec2::X,
+            Filling::default(),
+            Throw {
+                at: Vec2::ZERO,
+                height: 10.0,
+                toward: Vec2::X,
+                amount: 1.0,
+                force: 1.0,
+            },
             &mut rand::rng(),
         );
         let mut steps = 0;

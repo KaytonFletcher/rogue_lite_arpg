@@ -9,7 +9,7 @@ repo root; running one again changes nothing until its source or its rules chang
 | `tools/tileset/build_ground.py` | The painted ground of each zone (village, moor, ash) in `assets/tilesets/ground`. Takes some minutes. |
 | `tools/tileset/build_atlas.py` | `assets/tilesets/tile_atlas.png`: walls, wood floors, ground marks and haze. |
 | `tools/art/pack_props.py` (with `critters.py`) | Houses, trees, clutter, villagers and small animals with their shadows in `assets/props`, and `assets/config/props.ron`. |
-| `tools/sprites/sheet34.py tools/sprites/pixellab34 assets` | The 3/4 characters: sword knight, warrior, Risen, and the fallen body. |
+| `tools/sprites/sheet34.py tools/sprites/pixellab34 assets` | The 3/4 characters: sword knight, warrior and Risen. |
 | `tools/sprites/lpc_sheet.py` | The knight's older axe, staff and unarmed sheets. |
 | `tools/sprites/draw_fx.py assets` | Blade smears, coins, potion, spells, and the item pictures in the palette. |
 | `tools/ui/build_ui.py`, `build_font.py` | Bars, slots, icons, boards, and the pixel font. |
