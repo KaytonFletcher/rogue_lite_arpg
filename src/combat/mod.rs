@@ -33,7 +33,7 @@ pub mod prelude {
     pub use super::status_effects::{
         ApplyEffects, Effects, Frozen, Rallied, Stat, StatMultipliers, stat_modifier,
     };
-    pub use super::swing::{FightingStyle, Impact, Lunge, Swing, SwingSpec};
+    pub use super::swing::{FightingStyle, Impact, Lunge, Swing, SwingSpec, dust_puff};
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -63,6 +63,7 @@ pub(super) fn plugin(app: &mut App) {
                 .chain()
                 .in_set(VfxSystems::Tint),
             swing::advance_swings.in_set(SimulationSystems::Upkeep),
+            swing::kick_up_dust.in_set(VfxSystems::Select),
             (hitbox::damage_hitbox_contacts, swing::strike_with_swings)
                 .in_set(InGameSystems::Collision),
         ),

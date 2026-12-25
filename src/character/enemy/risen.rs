@@ -93,7 +93,7 @@ fn risen(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Sc
         template(move |_| Ok(sheets.clone()))
         ~Kinematics::new(RISEN_SPEED)
         ~Health::new(RISEN_HEALTH)
-        Mass(120.0)
+        Mass(400.0)
         ~Poise::heavy(RISEN_FLINCH)
         ~{FightingStyle(&RISEN_SWORD)}
         ~{FacesTarget { within: TURN_DISTANCE }}

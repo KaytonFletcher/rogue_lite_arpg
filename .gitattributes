@@ -16,3 +16,5 @@ assets/enemies/warrior_34.png -filter -diff -merge binary
 assets/enemies/risen_34.png -filter -diff -merge binary
 assets/vfx/sword_swing.png -filter -diff -merge binary
 assets/vfx/hit_sparks.png -filter -diff -merge binary
+assets/enemies/fallen_warrior.png -filter -diff -merge binary
+assets/vfx/dust_puff.png -filter -diff -merge binary

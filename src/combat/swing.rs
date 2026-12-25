@@ -184,6 +184,13 @@ impl Swing {
         self.elapsed >= self.spec.start_of(self.spec.move_cancel)
     }
 
+    /// Whether the step into the swing starts this frame.
+    fn starts_lunge(&self) -> bool {
+        let lunge = &self.spec.lunge;
+        let start = self.spec.start_of(lunge.frames.0);
+        lunge.distance[self.facing.index()] > 0.0 && self.previous < start && start <= self.elapsed
+    }
+
     /// Which way the step goes.
     fn step_direction(&self) -> Vec2 {
         if self.spec.lunge.along_aim {
@@ -239,6 +246,45 @@ pub(super) fn advance_swings(
         if swing.is_over() || walks_off {
             commands.trigger(StopAction { source: swing.item });
         }
+    }
+}
+
+/// Kicks up dust behind the feet of a fighter as it lunges.
+pub(super) fn kick_up_dust(
+    mut commands: Commands,
+    fighters: Query<(&Swing, &Transform)>,
+    sprites: Res<SpriteAssets>,
+    sprite_layouts: Res<SpriteSheetLayouts>,
+) {
+    for (swing, transform) in &fighters {
+        if swing.starts_lunge() {
+            let feet = transform.translation.xy() + Vec2::new(0.0, FEET_HEIGHT);
+            commands.spawn_scene(dust_puff(&sprites, &sprite_layouts, feet));
+        }
+    }
+}
+
+/// Height of a 3/4 character's soles over its center.
+const FEET_HEIGHT: f32 = -27.0;
+const DUST_FRAMES: u16 = 5;
+const DUST_FRAME_SECONDS: f32 = 0.07;
+
+/// A small puff of dust on the ground at `position`.
+pub fn dust_puff(
+    sprites: &SpriteAssets,
+    sprite_layouts: &SpriteSheetLayouts,
+    position: Vec2,
+) -> impl Scene {
+    let image = sprites.dust_puff.clone();
+    let layout = sprite_layouts.dust_puff.clone();
+    // The picture is 20x9: half a pixel up keeps it on the grid.
+    let center = position.round() + Vec2::new(0.0, 3.5);
+    bsn! {
+        Name::new("Dust puff")
+        @one_shot_vfx(image, layout, DUST_FRAMES, DUST_FRAME_SECONDS)
+        Transform::from_translation({center.extend(ZLayer::OnGround.z())})
+        YSort::from_offset(-3.0)
+        ~{DespawnOnExit(AppState::Playing)}
     }
 }
 

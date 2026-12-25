@@ -266,7 +266,7 @@ fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl 
         template(move |_| Ok(sheets.clone()))
         ~Kinematics::new(WARRIOR_SPEED)
         ~Health::new(WARRIOR_HEALTH)
-        Mass(80.0)
+        Mass(250.0)
         ~{FightingStyle(&WARRIOR_SWORD)}
         ~{FacesTarget { within: TURN_DISTANCE }}
         ~{TakesTurns::default()}

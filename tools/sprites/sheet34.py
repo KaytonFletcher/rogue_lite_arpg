@@ -5,7 +5,9 @@ python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets [--check people
 
 pixellab34/ holds the PixelLab strips exactly as its read-only tools returned them: `join --as
 rows` sheets for the bodies (an 18px label header, frames on flat slate) and `render` contact
-sheets for the effects (2x or 3x cells on a checker). Nothing here is drawn or recoloured.
+sheets for the effects (2x or 3x cells on a checker). fallen_warrior.png is the mock world's dead
+soldier, cut from its battlefield atlas. Nothing is recoloured, and only the dust puff is drawn
+here.
 
 Every body frame goes into a 96x96 cell, centred: PixelLab draws south on 96px and the other
 directions on 80px, and the feet only line up when the canvases share a centre (Game Bible, Art
@@ -132,6 +134,29 @@ def spark_sheet(folder):
     return np.concatenate(cells[:SPARK_FRAMES], axis=1)
 
 
+def dust_sheet():
+    """A puff of dust kicked up at the feet: 5 frames of 20x9, drawn here since it is a few
+    pixels. Clods start together, spread out along the ground, rise a little and thin out."""
+    frames = []
+    light, dark = (174, 163, 154), (111, 104, 98)
+    clods = [(-1.0, 0.2, 3), (1.0, 0.3, 3), (-0.6, 0.9, 2), (0.55, 1.0, 2), (0.05, 0.7, 2)]
+    for step in range(5):
+        cell = np.zeros((9, 20, 4), np.uint8)
+        spread = 2 + 7 * (step / 4) ** 0.6
+        alpha = [150, 135, 105, 70, 38][step]
+        for side, rise, size in clods:
+            size = max(1, size - (step >= 3) - (step >= 4 and size > 1))
+            left = int(round(10 + side * spread - size / 2))
+            top = int(round(7 - rise * step * 1.1 - size + 1))
+            for y in range(top, top + size):
+                for x in range(left, left + size + (step < 3)):
+                    if 0 <= y < 9 and 0 <= x < 20:
+                        colour = light if y < top + size - 1 or size == 1 else dark
+                        cell[y, x] = (*colour, alpha)
+        frames.append(cell)
+    return np.concatenate(frames, axis=1)
+
+
 def save(array, path):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     Image.fromarray(array).save(path, optimize=True)
@@ -177,6 +202,9 @@ def main():
          os.path.join(args.assets, "vfx/sword_swing.png"))
     save(spark_sheet(os.path.join(args.source, "fx")),
          os.path.join(args.assets, "vfx/hit_sparks.png"))
+    save(dust_sheet(), os.path.join(args.assets, "vfx/dust_puff.png"))
+    save(np.array(Image.open(os.path.join(args.source, "fx/fallen_warrior.png"))),
+         os.path.join(args.assets, "enemies/fallen_warrior.png"))
     if args.check:
         check(bodies, *args.check)
 

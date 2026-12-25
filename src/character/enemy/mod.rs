@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 mod bat;
+mod fallen;
 mod mage;
 mod pack;
 mod risen;
@@ -22,7 +23,10 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(pack::on_swing_finished_end_turn)
         .add_systems(
             Update,
-            pack::hand_out_turns.in_set(SimulationSystems::Upkeep),
+            (
+                pack::hand_out_turns.in_set(SimulationSystems::Upkeep),
+                fallen::show_fallen_bodies.in_set(VfxSystems::Animate),
+            ),
         );
 }
 

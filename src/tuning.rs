@@ -38,7 +38,7 @@ pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
         amount: Interval::new(7.0, 11.0),
     },
     impact: Impact {
-        knockback: 12.0,
+        knockback: 18.0,
         stagger: 0.22,
         hit_stop: 0.07,
         shake: 2.0,
@@ -66,7 +66,7 @@ pub static KNIGHT_AXE: SwingSpec = SwingSpec {
         amount: Interval::new(14.0, 20.0),
     },
     impact: Impact {
-        knockback: 26.0,
+        knockback: 34.0,
         stagger: 0.4,
         hit_stop: 0.1,
         shake: 3.0,
@@ -134,7 +134,7 @@ pub const PROJECTILE_STAGGER_SECONDS: f32 = 0.12;
 /// neither side is held helpless by a fast weapon.
 pub const STAGGER_IMMUNITY_SECONDS: f32 = 0.7;
 /// Seconds the player can't be hurt again after a hit.
-pub const PLAYER_INVULNERABLE_SECONDS: f32 = 0.8;
+pub const PLAYER_INVULNERABLE_SECONDS: f32 = 0.5;
 /// How long an attack pressed too early waits for the current one to let go.
 pub const ATTACK_BUFFER_SECONDS: f32 = 0.22;
 
@@ -143,6 +143,12 @@ pub const WARRIOR_HEALTH: f32 = 40.0;
 pub const WARRIOR_SPEED: f32 = 125.0;
 /// Speed the warrior's walk frames are drawn for.
 pub const WARRIOR_STRIDE: f32 = 64.0;
+
+/// Seconds from a warrior's death to it landing on its back, and to its body lying still.
+pub const DEATH_LANDS_SECONDS: f32 = 0.9;
+pub const DEATH_SECONDS: f32 = 1.5;
+/// Seconds a body lies on the ground.
+pub const FALLEN_BODY_SECONDS: f32 = 90.0;
 
 /// Warrior health plus half (Game Bible, Mechanics 4.1).
 pub const RISEN_HEALTH: f32 = WARRIOR_HEALTH * 1.5;
