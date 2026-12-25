@@ -47,7 +47,7 @@ pub(super) fn decay_speed_boosts(
 /// This frame's steering request, on a running motion, written by that motion's system.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Steering {
-    direction: Option<Vec2>,
+    pub(super) direction: Option<Vec2>,
     effort: SteeringEffort,
 }
 

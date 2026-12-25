@@ -4,8 +4,10 @@ mod diagnostics;
 mod health;
 mod hitbox;
 mod impact;
+mod poise;
 mod projectile;
 mod status_effects;
+mod swing;
 
 use bevy::prelude::*;
 use bevy::time::TimeSystems;
@@ -19,8 +21,9 @@ pub mod prelude {
         AttemptDamage, CombatSide, CreditedAttackOf, Damage, DamageDealt, Defeated, Knockback,
     };
     pub use super::health::{AttemptHeal, Health, IFrames, Mana, ManaCost, ManaDrainRate};
-    pub use super::hitbox::{HitBox, HitBoxOf, LifeSteal, hurtbox, hurtbox_at};
+    pub use super::hitbox::{HitBox, LifeSteal, hurtbox, hurtbox_at};
     pub use super::impact::HitStop;
+    pub use super::poise::Poise;
     pub use super::projectile::{
         FIREBALL_SPEED, FireProjectiles, Projectile, ProjectileReflection, Projectiles, fireball,
         fireball_with_speed, icebolt, pull_back_from_walls,
@@ -30,6 +33,7 @@ pub mod prelude {
     pub use super::status_effects::{
         ApplyEffects, Effects, Frozen, Rallied, Stat, StatMultipliers, stat_modifier,
     };
+    pub use super::swing::{FightingStyle, Impact, Lunge, Swing, SwingSpec};
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -58,14 +62,18 @@ pub(super) fn plugin(app: &mut App) {
             )
                 .chain()
                 .in_set(VfxSystems::Tint),
-            hitbox::damage_hitbox_contacts.in_set(InGameSystems::Collision),
+            swing::advance_swings.in_set(SimulationSystems::Upkeep),
+            (hitbox::damage_hitbox_contacts, swing::strike_with_swings)
+                .in_set(InGameSystems::Collision),
         ),
     )
     .add_observer(health::on_attempt_heal)
     .add_observer(health::on_healed_show_amount)
     .add_observer(damage::on_attempt_damage)
     .add_observer(damage::on_damage_dealt_flash)
-    .add_observer(damage::on_damage_dealt_knockback)
+    .add_observer(poise::on_damage_dealt_knockback)
+    .add_observer(swing::on_blow_landed_give_weight)
+    .add_observer(swing::on_blow_landed_spark)
     .add_observer(health::on_damage_dealt_show_amount)
     .add_observer(hitbox::on_damage_dealt_life_steal);
 }

@@ -3,10 +3,12 @@ use std::f32::consts::FRAC_PI_4;
 use avian2d::prelude::{Position, SpatialQuery, SpatialQueryFilter};
 use bevy::prelude::*;
 
+use super::alarm::is_within_leash;
 use super::{
     KnownTargets, LocationHintOf, LocationHintSight, LocationHints, RecentHit, SubjectHintOf,
     TargetInfo, location_hint,
 };
+use crate::character::motion::Home;
 use crate::prelude::*;
 
 /// How wide an entity's vision cone is. Its presence turns noticing on.
@@ -280,24 +282,34 @@ pub(super) fn on_damage_notice_attacker(
 }
 
 /// Spawns a location hint about the watched entity once a character that knows nothing notices
-/// it; see [`TargetInfo::is_noticed`].
+/// it (see [`TargetInfo::is_noticed`]) within the leash of its home.
 pub(super) fn notice_watched_entity(
     mut commands: Commands,
     time: Res<Time<Virtual>>,
-    characters: Query<(Entity, &TargetInfo, &Watching), (With<VisionCone>, Without<LocationHints>)>,
-    watched_entities: Query<&Transform>,
+    characters: Query<
+        (Entity, &TargetInfo, &Watching, Option<&Home>),
+        (With<VisionCone>, Without<LocationHints>),
+    >,
+    transforms: Query<&Transform>,
 ) {
-    for (character, target_info, watching) in &characters {
+    for (character, target_info, watching, home) in &characters {
         if !target_info.is_noticed() {
             continue;
         }
-        let Ok(watched_transform) = watched_entities.get(watching.0) else {
+        let Ok(watched_transform) = transforms.get(watching.0) else {
             continue;
         };
+        let position = watched_transform.translation.xy();
+        let is_in_leash = home
+            .and_then(|home| transforms.get(home.get()).ok())
+            .is_none_or(|home| is_within_leash(home.translation.xy(), position));
+        if !is_in_leash {
+            continue;
+        }
         commands.spawn(location_hint(
             character,
             watching.0,
-            watched_transform.translation.xy(),
+            position,
             time.elapsed_secs(),
             LocationHintSight { in_sight: true },
         ));

@@ -1,8 +1,10 @@
+mod alarm;
 mod location_hint;
 mod notice;
 
 use bevy::prelude::*;
 
+pub(super) use self::alarm::{Camp, group_into_camps};
 pub use self::location_hint::{KnownTargets, RecentHit, TargetInfo};
 use self::location_hint::{
     LocationHintOf, LocationHintSight, LocationHints, SubjectHintOf, location_hint,
@@ -34,7 +36,8 @@ pub(super) fn plugin(app: &mut App) {
             .in_set(SimulationSystems::Perceive),
     );
 
-    app.add_observer(notice::on_damage_notice_attacker)
+    app.add_observer(alarm::on_noticed_alert_camp)
+        .add_observer(notice::on_damage_notice_attacker)
         .add_observer(location_hint::on_defeated_forget_hints)
         .add_systems(
             Update,
@@ -50,6 +53,7 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     notice::notice_watched_entity,
                     location_hint::forget_untracked_hints,
+                    alarm::let_go_at_leash,
                 )
                     .in_set(PerceptionSystems::Notice),
                 notice::update_aim_position.in_set(PerceptionSystems::Aim),

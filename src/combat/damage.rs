@@ -116,6 +116,8 @@ pub struct AttemptDamage {
     pub attacker: Option<Entity>,
     /// Damage direction, ex. velocity direction of projectile or character position for melee.
     pub direction: Option<Vec2>,
+    /// The weight of a blade's blow; none for anything else.
+    pub impact: Option<Impact>,
 }
 
 impl Default for AttemptDamage {
@@ -127,6 +129,7 @@ impl Default for AttemptDamage {
             source_item: None,
             attacker: None,
             direction: None,
+            impact: None,
         }
     }
 }
@@ -143,6 +146,8 @@ pub struct DamageDealt {
     pub attacker: Option<Entity>,
     /// Damage direction, ex. velocity direction of projectile or character position for melee.
     pub direction: Option<Vec2>,
+    /// The weight of a blade's blow; none for anything else.
+    pub impact: Option<Impact>,
 }
 
 #[derive(EntityEvent)]
@@ -206,6 +211,7 @@ pub(super) fn on_attempt_damage(
             source_item: attempt_damage.source_item,
             attacker: attempt_damage.attacker,
             direction: attempt_damage.direction,
+            impact: attempt_damage.impact,
         });
 
         if health.hp == 0.0 {
@@ -265,27 +271,10 @@ pub(super) fn tick_and_remove_damage_flash(
         });
 }
 
-/// The impulse a weapon or projectile's hit deals: it shoves a character `impulse / mass` world
-/// units; see [`KnockedBack`].
+/// The impulse a projectile's hit deals: it pushes a character `impulse / mass` world units; see
+/// [`KnockedBack`]. Blades push by their [`Impact`] instead.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Knockback(pub f32);
-
-pub(super) fn on_damage_dealt_knockback(
-    damage_dealt: On<DamageDealt>,
-    mut commands: Commands,
-    knockbacks: Query<&Knockback>,
-    masses: Query<&Mass, With<Kinematics>>,
-) {
-    if let Some(source_item) = damage_dealt.source_item
-        && let Ok(knockback) = knockbacks.get(source_item)
-        && let Some(damage_direction) = damage_dealt.direction
-        && let Ok(mass) = masses.get(damage_dealt.entity)
-    {
-        commands
-            .entity(damage_dealt.entity)
-            .try_insert(KnockedBack::new(damage_direction, knockback.0 / mass.0));
-    }
-}
 
 /// Dev-only rule changes on a character, for testing. An `invincible` character takes no damage
 /// from any source, even damage that ignores invulnerability.

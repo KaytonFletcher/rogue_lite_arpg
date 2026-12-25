@@ -24,6 +24,8 @@ pub struct Orbit {
     switch_chance: f32,
     radial_gain: f32,
     distance_offset_spread: Spread,
+    /// Fraction of max speed it circles at.
+    pace: f32,
 }
 
 impl Orbit {
@@ -35,7 +37,12 @@ impl Orbit {
             switch_chance: ORBIT_SWITCH_CHANCE,
             radial_gain: ORBIT_RADIAL_GAIN,
             distance_offset_spread: Spread::default(),
+            pace: 1.0,
         }
+    }
+
+    pub fn with_pace(self, pace: f32) -> Self {
+        Self { pace, ..self }
     }
 
     pub fn with_distance_offset_spread(self, half_width: f32) -> Self {
@@ -108,6 +115,6 @@ impl MotionProgress for OrbitProgress {
 
     fn step(&mut self, orbit: &Orbit, input: &SteerInput) -> MotionStep {
         let direction = self.pick_steering_direction(orbit, input);
-        MotionStep::Steer(Steering::scaled(direction, 1.0))
+        MotionStep::Steer(Steering::scaled(direction, orbit.pace))
     }
 }

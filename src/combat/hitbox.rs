@@ -5,8 +5,8 @@ use bevy::prelude::*;
 use crate::prelude::*;
 
 /// A sensor that damages each opponent it touches once, credited to its [`CreditedAttackOf`]
-/// attacker. Its hits name its [`HitBoxOf`] item as their source, or the hitbox itself without
-/// one, so the [`Knockback`], [`Effects`] and [`LifeSteal`] on that entity apply.
+/// attacker. Its hits name the hitbox itself as their source, so its [`Knockback`], [`Effects`] and
+/// [`LifeSteal`] apply.
 #[derive(Component, Clone, Debug)]
 #[require(Sensor, CollidingEntities)]
 pub struct HitBox {
@@ -26,22 +26,13 @@ impl HitBox {
     }
 }
 
-/// Names `item`, such as a weapon, as the source of this hitbox's hits. Despawning the item
-/// despawns its hitboxes.
-#[derive(Component, Clone, Copy, Debug)]
-#[relationship(relationship_target = HitBoxes)]
-pub struct HitBoxOf {
-    pub item: Entity,
-}
-
-/// The hitboxes whose hits name this item as their source; see [`HitBoxOf`].
-#[derive(Component, Debug)]
-#[relationship_target(relationship = HitBoxOf, linked_spawn)]
-pub struct HitBoxes(Vec<Entity>);
-
+/// The part of a character that can be hurt, a child collider. Hitboxes and projectiles touch the
+/// collider; blades check against `size`, the same rectangle.
 #[derive(Component, Default, Clone)]
 #[require(Sensor)]
-pub(super) struct HurtBox;
+pub(super) struct HurtBox {
+    pub size: Vec2,
+}
 
 pub fn hurtbox(size: Vec2, membership: GameCollisionLayer) -> impl Scene {
     hurtbox_at(size, membership, HURTBOX_OFFSET)
@@ -51,7 +42,7 @@ pub fn hurtbox(size: Vec2, membership: GameCollisionLayer) -> impl Scene {
 /// at the humanoid offset.
 pub fn hurtbox_at(size: Vec2, membership: GameCollisionLayer, y_offset: f32) -> impl Scene {
     bsn! {
-        HurtBox
+        HurtBox { size }
         ~Collider::rectangle(size.x, size.y)
         Transform::from_xyz(0.0, y_offset, 0.0)
         ~CollisionLayers::new(membership, [GameCollisionLayer::HitBox])
@@ -71,14 +62,10 @@ pub(super) fn damage_hitbox_contacts(
         Entity,
         &mut HitBox,
         &CollidingEntities,
-        Option<&HitBoxOf>,
         Option<&CreditedAttackOf>,
     )>,
 ) {
-    for (hitbox_entity, mut hitbox, colliding_entities, hitbox_of, credited_attack_of) in
-        &mut hitboxes
-    {
-        let source_item = hitbox_of.map_or(hitbox_entity, |hitbox_of| hitbox_of.item);
+    for (hitbox_entity, mut hitbox, colliding_entities, credited_attack_of) in &mut hitboxes {
         let attacker = credited_attack_of.map(|credited_attack_of| credited_attack_of.attacker);
         for &touched in colliding_entities.iter() {
             if !hitbox.already_hit.insert(touched) {
@@ -87,7 +74,7 @@ pub(super) fn damage_hitbox_contacts(
             commands.trigger(AttemptDamage {
                 entity: touched,
                 damage: hitbox.damage,
-                source_item: Some(source_item),
+                source_item: Some(hitbox_entity),
                 attacker,
                 direction: Some(hitbox.direction),
                 ..default()

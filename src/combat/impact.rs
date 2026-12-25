@@ -1,12 +1,7 @@
-//! Hit-stop: a landed player melee hit freezes game time for a few frames so
+//! Hit-stop: a landed melee hit the player deals or takes freezes game time for a few frames so
 //! the blow reads as weight, not as a blade passing through.
 
-use std::time::Duration;
-
 use bevy::prelude::*;
-
-/// How long game time stays frozen after a landed hit.
-const HIT_STOP: Duration = Duration::from_millis(70);
 
 /// A short freeze of [`Time<Virtual>`], counted in real time. While one runs, the schedule holds
 /// the virtual clock still, the same way it does for the pause menu and a dev pause, so none of
@@ -17,10 +12,11 @@ pub struct HitStop {
 }
 
 impl HitStop {
-    /// Asks for a freeze from the next frame on; a freeze already running is not extended.
-    pub fn request(&mut self) {
+    /// Asks for a freeze of `seconds` from the next frame on; a freeze already running is not
+    /// extended.
+    pub fn request(&mut self, seconds: f32) {
         self.timer
-            .get_or_insert_with(|| Timer::new(HIT_STOP, TimerMode::Once));
+            .get_or_insert_with(|| Timer::from_seconds(seconds, TimerMode::Once));
     }
 
     /// Whether game time is frozen, or will be on the next frame.

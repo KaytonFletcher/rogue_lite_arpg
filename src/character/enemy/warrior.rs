@@ -1,29 +1,37 @@
 use avian2d::prelude::Mass;
 use bevy::prelude::*;
 
+use super::pack::TakesTurns;
 use super::{
-    Experience, enemy_children, enemy_motion_sources, ground_sight_ray, spawn_enemy_with_equipment,
+    Experience, HAS_TURN, WAITING_FOR_TURN, enemy_children, enemy_motion_sources, ground_sight_ray,
+    spawn_enemy_with_equipment,
 };
-use crate::character::WeaponSheets;
 use crate::character::ability::heal;
+use crate::character::animation::AnimationSheet;
 use crate::character::brain::{
     ATTACK_FINISHED, Action, Behavior, BrainDefinition, CommitPolicy, Consideration,
     ConsiderationInput, Curve, HAS_TARGET, IN_MAINHAND_REACH, MAINHAND, NO_TARGET, RETURN_TO_HOME,
-    SEEK_LOST_TARGET, WANDER, consideration, flag, motion_held_for, reach_fraction_threshold,
-    target_within_distance,
+    SEEK_LOST_TARGET, WANDER, consideration, distance_threshold, flag, motion_held_for,
+    reach_fraction_threshold, target_within_distance,
 };
-use crate::character::motion::{Flee, Idle, MotionKey, MotionSources, kite};
+use crate::character::motion::{CrowdSense, Flee, Idle, MotionKey, MotionSources, Orbit, kite};
+use crate::character::{CharacterSheet, FacesTarget, WeaponSheets};
 use crate::interval::Interval;
 use crate::prelude::*;
+use crate::tuning::{
+    CIRCLE_PACE, CIRCLE_RING, CIRCLE_RING_SPREAD, STEP_BACK_RANGE, TURN_DISTANCE, WARRIOR_HEALTH,
+    WARRIOR_SPEED, WARRIOR_SWORD,
+};
 
 const HEAL_KEY: ActionKey = ActionKey::Ability(Ability::Heal);
 const HEAL: Action = Action::Use(HEAL_KEY);
 
-/// Seconds a warrior must stand in melee reach before it swings, so a target that keeps moving can
-/// step back out of reach first.
-const WARRIOR_SWING_DELAY: f32 = 0.25;
-/// Distance from the target at which a wounded warrior may drink its potion.
-const HEAL_SAFE_DISTANCE: f32 = 200.0;
+/// Seconds a warrior must stand in melee reach before it swings. Short, since the drawn wind-up is
+/// the warning; it only keeps the swing from starting mid-stride.
+const WARRIOR_SWING_DELAY: f32 = 0.05;
+/// Distance from the target at which a wounded warrior may drink its potion. Still on screen, so
+/// the player sees the glow and can run it down.
+const HEAL_SAFE_DISTANCE: f32 = 140.0;
 
 /// Zero above half health, one just below it.
 const BADLY_HURT: Consideration = consideration(
@@ -66,6 +74,16 @@ const INSIDE_MELEE_REACH: Consideration = reach_fraction_threshold(
     1.0,
 );
 
+/// Distance from the target at which a warrior without a turn starts to circle.
+const RING_EDGE: f32 = CIRCLE_RING.max() + CIRCLE_RING_SPREAD;
+/// Extra distance a circling warrior may drift out before it closes in again.
+const RING_SLACK: f32 = 24.0;
+
+const OUTSIDE_RING: Consideration =
+    distance_threshold("outside the ring", RING_EDGE + 0.1, RING_EDGE);
+const INSIDE_RING: Consideration =
+    distance_threshold("inside the ring", RING_EDGE, RING_EDGE + RING_SLACK);
+
 /// Breaks away to drink. A warrior with no potion left stays and fights.
 const FLEE: Behavior = Behavior::new(
     "flee",
@@ -81,17 +99,37 @@ const CHASE_MELEE: Behavior = Behavior::new(
     None,
     CommitPolicy::ContinuouslyScored,
     4.0,
-    &[OUTSIDE_MELEE_REACH],
+    &[HAS_TURN, OUTSIDE_MELEE_REACH],
 );
 
-/// Stands still in melee reach instead of orbiting.
+/// Comes close enough to circle.
+const CHASE_TO_RING: Behavior = Behavior::new(
+    "chase to the ring",
+    Some(MotionKey::Chase),
+    None,
+    CommitPolicy::ContinuouslyScored,
+    4.0,
+    &[WAITING_FOR_TURN, OUTSIDE_RING],
+);
+
+/// Circles just out of the target's reach while others have their turn.
+const CIRCLE: Behavior = Behavior::new(
+    "circle",
+    Some(MotionKey::Orbit),
+    None,
+    CommitPolicy::ContinuouslyScored,
+    4.0,
+    &[WAITING_FOR_TURN, INSIDE_RING],
+);
+
+/// Stands still in melee reach, about to swing.
 const STAND_STILL_IN_MELEE_REACH: Behavior = Behavior::new(
     "stand still in melee reach",
     Some(MotionKey::Idle),
     None,
     CommitPolicy::ContinuouslyScored,
     5.0,
-    &[INSIDE_MELEE_REACH],
+    &[HAS_TURN, INSIDE_MELEE_REACH],
 );
 
 /// Swings once it has stood still in reach for [`WARRIOR_SWING_DELAY`], standing still
@@ -102,10 +140,10 @@ const WARRIOR_SWING: Behavior = Behavior::new(
     Some(MAINHAND),
     CommitPolicy::UntilFinished { interrupt_tier: 1 },
     6.5,
-    &[IN_MAINHAND_REACH, STOOD_STILL_IN_REACH],
+    &[HAS_TURN, IN_MAINHAND_REACH, STOOD_STILL_IN_REACH],
 );
 
-/// Runs out the break rolled after a swing.
+/// Steps back out after some swings, instead of drifting out to the ring.
 const WARRIOR_KITE: Behavior = Behavior::new(
     "kite",
     Some(MotionKey::Kite),
@@ -114,7 +152,7 @@ const WARRIOR_KITE: Behavior = Behavior::new(
     10.0,
     &[ATTACK_FINISHED, HAS_TARGET],
 )
-.with_start_chance(0.6, 0.0);
+.with_start_chance(0.5, 0.0);
 
 /// Doing nothing on the action slot: the bar a heal must clear to fire.
 const WARRIOR_BASELINE_IDLE: Behavior = Behavior::new(
@@ -127,7 +165,9 @@ const WARRIOR_BASELINE_IDLE: Behavior = Behavior::new(
 );
 
 // Motion priority: kite (10), flee (7), seek (7), swing (6.5), return (6),
-// stand still in melee reach (5), chase (4), wander (1).
+// stand still in melee reach (5), chase and circle (4), wander (1).
+// - Standing, swinging and chasing to melee reach need an attack turn; circling and chasing to the
+//   ring are what a warrior does without one. See `pack.rs`.
 // - Kite beats a running flee (7 x 1.25 = 8.75).
 // - Seek beats a running stand still (6.25), so a warrior walks onto the spot it last saw its
 //   target instead of stopping a sword's length short of it.
@@ -150,6 +190,8 @@ static WARRIOR_BEHAVIORS: &[Behavior] = &[
     FLEE,
     SEEK_LOST_TARGET,
     CHASE_MELEE,
+    CHASE_TO_RING,
+    CIRCLE,
     STAND_STILL_IN_MELEE_REACH,
     WARRIOR_KITE,
     WARRIOR_SWING,
@@ -180,8 +222,8 @@ static WARRIOR_BEHAVIORS: &[Behavior] = &[
     ),
 ];
 
-/// Closes to melee reach, plants to swing, often runs a short break away after a
-/// swing, flees to drink its potion when badly hurt, and walks home once disengaged.
+/// Circles its target until its turn comes, closes in, plants to swing, often steps back out,
+/// flees to drink its potion when badly hurt, and walks home once disengaged.
 pub(super) static WARRIOR: BrainDefinition = BrainDefinition {
     behaviors: WARRIOR_BEHAVIORS,
 };
@@ -212,24 +254,23 @@ pub(super) fn spawn_warrior(
 }
 
 fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
-    // The warrior's sheet draws his sword, so the sword item's own sprite stays hidden.
-    let sheets = WeaponSheets {
-        unarmed: sprites.warrior_enemy_sprite_sheet.clone(),
-        sword: Some(sprites.warrior_enemy_sprite_sheet.clone()),
-        axe: None,
-        staff: None,
+    let sheet = CharacterSheet {
+        image: sprites.warrior_sprite_sheet.clone(),
+        layout: sprite_layouts.three_quarter.clone(),
+        clips: AnimationSheet::warrior(),
     };
-    let sprite = Sprite::from_atlas_image(
-        sprites.warrior_enemy_sprite_sheet.clone(),
-        TextureAtlas {
-            layout: sprite_layouts.enemy.clone(),
-            ..default()
-        },
-    );
+    let sheets = WeaponSheets::sword_only(sheet);
     bsn! {
-        ~Kinematics::new(200.0)
-        ~Health::new(40.0)
+        @atlas_sprite(sprites.warrior_sprite_sheet.clone(), sprite_layouts.three_quarter.clone())
+        ~AnimationSheet::warrior()
+        template(move |_| Ok(sheets.clone()))
+        ~Kinematics::new(WARRIOR_SPEED)
+        ~Health::new(WARRIOR_HEALTH)
         Mass(80.0)
+        ~{FightingStyle(&WARRIOR_SWORD)}
+        ~{FacesTarget { within: TURN_DISTANCE }}
+        ~{TakesTurns::default()}
+        ~{CrowdSense::default()}
         Experience(20.0)
         ground_sight_ray()
         YSort::from_offset(CHARACTER_FEET_POS_OFFSET)
@@ -246,10 +287,12 @@ fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl 
             --
             Flee
             --
-            @kite(Interval::new(3.0 * TILE_SIZE as f32, 5.0 * TILE_SIZE as f32))
+            ~Orbit::new(CIRCLE_RING)
+                .with_distance_offset_spread(CIRCLE_RING_SPREAD)
+                .with_pace(CIRCLE_PACE)
+            --
+            @kite(STEP_BACK_RANGE)
         ]
-        template(move |_| Ok(sprite.clone()))
-        template(move |_| Ok(sheets.clone()))
         Items [
             @health_potion(sprites)
         ]

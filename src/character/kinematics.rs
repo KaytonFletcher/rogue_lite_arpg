@@ -11,11 +11,13 @@ const BLOCKED_SPEED_FRACTION: f32 = 0.3;
 /// Seconds a knockback shove lasts, its speed fading linearly to zero.
 const KNOCKBACK_SECONDS: f32 = 0.2;
 
-/// A shove from a hit, added on top of the character's own movement until it fades out.
+/// A shove from a hit, which also staggers the character for its first moments: a staggered
+/// character can't walk and is interrupted; see [`InterruptionState`].
 #[derive(Component, Clone, Debug)]
 pub struct KnockedBack {
     initial_velocity: Vec2,
     timer: Timer,
+    stagger: Timer,
 }
 
 impl KnockedBack {
@@ -26,32 +28,50 @@ impl KnockedBack {
         Self {
             initial_velocity: direction.normalize_or_zero() * initial_speed,
             timer: Timer::from_seconds(KNOCKBACK_SECONDS, TimerMode::Once),
+            stagger: Timer::from_seconds(KNOCKBACK_SECONDS, TimerMode::Once),
         }
     }
 
-    /// Advances the shove by `delta` and returns its velocity, or `None` once it has faded.
+    /// Staggers for `seconds` instead of as long as the shove lasts; zero only shoves.
+    pub fn with_stagger(self, seconds: f32) -> Self {
+        Self {
+            stagger: Timer::from_seconds(seconds.max(0.0), TimerMode::Once),
+            ..self
+        }
+    }
+
+    /// See [`KnockedBack`].
+    pub fn is_staggered(&self) -> bool {
+        self.stagger.elapsed() < self.stagger.duration()
+    }
+
+    /// Advances the shove by `delta` and returns its velocity, or `None` once it has faded and the
+    /// stagger is over.
     fn tick_and_compute_velocity(&mut self, delta: Duration) -> Option<Vec2> {
         self.timer.tick(delta);
-        if self.timer.is_finished() {
+        self.stagger.tick(delta);
+        if self.timer.is_finished() && !self.is_staggered() {
             return None;
         }
         Some(self.initial_velocity * self.timer.fraction_remaining())
     }
 }
 
-/// Whether a character is interrupted: knocked back, stunned or defeated. An interrupted character
+/// Whether a character is interrupted: staggered by a hit, stunned or defeated. An interrupted character
 /// can't start using an item or ability, and loses any use or finite motion in progress.
 #[derive(QueryData)]
 pub struct InterruptionState {
     health: &'static Health,
     stat_multipliers: &'static StatMultipliers,
-    knocked_back: Has<KnockedBack>,
+    knocked_back: Option<&'static KnockedBack>,
 }
 
 impl InterruptionStateItem<'_, '_> {
     /// See [`InterruptionState`].
     pub fn is_interrupted(&self) -> bool {
-        self.knocked_back || self.health.is_dead() || self.stat_multipliers.is_stunned()
+        self.knocked_back.is_some_and(KnockedBack::is_staggered)
+            || self.health.is_dead()
+            || self.stat_multipliers.is_stunned()
     }
 }
 
@@ -127,7 +147,9 @@ impl Default for Kinematics {
     }
 }
 
-/// Converts [`Kinematics`], plus any [`KnockedBack`] shove, into avian's `LinearVelocity`.
+/// Converts [`Kinematics`] into avian's `LinearVelocity`, along with what a fight adds: no walking
+/// while staggered, slow footwork and a step forward during a [`Swing`], and any [`KnockedBack`]
+/// shove.
 pub(super) fn kinematics_to_velocity(
     time: Res<Time>,
     mut commands: Commands,
@@ -137,11 +159,26 @@ pub(super) fn kinematics_to_velocity(
         &StatMultipliers,
         &mut LinearVelocity,
         Option<&mut KnockedBack>,
+        Option<&mut Swing>,
     )>,
 ) {
-    for (entity, kinematics, stat_multipliers, mut velocity, knocked_back) in &mut query {
+    let delta_secs = time.delta_secs();
+    for (entity, kinematics, stat_multipliers, mut velocity, knocked_back, swing) in &mut query {
+        let mut walking_velocity = kinematics.velocity(stat_multipliers.speed);
+        let mut step_velocity = Vec2::ZERO;
+        if let Some(mut swing) = swing {
+            if !swing.movement_may_cancel() {
+                walking_velocity *= swing.spec.move_scale;
+            }
+            if delta_secs > 0.0 {
+                step_velocity = swing.take_step() / delta_secs;
+            }
+        }
         let mut shove_velocity = Vec2::ZERO;
         if let Some(mut knocked_back) = knocked_back {
+            if knocked_back.is_staggered() {
+                walking_velocity = Vec2::ZERO;
+            }
             match knocked_back.tick_and_compute_velocity(time.delta()) {
                 Some(velocity) => shove_velocity = velocity,
                 None => {
@@ -149,7 +186,7 @@ pub(super) fn kinematics_to_velocity(
                 }
             }
         }
-        velocity.0 = kinematics.velocity(stat_multipliers.speed) + shove_velocity;
+        velocity.0 = walking_velocity + step_velocity + shove_velocity;
     }
 }
 
@@ -164,6 +201,16 @@ pub enum FacingDirection {
 }
 
 impl FacingDirection {
+    /// Position in per-direction tables and sheet rows: down, right, up, left.
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Down => 0,
+            Self::Right => 1,
+            Self::Up => 2,
+            Self::Left => 3,
+        }
+    }
+
     pub fn turned_toward(self, vec: Vec2) -> Self {
         match vec.try_normalize() {
             Some(v) if v.y > 0.5 => Self::Up,

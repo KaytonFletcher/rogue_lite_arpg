@@ -21,6 +21,13 @@ pub struct SpriteSheetLayouts {
     pub player: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 64, columns = 13, rows = 21))]
     pub enemy: Handle<TextureAtlasLayout>,
+    /// Every character sheet `tools/sprites/sheet34.py` packs.
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 13))]
+    pub three_quarter: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 4, rows = 4))]
+    pub sword_swing: Handle<TextureAtlasLayout>,
+    #[asset(texture_atlas_layout(tile_size_x = 22, tile_size_y = 17, columns = 7, rows = 1))]
+    pub hit_sparks: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(
         tile_size_x = 40,
         tile_size_y = 32,
@@ -98,6 +105,11 @@ pub struct SpriteAssets {
     pub flame: Handle<Image>,
     #[asset(path = "vfx/grounded_ice.png")]
     pub grounded_ice: Handle<Image>,
+    /// The swing of a one-handed sword: attack frames 3-6 for down, right, up and left.
+    #[asset(path = "vfx/sword_swing.png")]
+    pub sword_swing: Handle<Image>,
+    #[asset(path = "vfx/hit_sparks.png")]
+    pub hit_sparks: Handle<Image>,
     #[asset(path = "vfx/rally_shout.png")]
     pub rally_shout: Handle<Image>,
     #[asset(path = "vfx/rallied_aura.png")]
@@ -106,7 +118,7 @@ pub struct SpriteAssets {
     pub tome_of_healing_effect: Handle<Image>,
     #[asset(path = "player/knight_unarmed.png")]
     pub knight_unarmed_sprite_sheet: Handle<Image>,
-    #[asset(path = "player/knight_sword.png")]
+    #[asset(path = "player/knight_sword_34.png")]
     pub knight_sword_sprite_sheet: Handle<Image>,
     #[asset(path = "player/knight_axe.png")]
     pub knight_axe_sprite_sheet: Handle<Image>,
@@ -114,8 +126,10 @@ pub struct SpriteAssets {
     pub knight_staff_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/ice_mage_enemy.png")]
     pub ice_mage_enemy_sprite_sheet: Handle<Image>,
-    #[asset(path = "enemies/warrior_enemy.png")]
-    pub warrior_enemy_sprite_sheet: Handle<Image>,
+    #[asset(path = "enemies/warrior_34.png")]
+    pub warrior_sprite_sheet: Handle<Image>,
+    #[asset(path = "enemies/risen_34.png")]
+    pub risen_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/fire_mage_enemy.png")]
     pub fire_mage_enemy_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/bat.png")]

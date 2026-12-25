@@ -3,6 +3,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use super::{Action, Brain, Home, HomeArea, KnownTargets, MotionKey, MotionStatus};
+use crate::character::enemy::AttackTurn;
 use crate::character::{Allies, BlockedState};
 use crate::prelude::*;
 
@@ -27,6 +28,8 @@ pub enum ConsiderationInput {
     /// How far past its home area range the character is.
     HomeAreaPull,
     AttackFinished,
+    /// Whether it is this enemy's turn to go in and attack; see [`AttackTurn`].
+    HasAttackTurn,
     /// Target distance over the reach of this motion source; at most `1.0` is in reach.
     MotionReachFraction(MotionKey),
     /// Target distance over the reach of this action source; at most `1.0` is in reach.
@@ -51,6 +54,7 @@ pub(super) struct DecisionInputComponents {
     mana: Option<&'static Mana>,
     home: Option<&'static Home>,
     blocked: BlockedState,
+    has_attack_turn: Has<AttackTurn>,
 }
 
 /// The queries behind action and motion readiness, reach, targets and allies.
@@ -170,6 +174,7 @@ impl DecisionInputs<'_, '_, '_> {
             ),
             ConsiderationInput::HomeAreaPull => self.home_area_pull(brain.motion()),
             ConsiderationInput::AttackFinished => Some(f32::from(brain.attack_finish_pending())),
+            ConsiderationInput::HasAttackTurn => Some(f32::from(self.components.has_attack_turn)),
             ConsiderationInput::MotionReachFraction(key) => {
                 let reach = self.queries.motions.reach(character, key);
                 self.target_reach_fraction(reach)
