@@ -79,8 +79,9 @@ pub(super) fn plugin(app: &mut App) {
         Update,
         (
             VfxSystems::Select,
-            VfxSystems::Animate,
-            VfxSystems::Tint,
+            // The systems in these two each draw entities of their own.
+            VfxSystems::Animate.ambiguous_with(VfxSystems::Animate),
+            VfxSystems::Tint.ambiguous_with(VfxSystems::Tint),
             VfxSystems::Particles,
         )
             .chain()
