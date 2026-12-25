@@ -107,11 +107,12 @@ fn add_session_methods(methods: GameMethods) -> GameMethods {
         )
         .method(
             "game/view",
-            "{whole_map?, zoom_out?, hide_ui?}",
+            "{whole_map?, center?, zoom_out?, hide_ui?}",
             "Frames the game for screenshots. `whole_map` shows the entire map in a window \
-             shaped like it, `zoom_out` shows that many times more than usual, and `hide_ui` \
-             hides the HUD and the reticle for the rest of the run. Returns the map's size in \
-             tiles and a tile's size in world units; maps are centered on the origin.",
+             shaped like it, `center` looks at a world position instead of the player, \
+             `zoom_out` shows that many times more than usual, and `hide_ui` hides the HUD and \
+             the reticle for the rest of the run. Returns the map's size in tiles and a tile's \
+             size in world units; maps are centered on the origin.",
             capture::set_view,
         )
         .method(
