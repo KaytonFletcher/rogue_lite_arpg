@@ -148,8 +148,12 @@ pub const KICK_SECONDS: f32 = 0.22;
 /// Shake and kick of a blow the player takes, against one he deals.
 pub const HURT_JOLT: f32 = 1.4;
 
-/// How long the edge of the view stays red after it.
-pub const HURT_EDGE_SECONDS: f32 = 0.3;
+/// How long the edge of the view stays red after it, in seconds.
+pub const HURT_EDGE_SECONDS: f32 = 0.25;
+/// Shares of the player's health: a blow of at least the first, or one that leaves less than the
+/// second, reddens the edge twice as deep.
+pub const BIG_HURT: f32 = 0.18;
+pub const NEAR_DEATH: f32 = 0.25;
 
 /// The knight's third blow in a row lands harder. It hurts no more than the others.
 pub const HEAVY_EVERY: u32 = 3;
@@ -175,7 +179,7 @@ pub const BLEEDS_BELOW: f32 = 0.55;
 /// Ground a bleeding fighter covers from one drop to the next, from its first drop to near death.
 pub const DRIP_SPACING: (f32, f32) = (26.0, 9.0);
 /// How badly the player shows his wounds and drips, against an enemy as hurt as he is.
-pub const PLAYER_GORE: f32 = 0.5;
+pub const PLAYER_GORE: f32 = 0.35;
 /// Most stains on the ground at once; the oldest make room.
 pub const MOST_STAINS: usize = 250;
 /// Seconds a projectile staggers for.

@@ -98,13 +98,9 @@ impl Recoil {
         let shudder = if self.loose > 0.0 {
             Vec2::ZERO
         } else {
-            let side = if (self.age / SHUDDER_SECONDS) as u32 % 2 == 0 {
-                1.0
-            } else {
-                -1.0
-            };
-            let size = if self.is_hard { 2.0 } else { 1.0 };
-            (self.direction * side * size).round()
+            let is_back = !((self.age / SHUDDER_SECONDS) as u32).is_multiple_of(2);
+            let throw = if self.is_hard { 2.0 } else { 1.0 };
+            (self.direction * if is_back { -throw } else { throw }).round()
         };
         let lean = (lean * self.direction.x).round();
         let press = if self.is_hard { *press } else { press - 1.0 };
@@ -163,11 +159,17 @@ fn show_wounds(
         // All its wounds are open when a body hits the ground, and nothing changes after.
         let pace = if corpse.is_some() { OPENS_DYING } else { OPENS };
         let step = pace * time.delta_secs();
-        let trunk = corpse.filter(|corpse| corpse.has_landed()).and_then(|corpse| {
-            let cell = sprite.texture_atlas.as_ref()?.texture_rect(&layouts)?.size();
-            let trunk = corpse.trunk();
-            Some(cell.as_vec2() / 2.0 + Vec2::new(trunk.x, -trunk.y))
-        });
+        let trunk = corpse
+            .filter(|corpse| corpse.has_landed())
+            .and_then(|corpse| {
+                let cell = sprite
+                    .texture_atlas
+                    .as_ref()?
+                    .texture_rect(&layouts)?
+                    .size();
+                let trunk = corpse.trunk();
+                Some(cell.as_vec2() / 2.0 + Vec2::new(trunk.x, -trunk.y))
+            });
         let mut next = *wounds;
         next.shown = wanted.clamp(next.shown - step, next.shown + step);
         let bend = next.recoil.as_mut().and_then(|recoil| {

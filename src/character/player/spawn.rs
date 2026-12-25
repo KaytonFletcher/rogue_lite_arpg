@@ -114,7 +114,8 @@ fn on_player_defeated(
     commands
         .entity(*player)
         .insert(GameOverTimer(Timer::from_seconds(2.0, TimerMode::Once)))
-        .remove::<Health>();
+        // He no longer flickers either.
+        .remove::<(Health, IFrames)>();
     next_playing_state.set(PlayingState::Death);
 }
 

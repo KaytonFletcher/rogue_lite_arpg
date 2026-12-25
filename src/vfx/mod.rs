@@ -30,7 +30,7 @@ use bevy::prelude::*;
 use crate::prelude::*;
 
 pub mod prelude {
-    pub use super::dust::{LANDING, Steps, dust_colors};
+    pub use super::dust::Steps;
     pub use super::particles::{Burst, Emitter, Particles, about};
     pub use super::specks::{Shape, Specks};
     pub use super::spells::{Element, FLAMES, FROST, GLINT, RALLIED, RALLY_CRY};

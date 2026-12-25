@@ -329,7 +329,8 @@ impl AnimationSheet {
         let mut sheet = Self::default();
         sheet.clips[CharacterAnimationState::Idle.index()] =
             Clip::new(4, 0.3).in_rows([14, 15, 12, 13]);
-        sheet.clips[CharacterAnimationState::Dying.index()] = Clip::paced(&KNIGHT_FALL).in_rows([20; 4]);
+        sheet.clips[CharacterAnimationState::Dying.index()] =
+            Clip::paced(&KNIGHT_FALL).in_rows([20; 4]);
         sheet
     }
 
@@ -429,7 +430,10 @@ impl AnimationSheet {
     /// How its death is drawn, for [`Corpse`].
     pub(super) fn fall(&self) -> Fall {
         Fall {
-            lands: self.clips[CharacterAnimationState::Dying.index()][0].pace.iter().sum(),
+            lands: self.clips[CharacterAnimationState::Dying.index()][0]
+                .pace
+                .iter()
+                .sum(),
             trunk: self.trunk,
             drop: self.drop,
         }
