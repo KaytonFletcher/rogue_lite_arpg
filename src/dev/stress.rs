@@ -235,7 +235,7 @@ impl PlayerScript {
             Self::Circle => Some(Rot2::turn_fraction(seconds / CIRCLE_LAP_SECONDS) * Vec2::X),
             Self::Strafe => {
                 let leg = (seconds / STRAFE_LEG_SECONDS) as u32;
-                Some(if leg % 2 == 0 { Vec2::X } else { Vec2::NEG_X })
+                Some(if leg.is_multiple_of(2) { Vec2::X } else { Vec2::NEG_X })
             }
         }
     }

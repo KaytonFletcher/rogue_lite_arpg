@@ -459,7 +459,7 @@ fn player_input(script: PlayerScript, snapshot: &Value, elapsed: f64) -> Value {
     match script {
         PlayerScript::Still => json!({}),
         PlayerScript::Strafe => {
-            let direction = if (elapsed / STRAFE_PERIOD) as u64 % 2 == 0 {
+            let direction = if ((elapsed / STRAFE_PERIOD) as u64).is_multiple_of(2) {
                 1.0
             } else {
                 -1.0
@@ -629,7 +629,7 @@ fn median(mut values: Vec<f64>) -> Option<f64> {
     }
     values.sort_by(f64::total_cmp);
     let middle = values.len() / 2;
-    Some(if values.len() % 2 == 0 {
+    Some(if values.len().is_multiple_of(2) {
         f64::midpoint(values[middle - 1], values[middle])
     } else {
         values[middle]
