@@ -355,21 +355,33 @@ RecipeFile(
                 "0000000000000000000000000000036999999999999999999999999999999999999999999999",
                 "0000000000000000000000004573499999999999999999999999999999999999999999999999",
             ],
+            // Fights grow toward the exit. The groups stand further apart than anyone sees
+            // (`ENEMY_SIGHT_RANGE`, 7.5 tiles), so each is its own fight.
             spots: [
                 (Exit, (69, 4)),
-                (Enemy(Warrior), (47, 6)),
-                (Enemy(Warrior), (49, 9)),
-                (Enemy(Warrior), (33, 10)),
-                (Enemy(Warrior), (42, 11)),
-                (Enemy(Warrior), (56, 11)),
-                (Enemy(Warrior), (58, 12)),
-                (Enemy(Warrior), (30, 13)),
-                (Enemy(Warrior), (54, 13)),
-                (Enemy(Warrior), (71, 13)),
                 (PlayerStart, (4, 14)),
-                (Enemy(Warrior), (63, 15)),
-                (Enemy(Warrior), (59, 16)),
-                (Enemy(Warrior), (48, 17)),
+                // One picket on the road out of the village.
+                (Enemy(Warrior), (15, 11)),
+                // Two patrols where the grass is scorched.
+                (Enemy(Warrior), (25, 12)),
+                (Enemy(Warrior), (27, 10)),
+                (Enemy(Warrior), (36, 11)),
+                (Enemy(Warrior), (37, 13)),
+                // The camp around the brazier.
+                (Enemy(Warrior), (47, 7)),
+                (Enemy(Warrior), (46, 11)),
+                (Enemy(Warrior), (50, 9)),
+                (Enemy(Warrior), (49, 12)),
+                // The battlefield, where two of the bodies are up again.
+                (Enemy(Risen), (57, 14)),
+                (Enemy(Risen), (59, 16)),
+                (Enemy(Warrior), (58, 12)),
+                // The last stand at the spring, before the gap in the palisade.
+                (Enemy(Warrior), (67, 13)),
+                (Enemy(Warrior), (69, 14)),
+                (Enemy(Warrior), (71, 12)),
+                (Enemy(Warrior), (69, 9)),
+                (Enemy(Risen), (72, 9)),
             ],
             props: [
                 (
@@ -817,8 +829,7 @@ RecipeFile(
     ),
     dungeons: [
         (
-            // The first combat zone, drawn by hand after the mock world. Its enemies stand where
-            // the drawing has them.
+            // The first combat zone, drawn by hand after the mock world.
             name: "Moor",
             zone: Moor,
             weight: 20,
@@ -845,26 +856,38 @@ RecipeFile(
             spawns: [
                 (
                     what: Enemy(Warrior),
-                    count: (2, 3),
+                    count: (1, 2),
                     at: Near(structure: "Clearing_1", offset: (2, 0), radius: 4),
                     separation: 2,
                 ),
                 (
                     what: Enemy(Warrior),
-                    count: (3, 4),
+                    count: (2, 3),
                     at: Near(structure: "Clearing_2", radius: 4),
                     separation: 2,
                 ),
                 (what: Enemy(Bat), count: (0, 2), at: Near(structure: "Clearing_2", radius: 6)),
                 (
                     what: Enemy(Warrior),
-                    count: (3, 4),
+                    count: (2, 3),
+                    at: Near(structure: "Clearing_3", radius: 4),
+                    separation: 2,
+                ),
+                (
+                    what: Enemy(Risen),
+                    count: (1, 2),
                     at: Near(structure: "Clearing_3", radius: 4),
                     separation: 2,
                 ),
                 (
                     what: Enemy(Warrior),
-                    count: (4, 5),
+                    count: (4, 4),
+                    at: Near(structure: "Clearing_4", radius: 4),
+                    separation: 2,
+                ),
+                (
+                    what: Enemy(Risen),
+                    count: (1, 1),
                     at: Near(structure: "Clearing_4", radius: 4),
                     separation: 2,
                 ),

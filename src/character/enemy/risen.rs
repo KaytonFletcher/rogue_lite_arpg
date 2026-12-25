@@ -15,7 +15,7 @@ use crate::character::motion::{CrowdSense, Idle, KeepDistance, MotionKey, Motion
 use crate::character::{CharacterSheet, FacesTarget, WeaponSheets};
 use crate::prelude::*;
 use crate::tuning::{
-    RISEN_FLINCH, RISEN_HEALTH, RISEN_HOVER_RANGE, RISEN_SPEED, RISEN_SWORD, TURN_DISTANCE,
+    RISEN_FLINCH, RISEN_HEALTH, RISEN_HOVER_RANGE, RISEN_REST, RISEN_SPEED, RISEN_SWORD, TURN_DISTANCE,
 };
 
 /// Shambles straight in once it may.
@@ -97,7 +97,7 @@ fn risen(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Sc
         ~Poise::heavy(RISEN_FLINCH)
         ~{FightingStyle(&RISEN_SWORD)}
         ~{FacesTarget { within: TURN_DISTANCE }}
-        ~{TakesTurns::default()}
+        ~{TakesTurns::new(RISEN_REST)}
         ~{CrowdSense::default()}
         Experience(20.0)
         ground_sight_ray()

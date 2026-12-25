@@ -7,7 +7,7 @@ use super::{VisionCone, Watching};
 use crate::prelude::*;
 
 /// Seconds a character keeps a hint whose subject it no longer tracks.
-const HINT_MEMORY_SECONDS: f32 = 3.0;
+const HINT_MEMORY_SECONDS: f32 = 5.0;
 
 /// Seconds a hit keeps its attacker tracked without sight.
 const RECENT_HIT_SECONDS: f32 = 6.0;

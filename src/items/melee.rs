@@ -65,7 +65,8 @@ fn melee_weapon(
     }
 }
 
-/// A melee weapon and the swing it makes in hands without a [`FightingStyle`] of their own.
+/// A melee weapon and the swing it makes in hands without a [`FightingStyle`] of their own. Those
+/// that have one are enemies, who wait for their turn rather than for the weapon's [`Cooldown`].
 #[derive(Component, Clone, Copy, Debug)]
 struct MeleeWeapon(&'static SwingSpec);
 
@@ -74,8 +75,7 @@ struct MeleeWeapon(&'static SwingSpec);
 fn on_melee_took_effect(
     took_effect: On<ActionTookEffect>,
     mut commands: Commands,
-    time: Res<Time<Virtual>>,
-    mut weapons: Query<(&MeleeWeapon, &mut Cooldown)>,
+    weapons: Query<&MeleeWeapon>,
     mut holders: Query<(
         &Vision,
         &mut FacingDirection,
@@ -83,15 +83,13 @@ fn on_melee_took_effect(
         Option<&FightingStyle>,
     )>,
 ) -> Result {
-    let (weapon, mut cooldown) = weapons.get_mut(took_effect.source)?;
+    let weapon = weapons.get(took_effect.source)?;
     let Ok((vision, mut facing, stat_multipliers, style)) = holders.get_mut(took_effect.holder)
     else {
         return Ok(());
     };
 
     let spec = style.map_or(weapon.0, |style| style.0);
-    // The weapon's own wait is the knight's; other hands may need longer.
-    cooldown.lock_out(time.elapsed_secs(), spec.cooldown());
     if vision.aim_direction != Vec2::ZERO {
         facing.set_if_neq(FacingDirection::from_nearest_axis(vision.aim_direction));
     }
