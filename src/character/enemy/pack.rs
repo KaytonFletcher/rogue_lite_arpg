@@ -82,7 +82,11 @@ impl Engagement {
             let same_side: f32 = self
                 .attackers
                 .iter()
-                .map(|attacker| attacker.normalize_or_zero().dot(waiting.offset.normalize_or_zero()))
+                .map(|attacker| {
+                    attacker
+                        .normalize_or_zero()
+                        .dot(waiting.offset.normalize_or_zero())
+                })
                 .sum();
             waiting.offset.length() - waiting.seconds_ready * PATIENCE + same_side * FLANK_BIAS
         };
@@ -239,7 +243,11 @@ mod tests {
         let pack = [waiting(2, far, 0.0), waiting(1, near, 0.0)];
         assert_eq!(next(0, &pack), Some(pack[1].enemy), "closest");
         let pack = [waiting(2, far, 1.0), waiting(1, near, 0.0)];
-        assert_eq!(next(0, &pack), Some(pack[0].enemy), "a second beats 40 units");
+        assert_eq!(
+            next(0, &pack),
+            Some(pack[0].enemy),
+            "a second beats 40 units"
+        );
     }
 
     #[test]

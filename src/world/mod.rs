@@ -2,6 +2,7 @@ mod chest;
 mod gold;
 mod map;
 mod portal;
+mod specks;
 
 use bevy::prelude::*;
 use rand::{Rng, RngExt, SeedableRng};
@@ -14,14 +15,21 @@ pub mod prelude {
     pub use super::map::MapRecipe;
     #[cfg(feature = "dev")]
     pub use super::map::RecipeCatalog;
-    pub use super::map::{MapBlueprint, Zone};
-    pub use super::map::{MapRequest, NextMap, TILE_SIZE, TileToWorld};
+    pub use super::map::{
+        Footing, Ground, MapBlueprint, MapRequest, NextMap, TILE_SIZE, TileToWorld, Zone,
+    };
     #[cfg(feature = "dev_native")]
     pub use super::portal::Portal;
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((chest::plugin, gold::plugin, portal::plugin, map::plugin));
+    app.add_plugins((
+        chest::plugin,
+        gold::plugin,
+        portal::plugin,
+        map::plugin,
+        specks::plugin,
+    ));
 
     let seed = std::env::var("MAP_SEED")
         .ok()

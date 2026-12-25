@@ -54,7 +54,10 @@ pub(super) fn on_damage_dealt_knockback(
     mut commands: Commands,
     time: Res<Time<Virtual>>,
     knockbacks: Query<&Knockback>,
-    mut fighters: Query<(&Mass, &mut Poise, Option<&KnockedBack>, Option<&Swing>), With<Kinematics>>,
+    mut fighters: Query<
+        (&Mass, &mut Poise, Option<&KnockedBack>, Option<&Swing>),
+        With<Kinematics>,
+    >,
 ) {
     let Ok((mass, mut poise, knocked_back, swing)) = fighters.get_mut(hit.entity) else {
         return;

@@ -424,7 +424,7 @@ def potion_icon():
     return canvas
 
 
-def hand_icon():
+def equipped_icon():
     """A bone toggle on a loop of cord: marks what is equipped."""
     canvas = Canvas(ICON, ICON)
     canvas.rows(4, 5, ["..dccb......",
@@ -451,7 +451,7 @@ def icons():
         shield_icon([c("banner", 3), c("banner", 2), c("banner", 1)], c("river", 5), False),
         tome_icon(),
         potion_icon(),
-        hand_icon(),
+        equipped_icon(),
     ]
     canvas = Canvas(ICON * len(drawn), ICON)
     for index, icon in enumerate(drawn):

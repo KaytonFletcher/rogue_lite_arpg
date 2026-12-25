@@ -10,6 +10,8 @@ use bevy::math::IVec2;
 use super::ground_pieces::GroundCells;
 use super::spawn::TILE_SIZE;
 use super::tile_appearance::tile_variant;
+#[cfg(test)]
+use super::tiles::{TileGrid, TileKind, TileRect};
 
 /// Highest run of earth that still counts as a road, in cells.
 const ROAD_MAX: i32 = 6;
@@ -18,8 +20,11 @@ const ROAD_MIN: i32 = 2;
 const ROAD_LENGTH: usize = 5;
 /// Distance of each rut from the middle of the road, in pixels.
 const RUT_SIDE: f32 = 9.0;
-/// Ruts are drawn or skipped in stretches this long, in pixels.
-const DASH: u32 = 18;
+/// Ruts break once in every stretch of this many pixels, for up to [`GAP`] of them.
+const STRETCH: u32 = 56;
+const GAP: u32 = 20;
+/// How far to each side the road is averaged so that its ruts sweep, in cells.
+const SWEEP: i32 = 4;
 const RUT_SALT: u32 = 94;
 
 /// Rut pixels of a map: for each pixel column, the pixel rows, both from the north-west.
@@ -100,23 +105,25 @@ fn runs(cells: &GroundCells, x: i32) -> Vec<Run> {
 /// Adds the two ruts of a road whose first cell column is `start`.
 fn lay_ruts(road: &[Run], start: u32, map_height: u32, seed: u64, rows: &mut [Vec<u32>]) {
     let tile = TILE_SIZE as f32;
-    // The middle of the road, averaged over five columns so it sweeps instead of stepping.
-    let middles: Vec<f32> = (0..road.len())
-        .map(|index| {
-            let near = &road[index.saturating_sub(2)..(index + 3).min(road.len())];
-            near.iter().map(|run| run.middle()).sum::<f32>() / near.len() as f32
-        })
-        .collect();
     for offset in 0..road.len() as u32 * TILE_SIZE {
-        let along = (offset as f32 / tile - 0.5).clamp(0.0, (road.len() - 1) as f32);
-        let west = along as usize;
-        let east = (west + 1).min(road.len() - 1);
-        let middle = middles[west] + (middles[east] - middles[west]) * along.fract();
-        let from_north = (map_height as f32 - middle) * tile;
+        // The middle of the road, nearer columns counting for more.
+        let along = offset as f32 / tile - 0.5;
+        let near = -SWEEP..=SWEEP + 1;
+        let (sum, weight) = near.fold((0.0, 0.0), |(sum, total), step| {
+            let column = along.floor() + step as f32;
+            let away = (column - along) / SWEEP as f32;
+            let weight = (1.0 - away * away).max(0.0).powi(2);
+            let run = road[column.clamp(0.0, (road.len() - 1) as f32) as usize];
+            (sum + run.middle() * weight, total + weight)
+        });
+        let from_north = (map_height as f32 - sum / weight) * tile;
         let x = start * TILE_SIZE + offset;
         for (lane, side) in [(0, -RUT_SIDE), (1, RUT_SIDE)] {
-            let dash = IVec2::new((x / DASH) as i32, 0);
-            if tile_variant(seed, RUT_SALT + lane, dash, 4) != 0 {
+            let stretch = IVec2::new((x / STRETCH) as i32, 0);
+            let roll = |salt, count| u32::from(tile_variant(seed, RUT_SALT + salt, stretch, count));
+            let gap = roll(lane, (STRETCH - GAP) as u16);
+            let gap_end = gap + 6 + roll(lane + 2, (GAP - 6) as u16);
+            if !(gap..gap_end).contains(&(x % STRETCH)) {
                 rows[x as usize].push((from_north + side) as u32);
             }
         }
@@ -128,7 +135,6 @@ mod tests {
     use bevy::math::UVec2;
 
     use super::*;
-    use crate::world::map::tiles::{TileGrid, TileKind, TileRect};
 
     fn ruts_of(earth: TileRect) -> CartRuts {
         let mut tiles = TileGrid::new(UVec2::new(20, 12), TileKind::Grass);

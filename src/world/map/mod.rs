@@ -15,6 +15,8 @@
 //!   │                        and haze above characters (picked in tile_appearance.rs)
 //!   spawn_colliders    ─▶ merged Static rects over blocking runs (Wall/Water/DeadZone)
 //!   spawn_props        ─▶ prop sprites, baked shadow layer, colliders (props/)
+//!   (while playing)       water.rs: glints, laps, fish │ air.rs: ash, leaves │ props/: flames,
+//!                         smoke, gusts, crows, hens. Loose pixels go through `world::specks`
 //!   spawn_placements   ─▶ player transform │ SpawnEnemies/Npcs/Chests │ portal Exit
 //!   TileToWorld: tile ◄──► world conversions (single source of truth)
 //! ```
@@ -41,9 +43,11 @@
 //! - Dev builds: editing `map_recipes.ron` rebuilds the current map in place; the workbench's World
 //!   panel loads any recipe, and rebuilds or rerolls the current one.
 
+mod air;
 mod blueprint;
 mod build;
 mod cart_ruts;
+mod footing;
 mod ground;
 mod ground_pieces;
 mod moor;
@@ -56,11 +60,13 @@ mod spawn;
 mod structures;
 mod tile_appearance;
 mod tiles;
+mod water;
 
 use ::bevy::prelude::*;
 
 pub use self::blueprint::{MapBlueprint, Zone};
 pub use self::build::{MapRequest, NextMap};
+pub use self::footing::{Footing, Ground};
 #[cfg(feature = "dev_tools")]
 pub use self::recipe::MapRecipe;
 #[cfg(feature = "dev")]
@@ -68,5 +74,12 @@ pub use self::recipe_catalog::RecipeCatalog;
 pub use self::spawn::{TILE_SIZE, TileToWorld};
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((build::plugin, ground::plugin, props::plugin, spawn::plugin));
+    app.add_plugins((
+        air::plugin,
+        build::plugin,
+        ground::plugin,
+        props::plugin,
+        spawn::plugin,
+        water::plugin,
+    ));
 }

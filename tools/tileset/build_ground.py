@@ -1,6 +1,6 @@
 """Builds the layered ground sheets: assets/tilesets/ground/<set>/*.png.
 
-Run from the repo root:  python3 tools/tileset/build_ground.py [--set village] [--preview]
+Run from the repo root:  python3 tools/tileset/build_ground.py [--set village]
 
 The game paints a map's ground once, at load, from these files (`src/world/map/ground.rs`):
 
@@ -973,7 +973,7 @@ def roles():
     pictures["grass_ash"] = ash_fill(rng(110))
     for name in PAINTERS:
         pictures[name] = edge_sheet(name)
-    pictures["keys"] = np.array([[KEY[name] for name in FILLS] + [role("foam", 2), role("dirt", 1)]])
+    pictures["keys"] = np.array([[KEY[name] for name in FILLS] + [role("foam", 2), role("mud", 3)]])
     return pictures
 
 

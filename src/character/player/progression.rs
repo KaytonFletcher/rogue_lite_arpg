@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use super::Player;
+use crate::interval::Interval;
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
@@ -21,19 +22,40 @@ pub(super) fn plugin(app: &mut App) {
 struct PlayerLeveledUp;
 
 #[derive(Component, Default, Clone)]
-struct LevelUpEffect;
-
-#[derive(Component, Default, Clone)]
 struct LevelUpText;
 
-/// Radius of the level up ring when its animation starts.
-const LEVEL_UP_RING_START_RADIUS: f32 = 5.0;
-/// Radius of the level up ring when its animation ends.
-const LEVEL_UP_RING_END_RADIUS: f32 = 40.0;
-const MAX_RING_SCALE: f32 = LEVEL_UP_RING_END_RADIUS / LEVEL_UP_RING_START_RADIUS;
-const LEVEL_UP_ROTATION_SPEED: f32 = 2.0;
-const LEVEL_UP_ANIMATION_DURATION: f32 = 1.2;
-const LEVEL_UP_TEXT_MAX_HEIGHT: f32 = 100.0;
+const LEVEL_UP_SECONDS: f32 = 1.4;
+/// Height over the player's center the text starts from, and how far it rises.
+const LEVEL_UP_TEXT: (f32, f32) = (40.0, 14.0);
+
+const GOLD_TO_RUST: &[Color] = &[
+    Color::srgb_u32(0xFF_F4CD),
+    Color::srgb_u32(0xE2_BF7B),
+    Color::srgb_u32(0xBF_924F),
+    Color::srgb_u32(0x9B_6830),
+    Color::srgb_u32(0x70_4418),
+];
+/// Rolls out along the ground from the player's feet.
+static LEVEL_UP_RING: Burst = Burst {
+    count: 26,
+    shapes: &[Shape::Glint2, Shape::Clod, Shape::Dot],
+    colors: GOLD_TO_RUST,
+    seconds: Interval::new(0.5, 0.65),
+    speed: Interval::new(150.0, 160.0),
+    drag: 3.5,
+    ..Burst::NONE
+};
+/// Rises around the player.
+static LEVEL_UP_MOTES: Burst = Burst {
+    count: 22,
+    shapes: &[Shape::Dot, Shape::Clod, Shape::Glint2, Shape::Dot],
+    colors: GOLD_TO_RUST,
+    seconds: Interval::new(0.6, 1.3),
+    speed: Interval::new(0.0, 8.0),
+    rise: Interval::new(18.0, 62.0),
+    scatter: 17.0,
+    ..Burst::NONE
+};
 
 fn on_player_experience_change(mut commands: Commands, mut player: Single<&mut Player>) {
     while player.attempt_level_up() {
@@ -44,60 +66,32 @@ fn on_player_experience_change(mut commands: Commands, mut player: Single<&mut P
 fn on_level_up(
     _: On<PlayerLeveledUp>,
     mut commands: Commands,
-    player: Single<Entity, With<Player>>,
+    mut particles: ResMut<Particles>,
+    player: Single<(Entity, &Transform), With<Player>>,
 ) {
-    let player = *player;
-    commands.spawn_scene(bsn! { @ring_effect() ChildOf(player) });
+    let (player, transform) = *player;
+    let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+    particles.throw(&LEVEL_UP_RING, feet, 0.0, Vec2::ZERO);
+    particles.throw(&LEVEL_UP_MOTES, feet, 0.0, Vec2::ZERO);
     commands.spawn_scene(bsn! { @level_up_text() ChildOf(player) });
-}
-
-/// A golden ring that grows, spins and fades around the player.
-fn ring_effect() -> impl Scene {
-    bsn! {
-        LevelUpEffect
-        // Each ring owns its material, so fading one leaves the others alone.
-        Mesh2d(asset_value(Circle::new(LEVEL_UP_RING_START_RADIUS)))
-        MeshMaterial2d<ColorMaterial>(asset_value(GOLD_COLOR.with_alpha(0.7)))
-        Transform::from_translation({Vec2::ZERO.extend(ZLayer::BehindSprite.z())})
-        Lifespan::new(LEVEL_UP_ANIMATION_DURATION)
-    }
 }
 
 /// "Level up!" rising above the player's head.
 fn level_up_text() -> impl Scene {
     bsn! {
         LevelUpText
-        @world_text("Level up!", 2.0, GOLD_COLOR)
-        Transform::from_xyz(0.0, 60.0, {ZLayer::BehindSprite.z()})
-        Lifespan::new(LEVEL_UP_ANIMATION_DURATION)
+        @world_text("Level up!", 1.0, GOLD_COLOR)
+        Transform::from_xyz(0.0, {LEVEL_UP_TEXT.0}, {ZLayer::SpriteForeground.z()})
+        Lifespan::new(LEVEL_UP_SECONDS)
     }
 }
 
-fn animate_level_up(
-    mut effect_query: Query<
-        (&mut Transform, &MeshMaterial2d<ColorMaterial>, &Lifespan),
-        (With<LevelUpEffect>, Without<LevelUpText>),
-    >,
-    mut text_query: Query<(&mut Transform, &Lifespan), With<LevelUpText>>,
-    mut materials: ResMut<Assets<ColorMaterial>>,
-) {
-    // Animate ring effect
-    for (mut transform, material, duration) in &mut effect_query {
-        let progress = duration.0.fraction();
-
-        // Scale up and rotate
-        transform.scale = Vec3::splat(MAX_RING_SCALE * progress);
-        transform.rotate_z(LEVEL_UP_ROTATION_SPEED * duration.0.elapsed_secs());
-
-        // Fade out
-        if let Some(mut material) = materials.get_mut(&material.0) {
-            material.color.set_alpha(1.0 - progress);
-        }
-    }
-
-    // Animate text
-    for (mut transform, duration) in &mut text_query {
-        transform.translation.y = LEVEL_UP_TEXT_MAX_HEIGHT * duration.0.fraction();
+/// Lifts the text quickly, then lets it hang.
+fn animate_level_up(mut texts: Query<(&mut Transform, &Lifespan), With<LevelUpText>>) {
+    let (start, rise) = LEVEL_UP_TEXT;
+    for (mut transform, lifespan) in &mut texts {
+        let left = 1.0 - (lifespan.fraction() * 2.5).min(1.0);
+        transform.translation.y = start + (rise * (1.0 - left * left)).round();
     }
 }
 

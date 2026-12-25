@@ -77,5 +77,6 @@ pub(super) fn plugin(app: &mut App) {
     FrameCursor,
     AnimationSheet,
     Poise,
+    Steps,
     YSort::from_offset(CHARACTER_FEET_POS_OFFSET))]
 pub struct Character;

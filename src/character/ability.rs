@@ -212,9 +212,6 @@ fn on_heal_took_effect(
     Ok(())
 }
 
-/// Radius of the shockwave sheet's ring at its widest, in sheet pixels.
-const RALLY_SHOUT_RING_RADIUS: f32 = 87.0;
-
 /// A war cry that gives every other ally within the ability's [`Reach`] its ability entity's
 /// [`Effects`].
 #[derive(Component, Clone, Copy, Debug, Default)]
@@ -246,8 +243,8 @@ pub(super) fn speed_and_damage_rally(reach: f32, raise: f32, seconds: f32) -> im
 fn on_rally_took_effect(
     took_effect: On<ActionTookEffect>,
     mut commands: Commands,
-    sprites: Res<SpriteAssets>,
-    sprite_layouts: Res<SpriteSheetLayouts>,
+    mut particles: ResMut<Particles>,
+    holders: Query<&Transform>,
     rallies: Query<(&Effects, &Reach), With<Rally>>,
     allies: Allies,
 ) -> Result {
@@ -256,27 +253,11 @@ fn on_rally_took_effect(
     for ally in allies.within(holder, reach) {
         commands.trigger(ApplyEffects::new(effects, ally.entity));
     }
-    commands.spawn_scene(bsn! {
-        @rally_shout_vfx(&sprites, &sprite_layouts, reach)
-        ChildOf(holder)
-    });
-    Ok(())
-}
-
-/// A one-shot shockwave ring racing out along the ground from the holder's feet to `reach`.
-fn rally_shout_vfx(
-    sprites: &SpriteAssets,
-    sprite_layouts: &SpriteSheetLayouts,
-    reach: f32,
-) -> impl Scene {
-    let scale = reach / RALLY_SHOUT_RING_RADIUS;
-    bsn! {
-        @one_shot_vfx(sprites.rally_shout.clone(), sprite_layouts.rally_shout.clone(), 8, 0.071)
-        Transform {
-            translation: Vec3::new(0.0, CHARACTER_FEET_POS_OFFSET, {ZLayer::BehindSprite.z()}),
-            scale: Vec3::new(scale, scale, 1.0),
-        }
+    if let Ok(transform) = holders.get(holder) {
+        let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+        particles.throw(&RALLY_CRY, feet, 0.0, Vec2::ZERO);
     }
+    Ok(())
 }
 
 /// Finds a character's allies: the other living characters on its side, gathered on each call.

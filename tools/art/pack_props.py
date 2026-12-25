@@ -25,12 +25,14 @@ import os
 import numpy as np
 from PIL import Image
 
+import critters
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SOURCE = os.path.join(HERE, "props")
 
 # Shadow colour on grass and earth, and the bluer one on ash.
-SHADE = {"home": (5, 23, 13), "war": (14, 20, 38)}
+SHADE = {"home": (8, 30, 14), "war": (30, 42, 54)}
 PERSON_SHADE, PERSON_CAST = (6, 10, 18), 77
 CAST, CONTACT = 112, 162  # Alpha of the cast shadow and of the dark line where a prop stands.
 
@@ -39,7 +41,6 @@ CAST, CONTACT = 112, 162  # Alpha of the cast shadow and of the dark line where 
 BLADES = {
     "home": ["293f28", "2c4237", "344a33", "3c5136", "40563b", "43583d", "4b6145"],
     "faded": ["2a362c", "30402e", "37433a", "3c4739", "3f4a3b", "424f3c", "4d5a49"],
-    "war": ["585d60", "5e6365", "656b6d", "6b7172", "707677", "757b7c", "7d8384"],
 }
 SOURCE_BLADES = {
     "home": [(34, 54, 29), (42, 62, 36), (44, 65, 38), (52, 73, 46), (53, 74, 48), (64, 86, 59), (67, 88, 61)],
@@ -47,7 +48,7 @@ SOURCE_BLADES = {
 }
 
 # name: (source sprite, shadow rule, options)
-#   shadow rules: push (solid), lay (open frames), round (huts), block (houses), lying,
+#   shadow rules: push (solid), lay (open frames), fence (close-set stakes), round (huts), block (houses), lying,
 #                 tree, tent, none
 #   high/low = (width, height) of the collider, sitting on the foot line. High ones stop
 #     projectiles too. `rise` lifts a collider above the foot line.
@@ -55,6 +56,8 @@ SOURCE_BLADES = {
 #   layer: stand (sorted by foot), flat (on the ground), deck (boards over the shadows)
 #   smoke = height above the foot where hearth smoke leaves the roof
 #   npc = the shop or trade a villager runs; stroll = (reach, speed, hops per second)
+#   smolder = the same for a burnt thing on ash ground
+#   sway: a second frame leans with the wind. sheds: drops leaves. bob: floats
 #   light = (height above the foot, radius); fps = frames per second of `name~0..n`
 PROPS = {
     # Buildings
@@ -68,10 +71,10 @@ PROPS = {
     "dock_short": ("dock1", "deck", dict(layer="deck")),
     # Trees
     "pine": ("pine", "tree", dict(high=(18, 10), tall=1)),
-    "oak": ("oak", "tree", dict(high=(48, 14), tall=1)),
-    "slim_tree": ("slim", "tree", dict(high=(18, 9), tall=1)),
+    "oak": ("oak", "tree", dict(high=(48, 14), tall=1, sheds=1)),
+    "slim_tree": ("slim", "tree", dict(high=(18, 9), tall=1, sheds=1)),
     "dead_tree": ("large/10", "tree", dict(high=(18, 9), tall=1)),
-    "ember_tree": ("large/11", "tree", dict(high=(22, 9), tall=1, light=(24, 28))),
+    "ember_tree": ("large/11", "tree", dict(high=(22, 9), tall=1, light=(24, 28), smolder=40)),
     "thicket": ("thicket", "push", dict(high=(92, 26), tall=1, grass=1)),
     # Rock and wood
     "boulders": ("large/13", "push", dict(high=(66, 24), tall=1, grass=1)),
@@ -91,12 +94,12 @@ PROPS = {
     "chopping_block": ("choppingblock", "push", dict(low=(20, 9), grass=1)),
     "log_pile": ("village/10", "push", dict(low=(52, 16), grass=1)),
     "reed_stack": ("reedstack", "push", dict(low=(46, 18), grass=1)),
-    "ash_heap": ("battlefield/13", "push", dict()),
+    "ash_heap": ("battlefield/13", "push", dict(smolder=20)),
     # Fences and frames
-    "wattle": ("wattle", "lay", dict(low=(56, 8), grass=1)),
-    "wattle_low": ("village/7", "lay", dict(low=(56, 8), grass=1)),
-    "barricade": ("barricade", "lay", dict(low=(58, 10), grass=1)),
-    "palisade": ("large/5", "lay", dict(high=(78, 12), tall=1, grass=1)),
+    "wattle": ("wattle", "fence", dict(low=(56, 8), grass=1)),
+    "wattle_low": ("village/7", "fence", dict(low=(56, 8), grass=1)),
+    "barricade": ("barricade", "fence", dict(low=(58, 10), grass=1)),
+    "palisade": ("large/5", "fence", dict(high=(78, 12), tall=1, grass=1)),
     "gate_broken": ("gate_open", "lay", dict(tall=1, grass=1)),
     "stake": ("stake", "lay", dict()),
     "fish_rack": ("fishrack", "lay", dict(low=(54, 8))),
@@ -123,7 +126,7 @@ PROPS = {
     "bench": ("bench", "push", dict(low=(50, 8))),
     "cart": ("cart", "push", dict(low=(46, 16), grass=1)),
     "cart_broken": ("cart_broken", "push", dict(low=(48, 18), grass=1)),
-    "canoe": ("large/0", "push", dict(layer="deck")),
+    "canoe": ("large/0", "push", dict(layer="deck", bob=1)),
     "bucket": ("bucket", "push", dict()),
     "sack": ("sack", "push", dict()),
     "chest_shut": ("chest", "push", dict(low=(22, 9))),
@@ -155,19 +158,19 @@ PROPS = {
     "bush_dry": ("bush_dry", "push", dict()),
     "bush_burnt": ("bush_burnt", "push", dict()),
     "shrub_flower": ("wild/3", "push", dict(low=(44, 14), grass=1)),
-    "reeds": ("village/13", "none", dict()),
-    "cattail": ("cattail", "none", dict()),
-    "flowers_blue": ("fl_blue", "push", dict()),
-    "flowers_yellow": ("fl_yellow", "push", dict()),
-    "flowers_white": ("items2/17", "none", dict()),
-    "grass_green": ("grass_green", "none", dict()),
-    "grass_dry": ("grass_dry", "none", dict()),
-    "grass_dead": ("grass_dead", "none", dict()),
-    "grass_tall": ("items2/16", "none", dict()),
-    "grass_brown": ("items2/15", "none", dict()),
-    "fern": ("items2/18", "none", dict()),
+    "reeds": ("village/13", "none", dict(sway=1)),
+    "cattail": ("cattail", "none", dict(sway=1)),
+    "flowers_blue": ("fl_blue", "push", dict(sway=1)),
+    "flowers_yellow": ("fl_yellow", "push", dict(sway=1)),
+    "flowers_white": ("items2/17", "none", dict(sway=1)),
+    "grass_green": ("grass_green", "none", dict(sway=1)),
+    "grass_dry": ("grass_dry", "none", dict(sway=1)),
+    "grass_dead": ("grass_dead", "none", dict(sway=1)),
+    "grass_tall": ("items2/16", "none", dict(sway=1)),
+    "grass_brown": ("items2/15", "none", dict(sway=1)),
+    "fern": ("items2/18", "none", dict(sway=1)),
     "ground_leaf": ("items2/23", "none", dict(layer="flat")),
-    "lily": ("items2/25", "none", dict(layer="deck")),
+    "lily": ("items2/25", "none", dict(layer="deck", bob=1)),
     "mushrooms": ("items2/19", "push", dict()),
     "crop_sparse": ("patch0", "none", dict(layer="flat")),
     "crop_thin": ("patch1", "none", dict(layer="flat")),
@@ -188,7 +191,6 @@ PROPS = {
     "fallen": ("fallen", "lying", dict(grass=1)),
     "old_remains": ("oldremains", "lying", dict(grass=1)),
     "bones": ("battlefield/15", "lying", dict()),
-    "crow": ("crow", "lying", dict()),
 }
 # The villagers, by what they are doing: (source, options). A standing one breathes in two
 # frames: the upper half sinks by a pixel. The walkers bob as they stroll, as in the mock.
@@ -275,6 +277,22 @@ def shadow_lay(canvas, mask):
                 continue
             for x in np.flatnonzero(mask[y]):
                 canvas.put(x + source * 0.52, foot + row)
+    # Light that falls through a net or a hide's lacing is too fine to draw.
+    for reach in (3, 2, 1):
+        shaded = canvas.cells > 0
+        between = shaded[:, : -reach - 1] & shaded[:, reach + 1 :]
+        for step in range(1, reach + 1):
+            gap = canvas.cells[:, step : step - reach - 1]
+            gap[between & (gap == 0)] = CAST
+    contact(canvas, mask, 3)
+
+
+def shadow_fence(canvas, mask):
+    """Close-set stakes: one band below the foot that slides along the light."""
+    foot = mask.shape[0] - 1
+    base = np.flatnonzero(mask[foot - 6 : foot + 1].any(axis=0))
+    for row in range(10):
+        canvas.span(base[0] + 3 + row, base[-1] + min(14, 4 + 2 * row) - max(0, row - 7), foot - 1 + row)
     contact(canvas, mask, 3)
 
 
@@ -355,16 +373,19 @@ def shadow_person(canvas, mask):
 
 RULES = {
     "person": shadow_person,
-    "push": shadow_push, "lay": shadow_lay, "round": shadow_round, "block": shadow_block,
+    "push": shadow_push, "lay": shadow_lay, "fence": shadow_fence, "round": shadow_round, "block": shadow_block,
     "tent": shadow_tent, "tree": shadow_tree, "lying": shadow_lying, "deck": shadow_deck,
 }
 
 
-def cast(rule, sprite, foot_x, shade):
+def cast(rule, sprite, foot_x, shade, flat):
     """The shadow as (image, offset of its top-left corner from the prop's foot)."""
     mask = sprite[..., 3] > 0
     canvas = Canvas(mask.shape)
     RULES[rule](canvas, mask)
+    if flat:  # It lies under the shadow layer, and must not be in its own shadow.
+        pad = canvas.PAD
+        canvas.cells[pad : pad + mask.shape[0], pad : pad + mask.shape[1]][mask] = 0
     rows = np.flatnonzero(canvas.cells.any(axis=1))
     columns = np.flatnonzero(canvas.cells.any(axis=0))
     cut = canvas.cells[rows[0] : rows[-1] + 1, columns[0] : columns[-1] + 1]
@@ -472,7 +493,7 @@ class Looks:
     def __init__(self):
         self.shadows = Page(["shadows"])
 
-    def look(self, page, name, frames, blades, rule, shade):
+    def look(self, page, name, frames, blades, rule, shade, flat=False):
         """Adds one look: `frames` and `blades` map each of the page's styles to its images."""
         first = next(iter(frames.values()))
         height, width = first[0].shape[:2]
@@ -487,7 +508,7 @@ class Looks:
             for suffix, picture, anchor in (
                 ("", sprite, foot[0]), ("|flip", sprite[:, ::-1], width - 1 - foot[0]),
             ):
-                image, offset = cast(rule, picture, anchor, shade)
+                image, offset = cast(rule, picture, anchor, shade, flat)
                 key = f"{name}{suffix}"
                 self.shadows.add(key, {"shadows": image})
                 cast_keys.append((key, offset))
@@ -504,9 +525,20 @@ def drawn_blades(skirt, height, width, colours):
     return index_map
 
 
+def lean(sprite):
+    """A plant in a gust: all but its lower part moves a pixel to the right."""
+    bent = sprite.copy()
+    top = round(sprite.shape[0] * 0.6)
+    bent[:top, 1:] = sprite[:top, :-1]
+    bent[:top, 0] = 0
+    return bent
+
+
 def home_look(looks, page, layout, sources, index, name, source, rule, options):
     keys = [f"{source}~{i}" for i in range(4) if f"{source}~{i}" in layout] or [source]
     frames = {style: [cut(image, layout[key]) for key in keys] for style, image in sources.items()}
+    if options.get("sway"):
+        frames = {style: [*images, lean(images[0])] for style, images in frames.items()}
     blades = None
     if options.get("grass"):
         height, width = frames["home"][0].shape[:2]
@@ -517,26 +549,28 @@ def home_look(looks, page, layout, sources, index, name, source, rule, options):
             index_map = grown if grown is not None else drawn_blades(
                 cut(image, drawn), height, width, SOURCE_BLADES[style])
             blades[style] = with_blades(frames[style][0], index_map, hexes(BLADES[style]))
-    return looks.look(page, name, frames, blades, rule, SHADE["home"])
+    return looks.look(page, name, frames, blades, rule, SHADE["home"],
+                      options.get("layer") == "flat")
 
 
-def war_look(looks, page, layout, image, index, name, source, rule, options):
+def war_look(looks, page, layout, image, name, source, rule, options):
     keys = [f"{source}~{i}" for i in range(4) if f"{source}~{i}" in layout] or [source]
     frames = [cut(image, layout[key]) for key in keys]
+    if options.get("sway"):
+        frames.append(lean(frames[0]))
     blades = None
-    if options.get("grass"):
+    # Only what the mock drew: grown blades look like teeth on bare ash.
+    drawn = options.get("grass") and layout.get(f"sk|{source}|a")
+    if drawn:
         height, width = frames[0].shape[:2]
-        drawn = layout.get(f"sk|{source}|a")
-        if drawn:
-            blade = np.zeros((height + 2, width, 4), np.uint8)
-            blade[:height] = frames[0]
-            skirt = cut(image, drawn)
-            part = blade[height + 2 - skirt.shape[0] :]
-            part[skirt[..., 3] > 0] = skirt[skirt[..., 3] > 0]
-        else:
-            blade = with_blades(frames[0], grow_blades(frames[0], index), hexes(BLADES["war"]))
+        blade = np.zeros((height + 2, width, 4), np.uint8)
+        blade[:height] = frames[0]
+        skirt = cut(image, drawn)
+        part = blade[height + 2 - skirt.shape[0] :]
+        part[skirt[..., 3] > 0] = skirt[skirt[..., 3] > 0]
         blades = {"war": blade}
-    return looks.look(page, f"{name}@war", {"war": frames}, blades, rule, SHADE["war"])
+    return looks.look(page, f"{name}@war", {"war": frames}, blades, rule, SHADE["war"],
+                      options.get("layer") == "flat")
 
 
 def build():
@@ -553,7 +587,7 @@ def build():
         if "smoke" in options or not war_too:
             redraw = None
         else:
-            redraw = war_look(looks, war, war_layout, war_source, index, name, source, rule, options)
+            redraw = war_look(looks, war, war_layout, war_source, name, source, rule, options)
         entries.append((name, look, redraw, options))
     for name, (source, options) in VILLAGERS.items():
         sprite = cut(villagers, people[source])
@@ -574,6 +608,16 @@ def build():
     flat[top : top + wings[1].shape[0], : wings[1].shape[1]] = wings[1]
     look = looks.look(home, "bat", {"home": [wings[0], flat]}, None, "person", None)
     entries.append(("bat", look, None, dict(fps=9, flutter=36)))
+
+    crow = critters.crow(cut(sources["home"], layout["crow"]))
+    faded_crow = critters.crow(cut(sources["faded"], layout["crow"]))
+    war_crow = critters.crow(cut(war_source, war_layout["crow"]))
+    look = looks.look(home, "crow", {"home": crow, "faded": faded_crow}, None, "none", None)
+    redraw = looks.look(war, "crow@war", {"war": war_crow}, None, "none", None)
+    entries.append(("crow", look, redraw, dict(critter="Crow")))
+    for name in critters.HEN_COLOURS:
+        look = looks.look(home, name, {"home": critters.hen(name)}, None, "none", None)
+        entries.append((name, look, None, dict(critter="Hen")))
 
     out = os.path.join(ROOT, "assets", "props")
     os.makedirs(out, exist_ok=True)
@@ -624,6 +668,15 @@ def write_ron(entries, shade_rects):
             fields.append(f"light: (height: {float(height)}, radius: {float(radius)})")
         if "smoke" in options:
             fields.append(f"smoke: {float(options['smoke'])}")
+        if "smolder" in options:
+            fields.append(f"smolder: {float(options['smolder'])}")
+        for option, field in (("sway", "sways"), ("sheds", "sheds")):
+            if options.get(option):
+                fields.append(f"{field}: true")
+        if "critter" in options:
+            fields.append(f"critter: {options['critter']}")
+        if options.get("bob"):
+            fields.append("motion: Bob")
         if "npc" in options:
             fields.append(f"npc: {options['npc']}")
         if "stroll" in options:

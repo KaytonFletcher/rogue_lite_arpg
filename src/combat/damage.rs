@@ -82,9 +82,11 @@ impl Default for Damage {
     }
 }
 
-/// Bright white damage shader at home: linear channels far above 1.0 overexpose the sprite
-/// so a hit flashes it white.
-const DAMAGE_FLASH_COLOR: Color = Color::linear_rgba(255., 255., 255., 0.9);
+/// A warm overexposure: linear channels above 1.0 light the sprite up to pale bone while its
+/// outline and shaded side stay darker.
+const DAMAGE_FLASH_COLOR: Color = Color::linear_rgb(9.0, 6.8, 3.6);
+/// Seconds a hit flashes for, in real time: a [`HitStop`] must not hold the flash.
+const DAMAGE_FLASH_SECONDS: f32 = 0.05;
 
 /// Credits the hits of this hitbox or projectile to `attacker`, for aggro and life steal. Without
 /// it, as for environmental damage, hits name no attacker.
@@ -233,7 +235,7 @@ pub(super) struct DamageFlash(Timer);
 
 impl Default for DamageFlash {
     fn default() -> Self {
-        Self(Timer::from_seconds(0.05, TimerMode::Once))
+        Self(Timer::from_seconds(DAMAGE_FLASH_SECONDS, TimerMode::Once))
     }
 }
 
@@ -241,13 +243,7 @@ pub(super) fn on_damage_dealt_flash(
     damage_dealt: On<DamageDealt>,
     mut commands: Commands,
     mut sprite_query: Query<&mut Sprite>,
-    player: Single<Entity, With<Player>>,
 ) {
-    // Player has iframe animation different from damage flash
-    if damage_dealt.entity == *player {
-        return;
-    }
-
     if let Ok(mut sprite) = sprite_query.get_mut(damage_dealt.entity) {
         commands
             .entity(damage_dealt.entity)
@@ -258,7 +254,7 @@ pub(super) fn on_damage_dealt_flash(
 
 pub(super) fn tick_and_remove_damage_flash(
     mut damage_flash_query: Query<(&mut DamageFlash, &mut Sprite)>,
-    time: Res<Time>,
+    time: Res<Time<Real>>,
 ) {
     damage_flash_query
         .par_iter_mut()
