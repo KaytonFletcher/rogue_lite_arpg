@@ -1,5 +1,7 @@
+use bevy::asset::RenderAssetUsages;
+use bevy::image::ImageSampler;
 use bevy::prelude::*;
-use bevy_firefly::prelude::PointLight2d;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use super::PropMotion;
 use crate::prelude::*;
@@ -13,7 +15,7 @@ pub(super) fn plugin(app: &mut App) {
                 animate_frames,
                 drift_motes,
                 drop_ash,
-                flicker_lights,
+                flicker_glows,
                 move_living,
             )
                 .in_set(VfxSystems::Animate),
@@ -41,23 +43,64 @@ fn animate_frames(time: Res<Time>, mut props: Query<(&Frames, &mut Sprite)>) {
     }
 }
 
-/// Makes a fire's light breathe.
+/// The warm pool of light around a fire. A sprite rather than a light, because it has to show by
+/// day, when the lightmap is already white.
 #[derive(Component)]
-pub(super) struct Flicker {
+pub(super) struct Glow {
     pub(super) phase: f32,
 }
 
-impl Flicker {
-    pub(super) const INTENSITY: f32 = 0.55;
-    /// How sharply the glow fades from its center.
-    pub(super) const FALLOFF: f32 = 1.5;
+/// Opacity of a glow at its center.
+const GLOW_STRENGTH: f32 = 0.20;
+
+/// A soft round falloff, shared by every glow of a map.
+pub(super) fn glow_image() -> Image {
+    const SIDE: u32 = 128;
+    let middle = (SIDE as f32 - 1.0) / 2.0;
+    let mut pixels = Vec::with_capacity((SIDE * SIDE * 4) as usize);
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let out = Vec2::new(x as f32 - middle, y as f32 - middle).length() / middle;
+            // The mock world's gradient stops.
+            let strength = if out < 0.35 {
+                1.0.lerp(0.55, out / 0.35)
+            } else if out < 0.7 {
+                0.55.lerp(0.16, (out - 0.35) / 0.35)
+            } else {
+                0.16.lerp(0.0, ((out - 0.7) / 0.3).min(1.0))
+            };
+            pixels.extend([255, 255, 255, (strength * 255.0) as u8]);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width: SIDE,
+            height: SIDE,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        pixels,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    image.sampler = ImageSampler::linear();
+    image
 }
 
-fn flicker_lights(time: Res<Time>, mut lights: Query<(&Flicker, &mut PointLight2d)>) {
+pub(super) fn glow_sprite(image: Handle<Image>, radius: f32) -> Sprite {
+    Sprite {
+        image,
+        custom_size: Some(Vec2::splat(radius * 2.0)),
+        color: Color::srgba_u8(255, 170, 80, 0),
+        ..default()
+    }
+}
+
+fn flicker_glows(time: Res<Time>, mut glows: Query<(&Glow, &mut Sprite)>) {
     let seconds = time.elapsed_secs();
-    for (flicker, mut light) in &mut lights {
-        let waver = 0.10 * (seconds * 9.0 + flicker.phase).sin() + 0.06 * (seconds * 23.0).sin();
-        light.intensity = Flicker::INTENSITY * (1.0 + waver);
+    for (glow, mut sprite) in &mut glows {
+        let waver = 0.10 * (seconds * 9.0 + glow.phase).sin() + 0.06 * (seconds * 23.0).sin();
+        sprite.color.set_alpha(GLOW_STRENGTH * (1.0 + waver));
     }
 }
 

@@ -5,7 +5,9 @@ use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use super::life::{Flicker, Frames, Moving, Occluder, PlumeKind, fall_ash, plume};
+use super::life::{
+    Frames, Glow, Moving, Occluder, PlumeKind, fall_ash, glow_image, glow_sprite, plume,
+};
 use super::{PropArt, PropCatalog, PropLayer, PropPlacement, PropShadow, PropSpec, Solid};
 use crate::prelude::*;
 use crate::world::map::blueprint::PlacementKind;
@@ -17,6 +19,8 @@ use crate::world::map::tiles::{TileGrid, TileKind};
 const FLAT_Z: f32 = 1.0;
 const SHADOW_Z: f32 = 1.1;
 const DECK_Z: f32 = 1.2;
+/// Firelight lies over everything that stands on the ground.
+const GLOW_Z: f32 = 7.0;
 
 /// Side of one baked shadow image, in pixels.
 const SHADOW_CHUNK: i32 = 512;
@@ -54,7 +58,9 @@ pub(in crate::world::map) fn spawn_props(
         ));
     }
 
+    let glow = images.add(glow_image());
     let mut stage = PropStage {
+        glow,
         commands: &mut commands,
         assets: &assets,
         catalog,
@@ -90,6 +96,7 @@ pub(in crate::world::map) fn spawn_props(
 
 /// What every prop of a map is spawned with.
 struct PropStage<'a, 'w, 's> {
+    glow: Handle<Image>,
     commands: &'a mut Commands<'w, 's>,
     assets: &'a PropAssets,
     catalog: &'a PropCatalog,
@@ -188,18 +195,10 @@ impl PropStage<'_, '_, '_> {
         }
         if let Some(light) = spec.light {
             let position = from_center(light.height);
-            let glow = self
-                .commands
-                .spawn_scene(point_light(
-                    Color::srgb_u8(255, 170, 80),
-                    Flicker::INTENSITY,
-                    light.radius,
-                    Flicker::FALLOFF,
-                ))
-                .id();
-            self.commands.entity(glow).insert((
-                Transform::from_translation(position.extend(0.0)),
-                Flicker { phase },
+            self.commands.spawn((
+                Glow { phase },
+                glow_sprite(self.glow.clone(), light.radius),
+                Transform::from_translation(position.extend(GLOW_Z - z)),
                 ChildOf(prop),
             ));
             if look.frames.len() > 1 {

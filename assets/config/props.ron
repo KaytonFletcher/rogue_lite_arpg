@@ -64,7 +64,7 @@
         "ember_tree": (
             look: (frames: [(493, 152, 38, 80)], foot: (19, 79), shadow: (rect: (613, 626, 46, 13), offset: (-5, -7)), shadow_flipped: (rect: (660, 626, 46, 13), offset: (-18, -7))),
             war: (frames: [(888, 0, 43, 79)], foot: (21, 78), shadow: (rect: (893, 610, 57, 14), offset: (-17, -8)), shadow_flipped: (rect: (951, 610, 57, 14), offset: (-19, -8))),
-            tall: true, solid: High((22, 9)), light: (height: 24.0, radius: 90.0),
+            tall: true, solid: High((22, 9)), light: (height: 24.0, radius: 28.0),
         ),
         "thicket": (
             look: (frames: [(311, 152, 118, 91)], on_grass: (192, 152, 118, 93), foot: (59, 90), shadow: (rect: (692, 0, 126, 52), offset: (-59, -44)), shadow_flipped: (rect: (819, 0, 124, 52), offset: (-58, -44))),
@@ -354,7 +354,7 @@
         "lantern": (
             look: (frames: [(329, 537, 11, 21)], foot: (5, 20), shadow: (rect: (729, 655, 14, 10), offset: (-5, -5)), shadow_flipped: (rect: (744, 655, 14, 10), offset: (-5, -5))),
             war: (frames: [(99, 443, 10, 19)], foot: (5, 18), shadow: (rect: (62, 677, 13, 8), offset: (-5, -4)), shadow_flipped: (rect: (76, 677, 13, 8), offset: (-4, -4))),
-            light: (height: 6.0, radius: 70.0),
+            light: (height: 6.0, radius: 24.0),
         ),
         "faggot": (
             look: (frames: [(256, 537, 25, 21)], on_grass: (138, 537, 25, 23), foot: (12, 20), shadow: (rect: (186, 626, 27, 14), offset: (-12, -11)), shadow_flipped: (rect: (214, 626, 27, 14), offset: (-12, -11))),
@@ -393,17 +393,17 @@
         "hearth": (
             look: (frames: [(733, 371, 57, 44), (791, 371, 57, 44), (849, 371, 57, 44), (907, 371, 57, 44)], foot: (28, 43), shadow: (rect: (355, 422, 61, 26), offset: (-28, -18)), shadow_flipped: (rect: (417, 422, 61, 26), offset: (-28, -18))),
             war: (frames: [(0, 380, 57, 34), (58, 380, 57, 34), (116, 380, 57, 34), (174, 380, 57, 34)], foot: (28, 33), shadow: (rect: (338, 449, 60, 23), offset: (-28, -15)), shadow_flipped: (rect: (399, 449, 59, 23), offset: (-28, -15))),
-            fps: 7.0, solid: Low((48, 24)), light: (height: 14.0, radius: 190.0),
+            fps: 7.0, solid: Low((48, 24)), light: (height: 14.0, radius: 90.0),
         ),
         "cook_fire": (
             look: (frames: [(178, 316, 60, 52), (239, 316, 60, 52), (300, 316, 60, 52), (361, 316, 60, 52)], foot: (30, 51), shadow: (rect: (506, 575, 75, 16), offset: (-21, -2)), shadow_flipped: (rect: (732, 575, 73, 16), offset: (-20, -2))),
             war: (frames: [(687, 220, 60, 52), (748, 220, 60, 52), (809, 220, 60, 52), (870, 220, 60, 52)], foot: (30, 51), shadow: (rect: (582, 575, 75, 16), offset: (-21, -2)), shadow_flipped: (rect: (658, 575, 73, 16), offset: (-20, -2))),
-            fps: 7.0, solid: Low((48, 10)), light: (height: 8.0, radius: 110.0),
+            fps: 7.0, solid: Low((48, 10)), light: (height: 8.0, radius: 46.0),
         ),
         "brazier": (
             look: (frames: [(619, 254, 36, 55), (656, 254, 36, 55), (693, 254, 36, 55), (730, 254, 36, 55)], foot: (18, 54), shadow: (rect: (704, 537, 45, 18), offset: (-18, -10)), shadow_flipped: (rect: (750, 537, 45, 18), offset: (-17, -10))),
             war: (frames: [(0, 220, 34, 60), (35, 220, 34, 60), (70, 220, 34, 60), (105, 220, 34, 60)], foot: (17, 59), shadow: (rect: (144, 156, 42, 45), offset: (-17, -37)), shadow_flipped: (rect: (187, 156, 42, 45), offset: (-16, -37))),
-            fps: 7.0, solid: Low((20, 9)), light: (height: 44.0, radius: 170.0),
+            fps: 7.0, solid: Low((20, 9)), light: (height: 44.0, radius: 74.0),
         ),
         "bush": (
             look: (frames: [(559, 507, 27, 25)], on_grass: (315, 507, 27, 27), foot: (13, 24), shadow: (rect: (424, 517, 29, 19), offset: (-13, -13)), shadow_flipped: (rect: (392, 517, 31, 19), offset: (-13, -13))),

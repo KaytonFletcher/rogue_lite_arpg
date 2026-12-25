@@ -71,7 +71,7 @@ PROPS = {
     "oak": ("oak", "tree", dict(high=(48, 14), tall=1)),
     "slim_tree": ("slim", "tree", dict(high=(18, 9), tall=1)),
     "dead_tree": ("large/10", "tree", dict(high=(18, 9), tall=1)),
-    "ember_tree": ("large/11", "tree", dict(high=(22, 9), tall=1, light=(24, 90))),
+    "ember_tree": ("large/11", "tree", dict(high=(22, 9), tall=1, light=(24, 28))),
     "thicket": ("thicket", "push", dict(high=(92, 26), tall=1, grass=1)),
     # Rock and wood
     "boulders": ("large/13", "push", dict(high=(66, 24), tall=1, grass=1)),
@@ -134,7 +134,7 @@ PROPS = {
     "fish_trap": ("fishtrap", "push", dict()),
     "net": ("net", "push", dict()),
     "mooring": ("mooring", "push", dict(low=(12, 7))),
-    "lantern": ("items2/14", "push", dict(light=(6, 70))),
+    "lantern": ("items2/14", "push", dict(light=(6, 24))),
     "faggot": ("faggot", "push", dict(grass=1)),
     "wood_chips": ("woodchips", "push", dict()),
     "bowls": ("bowls", "lying", dict()),
@@ -144,9 +144,9 @@ PROPS = {
     "blanket": ("blanket", "lying", dict(layer="flat")),
     "cloth": ("cloth", "lying", dict(layer="flat")),
     # Fires
-    "hearth": ("village/0", "push", dict(low=(48, 24), light=(14, 190), fps=7)),
-    "cook_fire": ("village/9", "lay", dict(low=(48, 10), light=(8, 110), fps=7)),
-    "brazier": ("battlefield/5", "push", dict(low=(20, 9), light=(44, 170), fps=7)),
+    "hearth": ("village/0", "push", dict(low=(48, 24), light=(14, 90), fps=7)),
+    "cook_fire": ("village/9", "lay", dict(low=(48, 10), light=(8, 46), fps=7)),
+    "brazier": ("battlefield/5", "push", dict(low=(20, 9), light=(44, 74), fps=7)),
     # Plants
     "bush": ("bush1", "push", dict(grass=1)),
     "bush_round": ("bush2", "push", dict(grass=1)),
