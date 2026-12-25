@@ -8,7 +8,7 @@ The game paints a map's ground once, at load, from these files (`src/world/map/g
   sampled by map position, so nothing in them is ever cut at a tile line.
 - Edge sheets (`grass_edge`, `mud_edge`, `stone_edge`, `shore_edge`, `depth_edge`): 32x32
   tiles of 32px, one piece per shape a border can take through a dual-grid tile.
-- `keys.png`: one pixel per fill, in the order of FILLS, then the colour of river glints. An edge-sheet pixel of a key colour
+- `keys.png`: one pixel per fill, in the order of FILLS, then the colours of river glints and cart ruts. An edge-sheet pixel of a key colour
   means "show that fill here"; any other opaque pixel is painted as drawn. Because a key is
   the fill's own main colour, the sheets also read as ordinary tiles in an image editor, and
   a sheet with no key pixels at all still works.
@@ -20,7 +20,7 @@ offset (3). So a sheet holds 12 corner masks x 9 x 9 pieces plus the 2 saddles, 
 come out as slanted curves instead of steps. `piece_index` has the order.
 
 Every set shares the same shapes: sheets are drawn as (ramp, step) roles and coloured last.
-Only the marks on the grass differ, see ROUGH_SETS.
+Only the marks on the grass differ, see OWN_FILLS.
 
 Stone is drawn over the grass, and its gaps are clear, so turf shows between the slabs.
 """
@@ -58,7 +58,7 @@ def ramp_roles(*pairs):
     return np.array([role(name, i) for name, first, last in pairs for i in range(first, last + 1)])
 
 
-FILLS = ["dirt", "grass", "mud", "stone", "silt", "water0", "water1", "water2", "water3"]
+FILLS = ["dirt", "grass", "mud", "stone", "silt", "water0", "water1", "water2", "water3", "pit"]
 KEY = {
     "dirt": role("dirt", 5),
     "grass": role("grass", 3),
@@ -69,10 +69,13 @@ KEY = {
     "water1": role("water", 5),
     "water2": role("water", 3),
     "water3": role("water", 1),
+    "pit": role("rift", 0),
 }
 
-# Sets whose grass is open country rather than village turf.
-ROUGH_SETS = ("moor",)
+# Fills a set draws in its own way; everything else is one drawing in each set's colours.
+OWN_FILLS = {"moor": {"grass": "grass_rough"}, "moor_olive": {"grass": "grass_rough"},
+             "ash": {"grass": "grass_ash"}}
+SHIPPED = ("village", "moor", "ash")
 
 # --- wrapping noise -----------------------------------------------------------------------
 
@@ -183,6 +186,9 @@ def grass_fill(rng, size=512, rough=False):
     g = ramp_roles(("grass", 0, 6))
     tone = drifted(rng, fractal(rng, size, 6, 4, 0.6), 60)
     picture = despeckle(bands(mosaic(rng, tone, 7), g[[1, 2, 2, 3, 3, 3, 4, 4, 5]], 0.98), 5)
+    # Broad patches of darker sward.
+    sward = mosaic(rng, drifted(rng, fractal(rng, size, 3, 4, 0.5), 40), 8)
+    picture = np.where((sward > np.quantile(sward, 0.72)) & (picture > g[0]), picture - 1, picture)
     # A few faint lobes one step up, like light falling between clouds.
     glow = mosaic(rng, fractal(rng, size, 9, 2), 6)
     picture = np.where((glow > 0.55) & (picture < g[5]), picture + 1, picture)
@@ -227,12 +233,48 @@ def rough_grass(rng, picture, g):
         length = int(rng.integers(2, 5))
         tone = straw[1] if rng.random() < 0.75 else straw[2]
         stamp(picture, y, x, [(-i, i // 2, tone) for i in range(length)] + [(1, 0, t[2])])
-    for y, x in drift_points(rng, size, 60, 7, 0.1):  # field stones
+    for y, x in drift_points(rng, size, 34, 7, 0.1):  # field stones
         wide = int(rng.integers(2, 6))
         stamp(picture, y, x, [(0, i, s[5]) for i in range(1, wide)]
               + [(1, i, s[4]) for i in range(wide + 1)]
               + [(2, i, s[2]) for i in range(1, wide + 1)]
               + [(3, i, t[0]) for i in range(1, wide + 2)])
+
+
+def ash_fill(rng, size=512):
+    """Settled ash: flat pale tones in wide drifts, hard-edged darker patches of every size."""
+    g = ramp_roles(("grass", 0, 6))
+    tone = drifted(rng, fractal(rng, size, 5, 3, 0.5), 50)
+    picture = despeckle(bands(mosaic(rng, tone, 8), g[[2, 2, 3, 3, 3, 3, 4, 4, 5]]), 5)
+    # Whole stretches where the wind took the pale top off, down to the darker layer.
+    bare = mosaic(rng, drifted(rng, fractal(rng, size, 4, 4, 0.55), 40), 5)
+    picture = np.where(bare > np.quantile(bare, 0.80), g[1], picture)
+    picture = np.where(bare > np.quantile(bare, 0.92), g[0], picture)
+    for cells, share, step in ((14, 0.93, 0), (22, 0.95, 1), (17, 0.96, 5)):
+        patch = mosaic(rng, fractal(rng, size, cells, 3, 0.45), 3)
+        picture = np.where(patch > np.quantile(patch, share), g[step], picture)
+    picture = despeckle(picture, 3)
+    t, f = ramp_roles(("tuft", 0, 2)), ramp_roles(("flower", 0, 2))
+    for y, x in drift_points(rng, size, 130, 8, -0.1):  # flecks and scratches
+        stamp(picture, y, x, [[(0, 0, g[0]), (0, 2, g[0]), (1, 1, g[0]), (1, 3, g[0])],
+                              [(0, 0, g[1]), (0, 1, g[1]), (1, 1, g[1])],
+                              [(-i, i, g[5]) for i in range(int(rng.integers(3, 7)))],
+                              [(0, 0, f[2])]][rng.integers(4)])
+    for y, x in drift_points(rng, size, 16, 6, 0.1):  # what is left of the green
+        r = rng.uniform(1.5, 3.6)
+        stamp(picture, y, x, [(dy, dx, t[1] if dy < r * 0.4 else t[0]) for dy in range(-4, 5)
+                              for dx in range(-4, 5) if np.hypot(dy, dx * 0.8) < r])
+    return picture
+
+
+def splotch_mask(rng, size=512):
+    """How early ash takes each spot, as rank 0..255: a share `a` of the picture is below `a`.
+    Splotches of every size, with ragged little edges."""
+    field = (fractal(rng, size, 9, 2, 0.6) + fractal(rng, size, 24, 2, 0.6) * 0.75
+             + fractal(rng, size, 60, 1) * 0.22)
+    field = mosaic(rng, field, 2.6)
+    order = np.argsort(np.argsort(field.ravel(), kind="stable")).reshape(field.shape)
+    return (order * 256 // order.size).astype(np.uint8)
 
 
 def dirt_fill(rng, size=512):
@@ -760,12 +802,79 @@ def depth_piece(rng, crossings, inside_points):
     return canvas
 
 
+def torn_line(rng, count, reach):
+    """One offset per column: sharp uneven teeth, flat stretches between them."""
+    line = np.zeros(count)
+    at = 0
+    while at < count:
+        wide = int(rng.integers(3, 9))
+        peak = rng.uniform(0.25, 1.0) * reach * (rng.random() < 0.75)
+        lean = rng.uniform(0.2, 0.8)
+        t = (np.arange(wide) + 0.5) / wide
+        line[at:at + wide] = (np.minimum(t / lean, (1 - t) / (1 - lean)) * peak)[:count - at]
+        at += wide
+    return line
+
+
+def pit_piece(rng, crossings, inside_points):
+    canvas = np.zeros_like(XX, int)
+    dist = np.full_like(XX, -99)
+    ny = np.zeros_like(XX)
+    for (first, last), inside in zip(crossings, inside_points):
+        line = curve(first, first.shift + (first.offset - 1) * JITTER,
+                     last, last.shift + (last.offset - 1) * JITTER)
+        d, near = signed_distance(line, inside)
+        tangent = np.gradient(line, axis=0)
+        flat = np.abs(tangent[:, 0]) / np.hypot(*tangent.T)  # 1 where the rim runs level
+        below = np.sign(inside[1] - line[near][..., 1])  # the hole lies below the rim
+        ny = np.where(d > dist, flat[near] * below, ny)
+        dist = np.maximum(dist, d)
+    size = T + 2 * PAD
+    # The far rim is torn upward in long slits; the near rim keeps short teeth.
+    far, close = torn_line(rng, size, 10), torn_line(rng, size, 5)
+    side = torn_line(rng, size, 6)
+    reach = np.where(ny > 0.35, far[None, :], np.where(ny < -0.35, close[None, :], side[:, None]))
+    hole = dist + (reach - 2 + own_noise(rng, 4) * 5) * WINDOW > 0
+    lip = ndimage.binary_dilation(hole, iterations=1) & ~hole
+    outer = ndimage.binary_dilation(hole, iterations=2) & ~hole & ~lip
+    g, r = ramp_roles(("grass", 0, 6)), ramp_roles(("rift", 0, 6))
+    canvas[outer] = g[1]
+    canvas[lip] = g[6]
+    canvas[shifted(hole, 1, 0) & lip] = g[0]  # under the near rim's own edge
+    canvas[hole] = KEY["pit"]
+    # Earth wall under the far rim, darker the deeper, in uneven columns.
+    drop = np.zeros_like(XX, int)
+    for y in range(1, size):
+        drop[y] = np.where(hole[y], np.where(hole[y - 1], drop[y - 1] + 1, 1), 0)
+    drop[0] = 99
+    top_open = ~hole[0]
+    started = np.cumsum(~hole, axis=0) > 0
+    column = np.repeat(rng.uniform(0.6, 1.5, size), rng.integers(1, 5, size))[:size]
+    depth = drop / column[None, :]
+    wall = hole & started & (drop > 0) & (ny > -0.2)
+    for limit, step in ((10, 1), (7, 2), (4.4, 3), (1.9, 4)):
+        canvas[wall & (depth < limit)] = r[step]
+    del top_open
+    # A few living blades cling to the wall.
+    ys, xs = np.nonzero(wall & (drop > 2) & (drop < 9) & (WINDOW > 0.6))
+    if len(ys) and rng.random() < 0.3:
+        pick = rng.integers(len(ys))
+        lean = rng.choice([-1, 1])
+        for i in range(int(rng.integers(3, 8))):
+            y, x = ys[pick] + i // 2 + i // 3, xs[pick] + lean * i
+            if 0 <= y < size - 1 and 0 <= x < size - 1 and hole[y, x]:
+                canvas[y, x] = r[6 if i % 3 else 5]
+                canvas[y + 1, x] = r[5]
+    return canvas
+
+
 PAINTERS = {
     "grass_edge": (grass_piece, 11),
     "mud_edge": (mud_piece, 23),
     "stone_edge": (stone_piece, 37),
     "shore_edge": (shore_piece, 51),  # inside = land
     "depth_edge": (depth_piece, 67),
+    "pit_edge": (pit_piece, 83),
 }
 
 
@@ -854,10 +963,12 @@ def roles():
         "water2": water_fill(rng(108), 2, 3),
         "water3": water_fill(rng(109), 0, 1),
     }
+    pictures["pit"] = np.full((T, T), KEY["pit"])
     pictures["grass_rough"] = grass_fill(rng(102), rough=True)
+    pictures["grass_ash"] = ash_fill(rng(110))
     for name in PAINTERS:
         pictures[name] = edge_sheet(name)
-    pictures["keys"] = np.array([[KEY[name] for name in FILLS] + [role("foam", 2)]])
+    pictures["keys"] = np.array([[KEY[name] for name in FILLS] + [role("foam", 2), role("dirt", 1)]])
     return pictures
 
 
@@ -867,13 +978,17 @@ def main():
     parser.add_argument("--out", default=OUT)
     args = parser.parse_args()
     pictures = roles()
-    for set_name in args.set or list(SETS):
-        own = {name: picture for name, picture in pictures.items() if name != "grass_rough"}
-        if set_name in ROUGH_SETS:
-            own["grass"] = pictures["grass_rough"]
+    for set_name in args.set or SHIPPED:
+        own = {name: picture for name, picture in pictures.items()
+               if not name.startswith("grass_") or name == "grass_edge"}
+        for name, drawing in OWN_FILLS.get(set_name, {}).items():
+            own[name] = pictures[drawing]
         for name, picture in own.items():
             save(colour(picture, set_name), os.path.join(args.out, set_name, f"{name}.png"))
         print("wrote", os.path.join(args.out, set_name))
+    if not args.set or "ash" in args.set:
+        mask = Image.fromarray(splotch_mask(np.random.default_rng(111)), "L")
+        mask.save(os.path.join(args.out, "ash", "spread_mask.png"), optimize=True)
 
 
 if __name__ == "__main__":

@@ -6,6 +6,7 @@ Hard rules (a failure exits non-zero, so CI can gate on it):
 - every opaque pixel is on the file's palette: the 81 style-guide colours, or, for ground
   sheets in tilesets/ground/<set>/, that set's own colours (at most 96, see palette.py)
 - alpha is 0 or 255
+- a *_mask.png is plain 8-bit gray (data, not art)
 - no upscaled "mixels": art is at native resolution (if most colour runs have even
   length, the image was probably scaled 2x)
 
@@ -75,7 +76,16 @@ def background_mask(rgba):
     return opaque
 
 
+def audit_mask(path):
+    """A *_mask.png is data the ground painter reads, never drawn: it only has to be gray."""
+    mode = Image.open(path).mode
+    errors = [] if mode == "L" else [f"a mask must be 8-bit gray, this is {mode}"]
+    return {"file": path, "size": "mask", "errors": errors}, np.zeros((1, 1), bool)
+
+
 def audit(path, frame=None):
+    if path.endswith("_mask.png"):
+        return audit_mask(path)
     rgba = np.array(Image.open(path).convert("RGBA"))
     rgb, alpha = rgba[..., :3], rgba[..., 3]
     opaque = alpha > 0

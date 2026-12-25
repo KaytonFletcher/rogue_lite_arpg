@@ -47,10 +47,11 @@ def srgb_to_oklab(rgb):
 
 # --- ground sets --------------------------------------------------------------------------
 #
-# The ground of each zone has its own colours, at most SET_SIZE of them. The village ramps
-# were sampled from the approved mock world (option NC, village end). Other zones are the
-# same ramps turned to a new hue at the same lightness and matched saturation, so a zone
-# never reads as the village with the lights down.
+# The ground of each zone has its own colours, at most SET_SIZE of them, sampled from the
+# approved mock world (option NC). Every set has the same ramps with the same step counts, so
+# one drawing serves them all. A zone the mock doesn't show can take the village's ramps turned
+# to a new hue at the same lightness and matched saturation (`turn_hue`), so that it never
+# reads as the village with the lights down.
 
 SET_SIZE = 96
 
@@ -68,11 +69,39 @@ VILLAGE = {
     "shallow": "2c3230 303431 363732",
     "foam": "384342 424846 4f6063 6b8086",
     "stone": "211d1a 2d2926 38342f 403b36 48433d 504b45 5a554f 67625c",
-    "ink": "000000",
+    "rift": "000000 070b10 0e131a 171d25 232a32 45563a 5c6e46",
 }
 
+# The moor by the river, sampled further along the same mock: the green has tired, the earth
+# is the village's.
+MOOR = VILLAGE | {
+    "grass": "3c4739 3f4a3b 424f3c 44513f 465340 485142 4d5a49",
+    "tuft": "2a362c 30402e 37433a",
+    "flower": "5a6847 7a8050 98985a",
+    "stone": "202325 2c3032 383d3f 42484a 4b5153 545a5c 60676a 6d7477",
+}
+
+# War ground: ash over everything. Where a zone's ash rises, the painter moves from the zone's
+# own colours to these.
+ASH = MOOR | {
+    "grass": "585d60 5e6365 6b7172 707677 757b7c 787e7f 7d8384",
+    "tuft": "30382f 3f4a3b 495447",
+    "flower": "4b5356 7a8081 8a9091",
+    "dirt": "3d3e3f 454646 494b4c 4f5151 515354 535556 555758 595c5d 5f6263",
+    "loam": "4a4a49 515150 575756",
+    "straw": "42474a 6b7172 7a8081",
+    "mud": "27292b 2f3133 383a3b 414344 4d5255 636a6e",
+    "silt": "30363a 3d4449 464d50 4c5254 545a5b 5a6061 5f6567 666c6d 6f7576 7a8081",
+    "bank": "1c2125 262c30 31373b 3f464a",
+    "water": "060d0a 09120e 0d1612 111a16 131c17 18211d 1c2521 212a27 242d2a 28312e",
+    "shallow": "2d3434 353c3c 3e4546",
+    "foam": "3c4644 4a5354 5a6466 727c7e",
+}
+
+# The olive moor of the third tile build: same lightness, new hue. Not shipped; build it with
+# `build_ground.py --set moor_olive`.
 # Ramp: (hue in degrees, chroma scale) in OKLCh; hue None keeps the ramp as it is.
-MOOR_TURN = {
+OLIVE_TURN = {
     "grass": (109, 1.0),
     "tuft": (112, 1.0),
     "flower": (330, 0.6),
@@ -86,7 +115,7 @@ MOOR_TURN = {
     "shallow": (100, 1.0),
     "foam": (220, 1.0),
     "stone": (245, 0.5),
-    "ink": (None, 1.0),
+    "rift": (None, 1.0),
 }
 
 
@@ -136,19 +165,23 @@ def turn_hue(colour, hue, scale):
     return tuple(int(round(min(max(v, 0), 1) * 255)) for v in rgb01)
 
 
-def _village():
-    return {name: [rgb(h) for h in ramp.split()] for name, ramp in VILLAGE.items()}
+def _ramps(ramps):
+    return {name: [rgb(h) for h in ramp.split()] for name, ramp in ramps.items()}
 
 
-def _turned(turns):
-    ramps = {}
-    for name, ramp in _village().items():
+def _turned(ramps, turns):
+    turned = {}
+    for name, ramp in ramps.items():
         hue, scale = turns[name]
-        ramps[name] = ramp if hue is None else [turn_hue(col, hue, scale) for col in ramp]
-    return ramps
+        turned[name] = ramp if hue is None else [turn_hue(col, hue, scale) for col in ramp]
+    return turned
 
 
-SETS = {"village": _village(), "moor": _turned(MOOR_TURN)}
+SETS = {"village": _ramps(VILLAGE), "moor": _ramps(MOOR), "ash": _ramps(ASH)}
+SETS["moor_olive"] = _turned(SETS["village"], OLIVE_TURN)
+for _name, _set in SETS.items():
+    assert [len(r) for r in _set.values()] == [len(r) for r in SETS["village"].values()], (
+        f"{_name} must have the village's ramps, step for step")
 for _name, _ramps in SETS.items():
     assert sum(len(r) for r in _ramps.values()) <= SET_SIZE, f"{_name} set is over {SET_SIZE}"
 
