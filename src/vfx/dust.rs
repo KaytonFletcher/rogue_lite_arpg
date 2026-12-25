@@ -17,6 +17,8 @@ const HALF_STANCE: f32 = 3.0;
 const STIRRING_SPEED: f32 = 40.0;
 /// Turning on the spot at this speed skids.
 const SKID_SPEED: f32 = 95.0;
+/// Seconds within which a turn back is a skid rather than a stop and a new start.
+const SKID_SECONDS: f32 = 0.12;
 /// Farther than this in one frame is a jump to another place, not a step.
 const LEAP: f32 = 24.0;
 
@@ -28,9 +30,9 @@ pub fn dust_colors(footing: Footing) -> &'static [Color] {
         Color::srgb_u32(0x49_3326),
     ];
     const ASH: &[Color] = &[
-        Color::srgb_u32(0xAE_B5BD),
         Color::srgb_u32(0x80_8790),
         Color::srgb_u32(0x80_8790),
+        Color::srgb_u32(0x55_5B64),
     ];
     const SOD: &[Color] = &[
         Color::srgb_u32(0x64_4B3A),
@@ -118,8 +120,9 @@ pub(super) fn kick_up_dust(
 pub struct Steps {
     last: Option<Vec2>,
     walked: f32,
-    /// Which way it was going, by speed.
-    velocity: Vec2,
+    /// Its velocity when it last ran, and how long ago that was.
+    run: Vec2,
+    since_run: f32,
     on_left_foot: bool,
 }
 
@@ -144,13 +147,17 @@ impl Steps {
         }
         let velocity = moved / delta_secs;
         let speed = velocity.length();
-        let before = std::mem::replace(&mut self.velocity, velocity);
+        self.since_run += delta_secs;
+        if speed > SKID_SPEED {
+            let before = std::mem::replace(&mut self.run, velocity);
+            let since = std::mem::take(&mut self.since_run);
+            if since < SKID_SECONDS && before.dot(velocity) < 0.0 {
+                self.walked = 0.0;
+                return Stir::Skid(before);
+            }
+        }
         if speed < STIRRING_SPEED {
             return Stir::Nothing;
-        }
-        if before.length() > SKID_SPEED && speed > SKID_SPEED && before.dot(velocity) < 0.0 {
-            self.walked = 0.0;
-            return Stir::Skid(before);
         }
         self.walked += moved.length();
         if self.walked < STRIDE {
@@ -225,6 +232,8 @@ mod tests {
     fn turning_back_at_speed_skids_and_a_jump_does_not() {
         let mut steps = Steps::default();
         steps.follow(Vec2::ZERO, FRAME);
+        steps.follow(Vec2::new(2.0, 0.0), FRAME);
+        // The turn itself takes a frame in which it hardly moves.
         steps.follow(Vec2::new(2.0, 0.0), FRAME);
         assert_eq!(
             steps.follow(Vec2::ZERO, FRAME),
