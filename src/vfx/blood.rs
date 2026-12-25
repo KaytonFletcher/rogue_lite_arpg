@@ -288,6 +288,8 @@ const SMEAR_COLUMN: usize = 8;
 const FLESH_COLUMNS: [usize; 2] = [12, 13];
 const CLOTH_COLUMNS: [usize; 2] = [14, 15];
 const STAIN_COLUMNS: usize = 16;
+/// Rows for each [`Filling`]: fresh, settled and dry.
+const STAIN_STATES: usize = 3;
 /// A drop landing faster than this smears.
 const SMEAR_SPEED: f32 = 80.0;
 
@@ -332,8 +334,8 @@ pub(super) fn leave_stains(
     sprites: Res<SpriteAssets>,
     sprite_layouts: Res<SpriteSheetLayouts>,
 ) {
-    /// Times of drying, spread out so that a splash doesn't turn dark all at once.
-    static DRIES: [[f32; 1]; 4] = [[9.0], [12.0], [15.0], [19.0]];
+    /// Times of settling and drying, spread out so that a splash doesn't turn dark all at once.
+    static DRIES: [[f32; 2]; 4] = [[1.2, 9.0], [1.8, 12.0], [2.3, 15.0], [2.9, 19.0]];
     let mut rng = rand::rng();
     for landed in particles.landed.drain(..) {
         if !ground.takes_stains(landed.place) {
@@ -342,7 +344,7 @@ pub(super) fn leave_stains(
         let slot = stains.next;
         stains.next = (slot + 1) % MOST_STAINS;
         let column = stain_column(&landed, &mut rng);
-        let index = landed.filling as usize * 2 * STAIN_COLUMNS + column;
+        let index = (landed.filling as usize * STAIN_STATES) * STAIN_COLUMNS + column;
         // Like stains lie next to each other in depth, so they are drawn in one go.
         let z = STAIN_Z + column as f32 * 0.005 + slot as f32 * 2e-6;
         let stain = (
@@ -378,11 +380,12 @@ pub(super) fn forget_stains(mut stains: ResMut<Stains>) {
 }
 
 /// Seconds after a body lands at which its pool grows, and then dries.
-static POOL_STEPS: [f32; 6] = [0.35, 0.9, 1.7, 2.9, 16.0, 26.0];
+static POOL_STEPS: [f32; 6] = [0.3, 0.8, 1.6, 2.8, 16.0, 26.0];
 const POOL_COLUMNS: usize = 7;
 const POOL_SHAPES: usize = 4;
 /// Half the size of a pool; near water it stays smaller than that.
-const POOL_REACH: Vec2 = Vec2::new(24.0, 10.0);
+const POOL_REACH: Vec2 = Vec2::new(34.0, 17.0);
+const POOL_ASIDE: Vec2 = Vec2::new(9.0, -5.0);
 
 /// What runs out from under a body whose trunk lies at `trunk`.
 fn pool(
@@ -403,6 +406,8 @@ fn pool(
         &POOL_STEPS[..1]
     };
     let shape = rng.random_range(0..POOL_SHAPES);
+    // It runs out to one side, where it shows.
+    let aside = if rng.random() { 1.0 } else { -1.0 };
     let mut sprite = Sprite::from_atlas_image(
         sprites.pools.clone(),
         TextureAtlas {
@@ -414,8 +419,7 @@ fn pool(
     (
         Name::new("Pool"),
         sprite,
-        // A little further down than the body, where it shows.
-        Transform::from_translation((trunk - Vec2::new(0.0, 3.0)).round().extend(POOL_Z)),
+        Transform::from_translation((trunk + POOL_ASIDE * Vec2::new(aside, 1.0)).round().extend(POOL_Z)),
         Wet {
             age: 0.0,
             steps,

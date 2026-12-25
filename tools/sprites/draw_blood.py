@@ -3,8 +3,8 @@
 python3 tools/sprites/draw_blood.py assets [--preview OUT.png]
 
 - vfx/stains.png: marks on the ground. 16px cells; across: 4 drops, 4 splats, 4 smears (flying
-  right, up right, up, up left), 4 scraps torn off someone. Down: fresh and dried for each of
-  KINDS.
+  right, up right, up, up left), 4 scraps torn off someone. Down: fresh, settled and dry
+  for each of KINDS.
 - vfx/pools.png: what runs out from under a body. 64x32 cells; across: 5 steps of spreading, then
   drying and dry. Down: VARIANTS shapes for each of KINDS.
 - vfx/impact.png: the star where a blade bites. 48px cells; across: 3 frames; down: the blow going
@@ -21,33 +21,28 @@ from PIL import Image
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "art"))
 from palette import c  # noqa: E402
 
-# Edge, body, rim light, and the brightest wet spot; then edge, body and rim once dry.
+# Edge, body, rim light, and the brightest wet spot: as it spurts, once it has settled, and dry.
+STATES = ["fresh", "settled", "dry"]
 KINDS = {
     "red": dict(fresh=[c("blood", 0), c("blood", 1), c("blood", 2), c("blood", 3)],
-                dry=[c("earth", 0), c("blood", 0), c("rust", 0), c("rust", 1)],
-                scrap=[c("blood", 0), c("blood", 2), c("flesh", 2), c("banner", 2)]),
+                settled=[c("cedar", 0), c("blood", 0), c("blood", 1), c("blood", 2)],
+                dry=[c("earth", 0), c("cedar", 0), c("rust", 0), c("rust", 1)],
+                scrap=[c("blood", 1), c("flesh", 2), c("banner", 2)]),
     # What the Risen are full of: grave water and ash.
     "ichor": dict(fresh=[c("ash", 0), c("ash", 1), c("ash", 3), c("ash", 5)],
-                  dry=[c("ash", 1), c("ash", 1), c("ash", 2), c("ash", 3)],
-                  scrap=[c("ash", 0), c("ash", 5), c("ash", 6), c("banner", 1)]),
+                  settled=[c("ash", 0), c("ash", 1), c("ash", 2), c("ash", 4)],
+                  dry=[c("ash", 1), c("ash", 1), c("ash", 2), c("ash", 2)],
+                  scrap=[c("ash", 5), c("ash", 6), c("banner", 1)]),
     "bat": dict(fresh=[c("bruise", 0), c("bruise", 1), c("bruise", 2), c("bruise", 3)],
+                settled=[c("bruise", 0), c("bruise", 1), c("bruise", 1), c("bruise", 2)],
                 dry=[c("bruise", 0), c("bruise", 0), c("bruise", 1), c("bruise", 1)],
-                scrap=[c("bruise", 0), c("bruise", 2), c("bruise", 3), c("bruise", 1)]),
+                scrap=[c("bruise", 2), c("bruise", 3), c("bruise", 1)]),
 }
 VARIANTS = 4
 
 
-def shrunk(mask, times):
-    for _ in range(times):
-        padded = np.pad(mask, 1)
-        mask = (mask & padded[:-2, 1:-1] & padded[2:, 1:-1] & padded[1:-1, :-2]
-                & padded[1:-1, 2:])
-    return mask
-
-
-def shaded(mask, tones, rng, glints=0):
-    """A flat puddle, darkest where it is deep: a dark edge below and to the right, a light rim
-    inside the upper left."""
+def shaded(mask, tones, rng, glints=0, gloss=0.75):
+    """A flat puddle: a dark edge below and to the right, a light rim inside the upper left."""
     padded = np.pad(mask, 1)
     up, down = padded[:-2, 1:-1], padded[2:, 1:-1]
     left, right = padded[1:-1, :-2], padded[1:-1, 2:]
@@ -57,12 +52,10 @@ def shaded(mask, tones, rng, glints=0):
     inside = np.pad(mask & up & left & down & right, 1)
     core = inside[1:-1, 1:-1]
     rim = core & ~(inside[:-2, 1:-1] & inside[1:-1, :-2])
-    out[rim & (rng.random(mask.shape) < 0.75)] = (*tones[2], 255)
-    if glints:
-        out[shrunk(mask, 3) & (np.roll(shrunk(mask, 2), 1, 1))] = (*tones[0], 255)
-        ys, xs = np.nonzero(rim)
-        for pick in rng.permutation(len(xs))[:glints]:
-            out[ys[pick], xs[pick]] = (*tones[3], 255)
+    out[rim & (rng.random(mask.shape) < gloss)] = (*tones[2], 255)
+    ys, xs = np.nonzero(rim)
+    for pick in rng.permutation(len(xs))[:glints]:
+        out[ys[pick], xs[pick]] = (*tones[3], 255)
     return out
 
 
@@ -110,12 +103,12 @@ def centred(cell, width, height):
 def stain_sheet():
     rows = []
     for tones in KINDS.values():
-        for state in ("fresh", "dry"):
+        for state in STATES:
             row = []
             for shape in DROPS + SPLATS + SMEARS:
                 mask = picture(shape, {"#": (0, 0, 0)})[..., 3] > 0
-                row.append(shaded(mask, tones[state], np.random.default_rng(1)))
-            edge, meat, light, cloth = tones["scrap"]
+                row.append(shaded(mask, tones[state], np.random.default_rng(1), gloss=0.4))
+            meat, light, cloth = tones["scrap"]
             row += [picture(shape, dict(a=tones[state][0], b=meat, l=light, k=cloth))
                     for shape in SCRAPS]
             rows.append(np.concatenate([centred(cell, 16, 16) for cell in row], axis=1))
@@ -127,6 +120,7 @@ def stain_sheet():
 POOL = (64, 32)
 # How far the edge has run at each step.
 SPREAD = [0.3, 0.52, 0.72, 0.88, 1.0]
+SEEDS = [3, 8, 14, 21]
 
 
 def pool_masks(seed):
@@ -135,9 +129,9 @@ def pool_masks(seed):
     rng = np.random.default_rng(seed)
     width, height = POOL
     ys, xs = np.mgrid[0:height, 0:width]
-    dx, dy = (xs + 0.5 - width / 2) / 24, (ys + 0.5 - height / 2) / 10.5
+    dx, dy = (xs + 0.5 - width / 2) / 28, (ys + 0.5 - height / 2) / 13.5
     angle, radius = np.arctan2(dy, dx), np.hypot(dx, dy)
-    waves = [(rng.integers(2, 4), 0.09), (rng.integers(4, 6), 0.09), (rng.integers(7, 10), 0.07)]
+    waves = [(2, 0.05), (rng.integers(3, 6), 0.09), (rng.integers(6, 10), 0.08)]
     lobes = [(k, size, rng.uniform(0, 2 * math.pi)) for k, size in waves]
     grain = rng.random((height, width)) * 0.08
     masks, covered = [], np.zeros((height, width), bool)
@@ -149,9 +143,9 @@ def pool_masks(seed):
     # A few drops thrown clear of it.
     spots = np.zeros((height, width), bool)
     for _ in range(5):
-        turn, reach = rng.uniform(0, 2 * math.pi), rng.uniform(1.02, 1.2)
-        x = int(width / 2 + math.cos(turn) * reach * 24)
-        y = int(height / 2 + math.sin(turn) * reach * 10.5)
+        turn, reach = rng.uniform(0, 2 * math.pi), rng.uniform(1.0, 1.1)
+        x = int(width / 2 + math.cos(turn) * reach * 28)
+        y = int(height / 2 + math.sin(turn) * reach * 13.5)
         spots[max(y, 0):y + 1, max(x, 0):x + rng.integers(1, 3)] = True
     return [masks[0], masks[1], *(mask | spots for mask in masks[2:])]
 
@@ -160,14 +154,12 @@ def pool_sheet():
     rows = []
     for tones in KINDS.values():
         for variant in range(VARIANTS):
-            masks = pool_masks(20 + variant)
-            row = [shaded(mask, tones["fresh"], np.random.default_rng(step), 1 + step)
-                   for step, mask in enumerate(masks)]
-            full = masks[-1]
-            # It dries from the edge in.
-            drying = shaded(full, tones["fresh"], np.random.default_rng(4), 1)
-            dry = shaded(full, tones["dry"], np.random.default_rng(4))
-            row += [np.where(masks[2][..., None], drying, dry), dry]
+            masks = pool_masks(SEEDS[variant])
+            # It wells up bright and settles as it spreads, then dries from the edge in.
+            row = [shaded(mask, tones["fresh" if step == 0 else "settled"],
+                          np.random.default_rng(step), 2, 0.6) for step, mask in enumerate(masks)]
+            dry = shaded(masks[-1], tones["dry"], np.random.default_rng(4), gloss=0.6)
+            row += [np.where(masks[2][..., None], row[-1], dry), dry]
             rows.append(np.concatenate(row, axis=1))
     return np.concatenate(rows)
 
@@ -181,7 +173,7 @@ HOT, WARM, COOL = c("gold", 5), c("fire", 3), c("fire", 2)
 def star(turn, frame, heavy):
     """A thick four-pointed star, its long arm along the blow; the arms thin out as it dies."""
     size = 1.35 if heavy else 1.0
-    along, across, waist = [(13, 8, 3.6), (17, 9, 2.6), (19, 10, 1.2)][frame]
+    along, across, waist = [(13, 8, 3.6), (17, 9, 2.4), (20, 10, 0.55)][frame]
     along, across, waist = along * size, across * size, waist * size
     ys, xs = np.mgrid[0:STAR, 0:STAR]
     x, y = xs + 0.5 - STAR / 2, -(ys + 0.5 - STAR / 2)
@@ -199,7 +191,7 @@ def star(turn, frame, heavy):
         return spike_a | spike_b | round_
 
     out = np.zeros((STAR, STAR, 4), np.uint8)
-    outer, middle, inner = [(COOL, WARM, HOT), (COOL, WARM, HOT), (COOL, COOL, WARM)][frame]
+    outer, middle, inner = [(COOL, WARM, HOT), (COOL, WARM, HOT), (WARM, WARM, HOT)][frame]
     out[inside(1.25)] = (*outer, 255)
     out[inside(1.0)] = (*middle, 255)
     out[inside(0.78 if frame < 2 else 0.6)] = (*inner, 255)

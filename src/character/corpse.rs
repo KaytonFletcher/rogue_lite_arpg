@@ -56,6 +56,10 @@ impl Corpse {
         self.passes(self.fall.lands)
     }
 
+    pub fn has_landed(&self) -> bool {
+        self.age >= self.fall.lands
+    }
+
     /// Where its trunk comes to lie, from the character's center.
     pub fn trunk(&self) -> Vec2 {
         self.fall.trunk

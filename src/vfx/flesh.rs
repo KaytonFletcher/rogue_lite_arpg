@@ -28,7 +28,8 @@ pub(super) fn plugin(app: &mut App) {
 struct Look {
     /// Lean of the head, how far the body is pressed down, and its shudder, in pixels.
     bend: Vec4,
-    /// How bad its wounds are, from 0 to 1, and a number that decides where they are.
+    /// How bad its wounds are, from 0 to 1, a number that decides where they are, and where in
+    /// the picture the trunk of a body on the ground lies.
     wounds: Vec4,
     dark: Vec4,
     middle: Vec4,
@@ -85,6 +86,7 @@ const BEND_SECONDS: f32 = 0.034;
 const SHUDDER_SECONDS: f32 = 0.032;
 /// How fast a wound opens to what the health says, per second.
 const OPENS: f32 = 0.55;
+const OPENS_DYING: f32 = 4.0;
 /// Steps in which it does.
 const STEPS: f32 = 40.0;
 
@@ -148,14 +150,24 @@ fn show_wounds(
         &mut SpriteMaterial<Flesh>,
         Option<&Health>,
         Option<&EnemyKind>,
+        Option<&Corpse>,
+        &Sprite,
     )>,
+    layouts: Res<Assets<TextureAtlasLayout>>,
 ) {
-    for (mut wounds, mut material, health, kind) in &mut fighters {
+    for (mut wounds, mut material, health, kind, corpse, sprite) in &mut fighters {
         // The dying keep the wounds they have; the player's health is gone by then.
         let worst = if kind.is_some() { 1.0 } else { PLAYER_GORE };
         let fraction = health.map_or(0.0, |health| health.fraction().unwrap_or(1.0));
         let wanted = bleeding(fraction) * worst;
-        let step = OPENS * time.delta_secs();
+        // All its wounds are open when a body hits the ground, and nothing changes after.
+        let pace = if corpse.is_some() { OPENS_DYING } else { OPENS };
+        let step = pace * time.delta_secs();
+        let trunk = corpse.filter(|corpse| corpse.has_landed()).and_then(|corpse| {
+            let cell = sprite.texture_atlas.as_ref()?.texture_rect(&layouts)?.size();
+            let trunk = corpse.trunk();
+            Some(cell.as_vec2() / 2.0 + Vec2::new(trunk.x, -trunk.y))
+        });
         let mut next = *wounds;
         next.shown = wanted.clamp(next.shown - step, next.shown + step);
         let bend = next.recoil.as_mut().and_then(|recoil| {
@@ -168,7 +180,12 @@ fn show_wounds(
         if bend.is_none() {
             next.recoil = None;
         }
-        next.look = Look::new(bend.unwrap_or_default(), &next, Filling::of(kind));
+        next.look = Look::new(
+            bend.unwrap_or_default(),
+            &next,
+            trunk.unwrap_or_default(),
+            Filling::of(kind),
+        );
         let has_changed = next.look != wounds.look;
         if next.shown.to_bits() != wounds.shown.to_bits() || next.recoil.is_some() || has_changed {
             *wounds = next;
@@ -185,7 +202,7 @@ fn show_wounds(
 }
 
 impl Look {
-    fn new(bend: Vec4, wounds: &Wounds, filling: Filling) -> Self {
+    fn new(bend: Vec4, wounds: &Wounds, trunk: Vec2, filling: Filling) -> Self {
         let shown = (wounds.shown * STEPS).ceil() / STEPS;
         if shown <= 0.0 && bend == Vec4::ZERO {
             return Self::default();
@@ -193,12 +210,12 @@ impl Look {
         let [dark, middle, light] = match filling {
             Filling::Blood => [0x32_0006, 0x6C_000D, 0xA6_0011],
             Filling::Ichor => [0x0C_0A0E, 0x20_1A21, 0x3B_3237],
-            Filling::Bat => [0x13_0B1C, 0x6C_000D, 0xA6_0011],
+            Filling::Bat => [0x13_0B1C, 0x13_0B1C, 0x33_223E],
         }
         .map(|color| Color::srgb_u32(color).to_linear().to_vec4());
         Self {
             bend,
-            wounds: Vec4::new(shown, wounds.seed, 0.0, 0.0),
+            wounds: Vec4::new(shown, wounds.seed, trunk.x, trunk.y),
             dark,
             middle,
             light,

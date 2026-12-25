@@ -30,7 +30,7 @@ pub struct SpriteSheetLayouts {
     /// (`tools/sprites/draw_fx.py`).
     #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 3, rows = 16))]
     pub sword_swing: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 16, tile_size_y = 16, columns = 16, rows = 6))]
+    #[asset(texture_atlas_layout(tile_size_x = 16, tile_size_y = 16, columns = 16, rows = 9))]
     pub stains: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 32, columns = 7, rows = 12))]
     pub pools: Handle<TextureAtlasLayout>,

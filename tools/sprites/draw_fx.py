@@ -37,7 +37,7 @@ TONES = {
     "knight": [c("steel", 5), c("steel", 4), c("steel", 3)],
     "warrior": [c("steel", 4), c("steel", 3), c("steel", 2)],
     "risen": [c("ash", 6), c("ash", 4), c("ash", 3)],
-    "heavy": [c("gold", 5), c("steel", 5), c("steel", 4)],
+    "heavy": [c("gold", 5), c("steel", 4), c("steel", 3)],
 }
 
 
@@ -50,9 +50,9 @@ def arc(pivot, start, end, radii, width, squash=1.0, fade=0.45, thin=1.0):
 
 
 def heavy(spec):
-    """The same sweep from a blade with more behind it: longer, twice as thick, and it stays."""
+    """The same sweep from a blade with more behind it: longer, thicker, and it stays."""
     grown = tuple(radius + 5 for radius in spec["radii"])
-    return dict(spec, radii=grown, width=spec["width"] * 1.9, fade=spec["fade"] * 0.6,
+    return dict(spec, radii=grown, width=spec["width"] * 1.3, fade=spec["fade"] * 0.6,
                 thin=min(spec["thin"] * 1.3, 1.0))
 
 

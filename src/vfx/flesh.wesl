@@ -10,7 +10,8 @@ import bevy_sprite_render::{
 struct Flesh {
     // Lean of the head in pixels, how many the body is pressed down, and its shudder.
     bend: vec4<f32>,
-    // How bad the wounds are from 0 to 1, and the number their places are drawn from.
+    // How bad the wounds are from 0 to 1, the number their places are drawn from, and where the
+    // trunk of a body on the ground lies in the picture; zero for one on its feet.
     wounds: vec4<f32>,
     dark: vec4<f32>,
     middle: vec4<f32>,
@@ -38,6 +39,10 @@ fn blood_at(pixel: vec2<f32>, cell: f32) -> i32 {
     if cell < 60.0 {
         trunk = vec4(16.0, 18.0, 6.0, 4.0);
     }
+    let is_lying = flesh.wounds.z > 0.0;
+    if is_lying {
+        trunk = vec4(flesh.wounds.zw, trunk.z + 3.0, trunk.w * 0.6);
+    }
     var tone = 0;
     for (var index = 0; index < GASHES; index++) {
         let place = scatter(vec2(f32(index) * 7.0 + 1.0, flesh.wounds.y));
@@ -52,7 +57,10 @@ fn blood_at(pixel: vec2<f32>, cell: f32) -> i32 {
         if length(away * vec2(0.8, 1.0)) < 0.6 + 1.7 * open + ragged * 0.9 - 0.5 {
             tone = max(tone, 2);
         }
-        // One long run down from it, and a shorter one beside it once it is wide open.
+        // On its feet it bleeds down: one long run, and a shorter one beside it once it is wide open.
+        if is_lying {
+            continue;
+        }
         let long = floor(open * (6.0 + 13.0 * place.z));
         let short = floor(max(open - 0.5, 0.0) * 14.0 * place.x);
         let side = select(-1.0, 1.0, place.y > 0.5);
