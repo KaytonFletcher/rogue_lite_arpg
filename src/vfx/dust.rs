@@ -185,7 +185,7 @@ pub(super) fn follow_steps(
                 let footing = ground.at(foot);
                 match footing {
                     Footing::Earth | Footing::Ash => {
-                        let colors = &dust_colors(footing)[1..];
+                        let colors = dust_colors(footing);
                         particles.throw_colored(&FOOTFALL, colors, foot, 0.0, Vec2::ZERO);
                     }
                     Footing::Grass => particles.throw(&FLICKED, foot, 0.0, Vec2::ZERO),
