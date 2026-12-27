@@ -1,8 +1,9 @@
 """Builds the animation bench: one HTML file to look at every frame, with the sword's path on top.
 
-python3 tools/sprites/mend/bench.py assets OUT.html [--before FOLDER]
+python3 tools/sprites/mend/bench.py assets OUT.html [--smear-only ASSETS] [--before FOLDER]
 
-FOLDER holds older copies of the sheets, under the same names, to compare with.
+ASSETS is a copy of the assets built with --smear-only. FOLDER holds older copies of the sheets, under
+the same names, to compare with.
 """
 import argparse
 import base64
@@ -13,7 +14,8 @@ import build
 from check import check
 from sword import tip
 
-SHEETS = {"knight": ("player/knight_sword_34.png", 0), "warrior": ("enemies/warrior_34.png", 4)}
+SHEETS = {"knight": ("player/knight_sword_34.png", 0, 12),
+          "warrior": ("enemies/warrior_34.png", 4, None)}
 
 
 def png(path):
@@ -34,17 +36,22 @@ def main():
     parser.add_argument("assets")
     parser.add_argument("out")
     parser.add_argument("--before")
+    parser.add_argument("--smear-only")
     args = parser.parse_args()
     data = {"trails": png(os.path.join(args.assets, "vfx/sword_swing.png")), "who": {}}
+    if args.smear_only:
+        data["trails_whole"] = png(os.path.join(args.smear_only, "vfx/sword_swing.png"))
     if args.before:
         data["trails_before"] = png(os.path.join(args.before, "sword_swing.png"))
-    for name, (sheet, row) in SHEETS.items():
+    for name, (sheet, row, heavy) in SHEETS.items():
         who = build.WHO[name]
         broken, notes = check(name)
         if broken:
             raise SystemExit("\n".join(broken))
-        entry = {"sheet": png(os.path.join(args.assets, sheet)), "fx": row, "notes": notes,
+        entry = {"sheet": png(os.path.join(args.assets, sheet)), "fx": row, "heavy": heavy, "notes": notes,
                  "first": who.TRAIL, "clips": {}}
+        if args.smear_only:
+            entry["whole"] = png(os.path.join(args.smear_only, sheet))
         if args.before:
             entry["before"] = png(os.path.join(args.before, os.path.basename(sheet)))
         for state, seconds in who.SECONDS.items():

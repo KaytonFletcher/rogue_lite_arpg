@@ -29,6 +29,7 @@ header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between
 <canvas id="stage" aria-label="The animation, large"></canvas>
 <div id="strip" aria-label="Frames"></div>
 <div class="row"><button id="play">Pause</button><button id="prev">Back one</button><button id="next">Forward one</button><span class="row" id="speed" style="margin:0"></span></div>
+<div class="row" id="ver"></div>
 <div class="row" id="state"></div>
 <div class="row" id="facing"></div>
 <div class="row" id="layer"></div>
@@ -45,17 +46,17 @@ header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between
 {
 const D=/*DATA*/null;
 const $=i=>document.getElementById(i),FACES=['south','east','north','west'],CELL=96,FX=128;
-const S={who:'warrior',state:'attack',facing:'all',speed:.25,frame:0,playing:true,path:false,ghost:false,trail:true,before:false};
+const S={who:'warrior',state:'attack',facing:'all',speed:.25,frame:0,playing:true,path:false,ghost:false,trail:true,heavy:false,ver:'now'};
 const img=src=>{const i=new Image;i.src=src;return i};
-const art={};for(const w in D.who)art[w]={now:img(D.who[w].sheet),before:D.who[w].before&&img(D.who[w].before)};
-const fx={now:img(D.trails),before:D.trails_before&&img(D.trails_before)};
+const art={};for(const w in D.who)art[w]={now:img(D.who[w].sheet),whole:D.who[w].whole&&img(D.who[w].whole),before:D.who[w].before&&img(D.who[w].before)};
+const fx={now:img(D.trails),whole:D.trails_whole&&img(D.trails_whole),before:D.trails_before&&img(D.trails_before)};
 const cv=$('stage'),cx=cv.getContext('2d');
-const clip=()=>{const c=D.who[S.who].clips[S.state];return S.before&&c.before?{...c,seconds:c.before}:c};
+const clip=()=>D.who[S.who].clips[S.state];
 const count=()=>clip().seconds.length;
 function body(g,facing,i,x,y,size,ghost){
-  const w=D.who[S.who],ver=S.before?'before':'now',f=FACES.indexOf(facing),k=size/CELL;
+  const w=D.who[S.who],ver=S.ver,fxRow=S.heavy&&w.heavy!=null&&ver!='before'?w.heavy:w.fx,f=FACES.indexOf(facing),k=size/CELL;
   const row={idle:0,walk:4,attack:8}[S.state]+f,sheet=art[S.who][ver],n=i-w.first;
-  const trail=()=>{if(!ghost&&S.trail&&S.state=='attack'&&n>=0&&n<3)g.drawImage(fx[ver],n*FX,(w.fx+f)*FX,FX,FX,x-16*k,y-16*k,FX*k,FX*k)};
+  const trail=()=>{if(!ghost&&S.trail&&S.state=='attack'&&n>=0&&n<(ver=='before'?3:4))g.drawImage(fx[ver],n*FX,(fxRow+f)*FX,FX,FX,x-16*k,y-16*k,FX*k,FX*k)};
   g.imageSmoothingEnabled=false;
   if(f==2)trail();
   g.globalAlpha=ghost?.35:1;g.drawImage(sheet,i*CELL,row*CELL,CELL,CELL,x,y,size,size);g.globalAlpha=1;
@@ -70,16 +71,16 @@ function sword(g,facing,i,x,y,size){
 function draw(){
   const all=S.facing=='all',w=cv.clientWidth,wide=w>720,dpr=Math.min(devicePixelRatio||1,2);
   const cols=all?(wide?4:2):1,rows=all?4/cols:1;
-  const zoom=Math.max(1,Math.floor(all?w/cols/92:Math.min(w/96,6))),size=CELL*zoom,h=Math.round(all?rows*92*zoom:98*zoom);
+  const zoom=Math.max(1,Math.floor(all?w/cols/104:Math.min(w/112,6))),size=CELL*zoom,h=Math.round(all?rows*98*zoom:104*zoom);
   cv.style.height=h+'px';cv.width=w*dpr;cv.height=h*dpr;cx.setTransform(dpr,0,0,dpr,0,0);
   const n=count(),i=S.frame%n,list=all?FACES:[S.facing];
   list.forEach((f,q)=>{
-    const cw=w/cols,x=Math.round((q%cols)*cw+(cw-size)/2),y=Math.floor(q/cols)*92*zoom-(all?4*zoom:0);
-    cx.save();cx.beginPath();cx.rect((q%cols)*cw,Math.floor(q/cols)*92*zoom,cw,all?92*zoom:h);cx.clip();
+    const cw=w/cols,x=Math.round((q%cols)*cw+(cw-size)/2),y=Math.floor(q/cols)*98*zoom-(all?4*zoom:0);
+    cx.save();cx.beginPath();cx.rect((q%cols)*cw,Math.floor(q/cols)*98*zoom,cw,all?98*zoom:h);cx.clip();
     cx.fillStyle='rgba(22,10,5,.28)';cx.beginPath();cx.ellipse(x+48*zoom,y+74*zoom,11*zoom,4*zoom,0,0,7);cx.fill();
     if(S.ghost)body(cx,f,(i+n-1)%n,x,y,size,true);
     body(cx,f,i,x,y,size);
-    if(S.path&&!S.before)sword(cx,f,i,x,y,size);
+    if(S.path&&S.ver!='before')sword(cx,f,i,x,y,size);
     cx.restore();
   });
   [...$('strip').children].forEach((b,q)=>b.setAttribute('aria-pressed',q==i));
@@ -97,11 +98,13 @@ pick('who',[['knight','Knight'],['warrior','Warrior']],'who');
 pick('state',[['idle','Idle'],['walk','Walk'],['attack','Attack']],'state');
 pick('facing',[['all','All facings'],...FACES.map(f=>[f,f[0].toUpperCase()+f.slice(1)])],'facing');
 pick('speed',[[1,'Full speed'],[.5,'Half'],[.25,'Quarter'],[.1,'Tenth']],'speed');
-const layers=[['path','Sword path'],['ghost','Last frame'],['trail','Trail']];if(D.trails_before)layers.push(['before','Old art']);
+const layers=[['path','Sword path'],['ghost','Last frame'],['trail','Smear'],['heavy','Heavy blow (knight)']];
+const vers=[['now','Sword and smear'],['whole','Smear only'],['before','Old art']].filter(v=>fx[v[0]]);
+pick('ver',vers,'ver');
 $('layer').innerHTML=layers.map(([v,t])=>`<button data-v="${v}">${t}</button>`).join('');
-$('layer').onclick=e=>{const b=e.target.closest('button');if(!b)return;S[b.dataset.v]=!S[b.dataset.v];if(b.dataset.v=='before')S.frame=0;fresh()};
+$('layer').onclick=e=>{const b=e.target.closest('button');if(!b)return;S[b.dataset.v]=!S[b.dataset.v];fresh()};
 function ui(){
-  for(const k of['who','state','facing','speed'])for(const b of $(k).children)b.setAttribute('aria-pressed',b.dataset.v==String(S[k]));
+  for(const k of['who','state','facing','speed','ver'])for(const b of $(k).children)b.setAttribute('aria-pressed',b.dataset.v==String(S[k]));
   for(const b of $('layer').children)b.setAttribute('aria-pressed',S[b.dataset.v]);
   $('play').textContent=S.playing?'Pause':'Play';draw();
 }
