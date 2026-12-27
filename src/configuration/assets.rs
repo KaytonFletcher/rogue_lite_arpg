@@ -33,10 +33,6 @@ pub struct SpriteSheetLayouts {
     /// (`tools/sprites/draw_fx.py`).
     #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 4, rows = 16))]
     pub sword_swing: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 16, tile_size_y = 16, columns = 16, rows = 9))]
-    pub stains: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 32, columns = 7, rows = 12))]
-    pub pools: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 48, columns = 4, rows = 8))]
     pub impact: Handle<TextureAtlasLayout>,
     /// Copper, silver and gold, each with a glint of 4 frames.
@@ -129,13 +125,7 @@ pub struct SpriteAssets {
     /// The smear a blade leaves, by fighter and direction.
     #[asset(path = "vfx/sword_swing.png")]
     pub sword_swing: Handle<Image>,
-    /// Drops, splats, smears and scraps on the ground (`tools/sprites/draw_blood.py`).
-    #[asset(path = "vfx/stains.png")]
-    pub stains: Handle<Image>,
-    /// What runs out from under a body.
-    #[asset(path = "vfx/pools.png")]
-    pub pools: Handle<Image>,
-    /// The star where a blade bites.
+    /// The slash where a blade bites (`tools/sprites/draw_impact.py`).
     #[asset(path = "vfx/impact.png")]
     pub impact: Handle<Image>,
     #[asset(path = "player/knight_unarmed.png")]

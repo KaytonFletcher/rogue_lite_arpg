@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! DamageDealt ─▶ blows.rs (sparks, threads) ┐
-//! DamageDealt, Corpse ─▶ blood.rs ──────────┤   (and stains and pools on the ground)
+//! DamageDealt, Corpse ─▶ blood.rs ──────────┤   (where it lands: stains.rs)
 //! steps, dodges, falls ─▶ dust.rs           ├─▶ Particles::throw ─▶ particles.rs ─┐
 //! spells ─▶ spells.rs (trail, impact)       │                                     ├─▶ specks.rs
 //! Emitter on any entity ────────────────────┘                                     │   (sprites)
@@ -22,6 +22,7 @@ mod particles;
 mod red_edge;
 mod specks;
 mod spells;
+mod stains;
 mod star;
 mod toss;
 
@@ -38,16 +39,12 @@ pub mod prelude {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins(flesh::plugin)
+    app.add_plugins((flesh::plugin, stains::plugin))
         .init_resource::<Specks>()
         .init_resource::<Particles>()
         .init_resource::<numbers::WaitingNumbers>()
-        .init_resource::<blood::Stains>()
         .add_systems(Startup, spells::make_glow)
-        .add_systems(
-            OnEnter(AppState::Playing),
-            (particles::clear_particles, blood::forget_stains),
-        )
+        .add_systems(OnEnter(AppState::Playing), particles::clear_particles)
         .add_systems(
             Update,
             (
@@ -62,8 +59,7 @@ pub(super) fn plugin(app: &mut App) {
                 numbers::show_numbers,
                 toss::toss_drops,
                 particles::move_particles,
-                blood::leave_stains,
-                blood::spread_and_dry,
+                stains::leave_stains,
                 specks::show_specks,
             )
                 .chain()

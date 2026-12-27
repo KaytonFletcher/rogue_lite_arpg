@@ -1,23 +1,20 @@
 //! Blood: it sprays from a blow, the more the worse the wound; drips behind the wounded; stains the
 //! ground where it lands; and runs out from under the dead.
 //!
-//! In the air it is [`Particles`]. On the ground it is a sprite of its own that stays as it is, so
-//! it costs next to nothing: a ring of [`MOST_STAINS`] stains, and one pool under each body.
+//! In the air it is [`Particles`]; on the ground, `stains.rs`; on the body, `flesh.rs`.
 
 use bevy::prelude::*;
-use rand::seq::IndexedRandom;
-use rand::{Rng, RngExt};
 
 use super::blows::CHEST;
 use super::dust::{LANDING, dust_colors};
-use super::particles::{Burst, Landed, Particles, Throw};
+use super::particles::{Burst, Particles, Throw};
 use super::specks::Shape;
+use super::stains::Stains;
 use crate::interval::Interval;
 use crate::prelude::*;
-use crate::tuning::{BLEEDS_BELOW, DRIP_SPACING, MOST_STAINS, PLAYER_GORE};
+use crate::tuning::{BLEEDS_BELOW, DRIP_SPACING, PLAYER_GORE};
 
-/// What a body is full of. In the order of the rows in the sheets `tools/sprites/draw_blood.py`
-/// draws.
+/// What a body is full of. `stains.rs` has the colors of each, in this order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Filling {
     #[default]
@@ -182,11 +179,10 @@ const GOUTS: [(f32, f32); 2] = [(0.2, 11.0), (0.36, 7.0)];
 
 /// A dying character bleeds on as it goes down, and splashes when it lands on what it lost.
 pub(super) fn spill_from_the_fallen(
-    mut commands: Commands,
+    time: Res<Time>,
     mut particles: ResMut<Particles>,
+    mut stains: ResMut<Stains>,
     ground: Ground,
-    sprites: Res<SpriteAssets>,
-    sprite_layouts: Res<SpriteSheetLayouts>,
     fallen: Query<(&Corpse, &Transform, &Sprite, Option<&EnemyKind>)>,
 ) {
     for (corpse, transform, sprite, kind) in &fallen {
@@ -224,7 +220,7 @@ pub(super) fn spill_from_the_fallen(
                 force: 0.7,
             };
             particles.spill(&DROPS, filling, throw);
-            commands.spawn(pool(filling, trunk, &ground, &sprites, &sprite_layouts));
+            stains.run_out(filling, trunk, &ground, time.elapsed_secs_wrapped());
         }
     }
 }
@@ -281,184 +277,6 @@ pub(super) fn drip(
     }
 }
 
-// --- on the ground ---------------------------------------------------------------------------
-
-/// Over everything flat on the ground, under every shadow; pools over stains.
-const STAIN_Z: f32 = 2.2;
-const POOL_Z: f32 = 2.4;
-/// Columns of the stain sheet, by [`Mark`].
-const DROP_COLUMNS: [usize; 5] = [0, 1, 2, 3, 4];
-const SPLAT_COLUMNS: [usize; 4] = [4, 5, 6, 7];
-const SMEAR_COLUMN: usize = 8;
-const FLESH_COLUMNS: [usize; 2] = [12, 13];
-const CLOTH_COLUMNS: [usize; 2] = [14, 15];
-const STAIN_COLUMNS: usize = 16;
-/// Rows for each [`Filling`]: fresh, settled and dry.
-const STAIN_STATES: usize = 3;
-/// A drop landing faster than this smears.
-const SMEAR_SPEED: f32 = 80.0;
-
-/// The stains on the ground, a ring in which the oldest make room.
-#[derive(Resource, Default)]
-pub(super) struct Stains {
-    ring: Vec<Entity>,
-    next: usize,
-}
-
-/// Something wet that still changes: at each time the sprite goes one picture further.
-#[derive(Component, Clone, Debug)]
-pub(super) struct Wet {
-    age: f32,
-    /// Seconds at which it changes, and how far to go on in the sheet.
-    steps: &'static [f32],
-    stride: usize,
-    done: usize,
-}
-
-/// Which column of the stain sheet `landed` looks like.
-fn stain_column(landed: &Landed, rng: &mut impl Rng) -> usize {
-    let pick = |columns: &[usize], rng: &mut _| columns.choose(rng).copied().unwrap_or(0);
-    match landed.mark {
-        Mark::Drop if landed.drift.length() > SMEAR_SPEED && rng.random_bool(0.7) => {
-            // Eighths of a turn; a smear looks the same from both ends.
-            let turn = landed.drift.to_angle() * 4.0 / std::f32::consts::PI;
-            SMEAR_COLUMN + (turn.round() as i32 & 3) as usize
-        }
-        Mark::Drop => pick(&DROP_COLUMNS, rng),
-        Mark::Splat => pick(&SPLAT_COLUMNS, rng),
-        Mark::Flesh => pick(&FLESH_COLUMNS, rng),
-        Mark::Cloth => pick(&CLOTH_COLUMNS, rng),
-    }
-}
-
-pub(super) fn leave_stains(
-    mut commands: Commands,
-    mut particles: ResMut<Particles>,
-    mut stains: ResMut<Stains>,
-    ground: Ground,
-    sprites: Res<SpriteAssets>,
-    sprite_layouts: Res<SpriteSheetLayouts>,
-) {
-    /// Times of settling and drying, spread out so that a splash doesn't turn dark all at once.
-    static DRIES: [[f32; 2]; 4] = [[1.2, 9.0], [1.8, 12.0], [2.3, 15.0], [2.9, 19.0]];
-    let mut rng = rand::rng();
-    for landed in particles.landed.drain(..) {
-        if !ground.takes_stains(landed.place) {
-            continue;
-        }
-        let slot = stains.next;
-        stains.next = (slot + 1) % MOST_STAINS;
-        let column = stain_column(&landed, &mut rng);
-        let index = (landed.filling as usize * STAIN_STATES) * STAIN_COLUMNS + column;
-        // Like stains lie next to each other in depth, so they are drawn in one go.
-        let z = STAIN_Z + column as f32 * 0.005 + slot as f32 * 2e-6;
-        let stain = (
-            Name::new("Stain"),
-            Sprite::from_atlas_image(
-                sprites.stains.clone(),
-                TextureAtlas {
-                    layout: sprite_layouts.stains.clone(),
-                    index,
-                },
-            ),
-            Transform::from_translation(landed.place.round().extend(z)),
-            Wet {
-                age: 0.0,
-                steps: &DRIES[rng.random_range(0..DRIES.len())],
-                stride: STAIN_COLUMNS,
-                done: 0,
-            },
-            DespawnOnExit(AppState::Playing),
-        );
-        if let Some(&oldest) = stains.ring.get(slot) {
-            commands.entity(oldest).try_insert(stain);
-        } else {
-            let entity = commands.spawn(stain).id();
-            stains.ring.push(entity);
-        }
-    }
-}
-
-/// The last map's stains went with it.
-pub(super) fn forget_stains(mut stains: ResMut<Stains>) {
-    *stains = Stains::default();
-}
-
-/// Seconds after a body lands at which its pool grows, and then dries.
-static POOL_STEPS: [f32; 6] = [0.3, 0.8, 1.6, 2.8, 16.0, 26.0];
-const POOL_COLUMNS: usize = 7;
-const POOL_SHAPES: usize = 4;
-/// Half the size of a pool; near water it stays smaller than that.
-const POOL_REACH: Vec2 = Vec2::new(34.0, 17.0);
-const POOL_ASIDE: Vec2 = Vec2::new(9.0, -5.0);
-
-/// What runs out from under a body whose trunk lies at `trunk`.
-fn pool(
-    filling: Filling,
-    trunk: Vec2,
-    ground: &Ground,
-    sprites: &SpriteAssets,
-    sprite_layouts: &SpriteSheetLayouts,
-) -> impl Bundle {
-    let mut rng = rand::rng();
-    let has_room = [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y]
-        .into_iter()
-        .all(|side| ground.takes_stains(trunk + side * POOL_REACH));
-    // A bat holds little.
-    let steps = if has_room && filling != Filling::Bat {
-        &POOL_STEPS[..]
-    } else {
-        &POOL_STEPS[..1]
-    };
-    let shape = rng.random_range(0..POOL_SHAPES);
-    // It runs out to one side, where it shows.
-    let aside = if rng.random() { 1.0 } else { -1.0 };
-    let mut sprite = Sprite::from_atlas_image(
-        sprites.pools.clone(),
-        TextureAtlas {
-            layout: sprite_layouts.pools.clone(),
-            index: (filling as usize * POOL_SHAPES + shape) * POOL_COLUMNS,
-        },
-    );
-    sprite.flip_x = rng.random();
-    (
-        Name::new("Pool"),
-        sprite,
-        Transform::from_translation(
-            (trunk + POOL_ASIDE * Vec2::new(aside, 1.0))
-                .round()
-                .extend(POOL_Z),
-        ),
-        Wet {
-            age: 0.0,
-            steps,
-            stride: 1,
-            done: 0,
-        },
-        DespawnOnExit(AppState::Playing),
-    )
-}
-
-/// Lets pools run out and everything wet dry.
-pub(super) fn spread_and_dry(
-    time: Res<Time>,
-    mut commands: Commands,
-    mut puddles: Query<(Entity, &mut Wet, &mut Sprite)>,
-) {
-    for (entity, mut wet, mut sprite) in &mut puddles {
-        wet.age += time.delta_secs();
-        while wet.steps.get(wet.done).is_some_and(|at| wet.age >= *at) {
-            wet.done += 1;
-            if let Some(atlas) = &mut sprite.texture_atlas {
-                atlas.index += wet.stride;
-            }
-        }
-        if wet.done == wet.steps.len() {
-            commands.entity(entity).try_remove::<Wet>();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,29 +299,5 @@ mod tests {
         assert!(bleeding(0.8) <= 0.0, "a scratch closes");
         assert!(bleeding(0.4) > 0.0, "a wound doesn't");
         assert!(bleeding(0.1) > bleeding(0.4), "worse near death");
-    }
-
-    #[test]
-    fn a_fast_drop_smears_along_its_flight() {
-        let landed = |drift: Vec2| Landed {
-            place: Vec2::ZERO,
-            drift,
-            mark: Mark::Drop,
-            filling: Filling::Blood,
-        };
-        let columns = |drift: Vec2| -> Vec<usize> {
-            (0..60)
-                .map(|_| stain_column(&landed(drift), &mut rand::rng()))
-                .collect()
-        };
-        assert!(columns(Vec2::X * 120.0).contains(&SMEAR_COLUMN), "level");
-        assert!(
-            columns(Vec2::new(-90.0, -90.0)).contains(&(SMEAR_COLUMN + 1)),
-            "rising to the right looks like falling to the left"
-        );
-        assert!(
-            columns(Vec2::X * 20.0).iter().all(|c| *c < SMEAR_COLUMN),
-            "a slow one just drops"
-        );
     }
 }

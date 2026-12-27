@@ -202,6 +202,8 @@ pub const DRIP_SPACING: (f32, f32) = (26.0, 9.0);
 pub const PLAYER_GORE: f32 = 0.75;
 /// Most stains on the ground at once; the oldest make room.
 pub const MOST_STAINS: usize = 250;
+/// The same for the pools under the dead.
+pub const MOST_POOLS: usize = 40;
 /// Seconds a projectile staggers for.
 pub const PROJECTILE_STAGGER_SECONDS: f32 = 0.12;
 /// After a stagger ends, blows still hurt and push but can't stagger again for this long, so
