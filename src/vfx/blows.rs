@@ -19,16 +19,16 @@ const IN_FRONT: f32 = 14.0;
 const SCUFFING_KNOCKBACK: f32 = 14.0;
 
 static SPARKS: Burst = Burst {
-    count: 8,
-    shapes: &[Shape::Streak, Shape::Streak, Shape::Streak, Shape::Dot],
+    count: 5,
+    shapes: &[Shape::Streak, Shape::Dot, Shape::Dot],
     colors: &[
         Color::srgb_u32(0xFF_F4CD),
-        Color::srgb_u32(0xF8_B872),
+        Color::srgb_u32(0xE2_BF7B),
         Color::srgb_u32(0xBF_924F),
-        Color::srgb_u32(0x70_4418),
+        Color::srgb_u32(0x9B_6830),
     ],
     seconds: Interval::new(0.14, 0.32),
-    speed: Interval::new(70.0, 230.0),
+    speed: Interval::new(50.0, 150.0),
     spread: 42.0,
     rise: Interval::new(0.0, 80.0),
     gravity: 260.0,

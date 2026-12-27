@@ -70,8 +70,11 @@ CUT = {
              (6, 0, (51, 60), -45), (None, 0, (50, 59), -34)],
     "north": [(0, 0, (55, 41), 76), (0, 0, (55, 41), 45), (2, 0, (54, 40), 90),
               (3, 60, (36, 57), 146), (3, 0, (36, 56), 180), (3, 0, (36, 56), 207),
-              (6, 0, (55, 59), 288), (None, 0, (55, 59), -45)],
+              (6, 0, (47, 60), 270), (None, 0, (55, 59), -45)],
 }
+# Facing away, the sword comes back to his right side in front of him, out of our sight.
+ACROSS = {("north", 6)}
+RIGHT_ARM = (54, 45, 66, 68)
 WEST_HAND = [(56, 39)] * 3 + [(30, 55), (30, 54), (30, 54), (41, 61), (41, 60)]
 
 
@@ -205,19 +208,28 @@ def attack(facing):
             px = west(index) if facing == "west" else body("attack", facing, index)
         if belt:
             px = crumbs(lifted(px, belt, 1), 9)
+        if (facing, i) in ACROSS:
+            x0, y0, x1, y1 = RIGHT_ARM
+            px = px.copy()
+            px[y0:y1, x0:x1] = 0
+            px = outline(px, INK, INKS)
         if facing == "west":
             out.append(Frame(flip(px), WEST_HAND[i], 180 - angle, behind=True))
         else:
-            out.append(Frame(px, at, angle))
+            out.append(Frame(px, at, angle, behind=(facing, i) in ACROSS))
     return out
 
 
-# His smears: first frame, then the most degrees each covers, its thickness, and the share of its
-# tail that is torn. They turn about SWING.
+# His smears, see trail.py: the first frame, how far past the sword's tip they reach, how many
+# degrees before the wind-up they open, the shoulder they turn about, and the look of each cell.
 TRAIL = 3
-SMEAR = [(260, 27, 0.2), (150, 26, 0.3), (75, 18, 0.6)]
-RADIUS = 38
+OVER = 6
+EARLY = {"south": 20, "east": 5, "north": 45, "west": 5}
 SWING = {"south": (50, 50), "east": (51, 53), "north": (45, 52), "west": (44, 53)}
+UNSEEN = {}
+SMEAR = [dict(most=240, thick=27, torn=0.2), dict(most=170, thick=26, torn=0.45, gaps=5),
+         dict(most=115, thick=21, torn=0.8, gaps=8, swell=0.75),
+         dict(most=95, thick=12, torn=1.5, gaps=12, swell=0.9)]
 # On these the smear is the sword.
 SWALLOWED = [3, 4]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,

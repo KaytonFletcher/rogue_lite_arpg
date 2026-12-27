@@ -39,13 +39,16 @@ CUT = {
              (None, 0, 0, (49, 63), -27)],
     "north": [(0, 0, 0, (61, 60), 56), (1, 0, 0, (55, 31), 108), (2, 0, 0, None, 0),
               (4, 0, 56, (34, 63), 214), (4, 0, 0, (34, 62), 225), (4, 0, 0, (34, 62), 225),
-              (6, 0, 0, (37, 63), 236), (7, 0, 0, (56, 61), 288), (None, 0, 0, (61, 65), -27),
+              (6, 0, 0, (37, 63), 236), (2, 0, 0, (46, 62), 270), (None, 0, 0, (61, 65), -27),
               (None, 0, 0, (61, 65), -27)],
     "west": [(0, 0, 0, (41, 61), 124), (1, 0, 0, (61, 36), 56), (2, 0, 0, (29, 40), 108),
              (3, 0, 0, (28, 59), 166), (4, -1, 58, (27, 68), 225), (4, -1, 0, (27, 67), 236),
              (6, 0, 0, (33, 66), 230), (7, 0, 0, (36, 63), 207), (None, 0, 0, (41, 65), 207),
              (None, 0, 0, (41, 65), 207)],
 }
+
+# Facing away, the sword comes back to his right side in front of him, out of our sight.
+ACROSS = {("north", 7)}
 
 
 def find_blade(px):
@@ -183,11 +186,20 @@ def attack(facing):
             px = lifted(px, belt, 1)
         if (facing, i) == ("south", 2):
             px = fist(px, at, angle)
-        out.append(Frame(finish(px), at, angle))
+        out.append(Frame(finish(px), at, angle, behind=(facing, i) in ACROSS))
     return out
 
 
-TRAIL = 2            # first frame with a smear; the three are drawn, see trail.approved
+# His smears, as in knight.py.
+TRAIL = 2
+OVER = 5
+EARLY = {"south": 15, "east": 10, "north": 40, "west": 10}
+SWING = {"south": (55, 45), "east": (52, 52), "north": (52, 50), "west": (42, 52)}
+# Where the sword is on a frame that doesn't show it.
+UNSEEN = {("north", 2): ((44, 44), 158)}
+SMEAR = [dict(most=170, thick=24, torn=0.2), dict(most=220, thick=25, torn=0.3),
+         dict(most=140, thick=22, torn=0.75, gaps=8, swell=0.75),
+         dict(most=95, thick=12, torn=1.5, gaps=12, swell=0.9)]
 # On these the smear is the sword.
 SWALLOWED = [2, 3]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,

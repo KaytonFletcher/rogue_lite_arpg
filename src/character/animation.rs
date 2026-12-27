@@ -276,7 +276,7 @@ struct SwingEffect {
 }
 
 /// Columns of the swing effect sheet.
-const SWING_EFFECT_COLUMNS: usize = 3;
+const SWING_EFFECT_COLUMNS: usize = 4;
 
 impl SwingEffect {
     /// The effect sheet column to show on attack `frame`.

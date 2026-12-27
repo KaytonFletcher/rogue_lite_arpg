@@ -30,16 +30,16 @@ def image(name, frame, swallowed=False):
 
 
 @functools.cache
-def frames(name):
-    """{(state, facing, index): rgba 96x96} for idle, walk and attack."""
-    return {(state, facing, i): image(name, frame,
-                                       state == "attack" and i in WHO[name].SWALLOWED)
+def frames(name, whole=False):
+    """{(state, facing, index): rgba 96x96} for idle, walk and attack. With `whole`, the smear
+    takes the sword's place on all three frames of the cut, and not only on the quickest."""
+    first = WHO[name].TRAIL
+    swallowed = range(first, first + 3) if whole else WHO[name].SWALLOWED
+    return {(state, facing, i): image(name, frame, state == "attack" and i in swallowed)
             for state in WHO[name].CLIPS for facing in FACINGS
             for i, frame in enumerate(clip(name, state, facing))}
 
 
 def trails(name, tones, bigger=0):
-    if name == "warrior":
-        return trail.approved(os.path.join(HERE, "..", "pixellab34", name), tones)
     return np.concatenate([trail.row(WHO[name], facing, clip(name, "attack", facing), tones,
                                      bigger) for facing in FACINGS])

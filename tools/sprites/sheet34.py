@@ -94,6 +94,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source")
     parser.add_argument("assets")
+    parser.add_argument("--smear-only", action="store_true",
+                        help="show no sword on any of the three frames of a cut")
     args = parser.parse_args()
     bodies = {who: load_bodies(os.path.join(args.source, who), spec)
               for who, spec in BODIES.items()}
@@ -103,7 +105,7 @@ def main():
                                                                           RISEN_BLOW]
     import build as mend  # it reads the strips through this file
     for who in ("knight", "warrior"):
-        bodies[who].update(mend.frames(who))
+        bodies[who].update(mend.frames(who, whole=args.smear_only))
     for who, frames in bodies.items():
         save(pack(frames), os.path.join(args.assets, OUTPUTS[who]))
 

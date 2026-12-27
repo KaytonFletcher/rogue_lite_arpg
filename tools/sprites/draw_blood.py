@@ -7,7 +7,7 @@ python3 tools/sprites/draw_blood.py assets [--preview OUT.png]
   for each of KINDS.
 - vfx/pools.png: what runs out from under a body. 64x32 cells; across: 5 steps of spreading, then
   drying and dry. Down: VARIANTS shapes for each of KINDS.
-- vfx/impact.png: the star where a blade bites. 48px cells; across: 3 frames; down: the blow going
+- vfx/impact.png: the sparks where a blade bites. 48px cells; across: 3 frames; down: the blow going
   right, up right, up, up left, then the same four for a heavy blow.
 """
 import argparse
@@ -164,40 +164,38 @@ def pool_sheet():
     return np.concatenate(rows)
 
 
-# --- the star of a blow --------------------------------------------------------------------------
+# --- the sparks of a blow ------------------------------------------------------------------------
 
 STAR = 48
-HOT, WARM, COOL = c("gold", 5), c("fire", 3), c("fire", 2)
+HOT, WARM, COOL = c("gold", 5), c("gold", 4), c("gold", 3)
+# Degrees off the blow, how far it flies, how long it is.
+RAYS = [(0, 12, 5), (-34, 10, 4), (29, 11, 4), (-78, 7, 3), (71, 8, 3), (165, 6, 2)]
+HEAVY_RAYS = [*RAYS, (13, 15, 5), (-55, 12, 4), (52, 12, 4), (-150, 7, 3)]
 
 
 def star(turn, frame, heavy):
-    """A thick four-pointed star, its long arm along the blow; the arms thin out as it dies."""
-    size = 1.35 if heavy else 1.0
-    along, across, waist = [(13, 8, 3.6), (17, 9, 2.4), (20, 10, 0.55)][frame]
-    along, across, waist = along * size, across * size, waist * size
-    ys, xs = np.mgrid[0:STAR, 0:STAR]
-    x, y = xs + 0.5 - STAR / 2, -(ys + 0.5 - STAR / 2)
-    a = x * math.cos(turn) + y * math.sin(turn)
-    b = -x * math.sin(turn) + y * math.cos(turn)
-    # Longer the way the blow goes than back.
-    ahead = np.where(a > 0, along, along * 0.62)
-
-    def inside(scale):
-        reach_a, reach_b = ahead * scale, across * scale
-        thick = waist * scale
-        spike_a = (np.abs(a) < reach_a) & (np.abs(b) < thick * (1 - np.abs(a) / reach_a))
-        spike_b = (np.abs(b) < reach_b) & (np.abs(a) < thick * (1 - np.abs(b) / reach_b))
-        round_ = np.hypot(a, b) < thick * 1.25
-        return spike_a | spike_b | round_
-
+    """A few short pale sparks that fly off along the blow, and a glint where they start."""
     out = np.zeros((STAR, STAR, 4), np.uint8)
-    outer, middle, inner = [(COOL, WARM, HOT), (COOL, WARM, HOT), (WARM, WARM, HOT)][frame]
-    out[inside(1.25)] = (*outer, 255)
-    out[inside(1.0)] = (*middle, 255)
-    out[inside(0.78 if frame < 2 else 0.6)] = (*inner, 255)
-    if frame == 2:
-        # Only the ends of the arms are left.
-        out[np.hypot(a, b) < 6 * size] = 0
+    size = 1.3 if heavy else 1.0
+
+    def put(x, y, colour):
+        out[math.floor(STAR / 2 - y), math.floor(STAR / 2 + x)] = (*colour, 255)
+    for off, far, long in HEAVY_RAYS if heavy else RAYS:
+        a = turn + math.radians(off)
+        tip = far * size * (0.5, 0.85, 1.0)[frame]
+        tail = max(tip - long * size * (1.0, 0.9, 0.35)[frame], 1.5)
+        steps = max(round((tip - tail) * 2), 1)
+        for i in range(steps + 1):
+            r = tail + (tip - tail) * i / steps
+            tone = (HOT if i > steps * 0.45 else WARM, HOT if i > steps * 0.7 else WARM,
+                    WARM if i == steps else COOL)[frame]
+            put(math.cos(a) * r, math.sin(a) * r, tone)
+    if frame == 0:
+        ring = 2 if heavy else 1
+        for y in range(-ring - 1, ring + 2):
+            for x in range(-ring - 1, ring + 2):
+                if abs(x) + abs(y) <= ring + 1:
+                    put(x, y, HOT if abs(x) + abs(y) <= ring else WARM)
     return out
 
 

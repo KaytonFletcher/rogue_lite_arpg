@@ -1,4 +1,4 @@
-//! The star where a blade bites: three frames of light, thick and bright, longest along the blow.
+//! The glint where a blade bites: three frames of a few small pale sparks, longest along the blow.
 
 use bevy::prelude::*;
 

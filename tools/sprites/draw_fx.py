@@ -3,9 +3,9 @@
 python3 tools/sprites/draw_fx.py assets [--preview OUT.png]
 
 - vfx/sword_swing.png: the smear a blade leaves. 128px cells centred on the body's cell of the 3/4
-  sheets; 3 frames across, 4 directions (down, right, up, left) per fighter down: knight, warrior,
-  Risen, and the knight's heavy blow. The warrior's are the approved PixelLab swings and the knight's
-  are made in their style (mend/trail.py); the Risen's arcs are laid by hand over its PixelLab frames.
+  sheets; 4 frames across, 4 directions (down, right, up, left) per fighter down: knight, warrior,
+  Risen, and the knight's heavy blow. The knight's and the warrior's are swept by their own swords
+  (mend/trail.py); the Risen's arcs, 3 frames, are laid by hand over its PixelLab frames.
 - items/coins.png: hammered coins, 4 frames of one glint across; copper, silver and gold down.
 - items/health_potion.png: a stoppered flask.
 - projectiles/fireball.png and ice_bolt.png: the bodies only; their trails are particles.
@@ -30,7 +30,7 @@ from palette import ALL, PAL, c, drawing, srgb_to_oklab  # noqa: E402
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + 1 / 32
 CELL = 128
 BODY = 96
-FRAMES = 3
+FRAMES = 4
 DIRECTIONS = ["down", "right", "up", "left"]
 
 # --- blade smears ------------------------------------------------------------------------------
@@ -99,7 +99,8 @@ def draw_arc(spec, tones):
 
 def smear_sheet():
     risen = np.concatenate([
-        np.concatenate([draw_arc(spec, TONES["risen"]) for spec in RISEN[direction]], axis=1)
+        np.concatenate([*(draw_arc(spec, TONES["risen"]) for spec in RISEN[direction]),
+                        np.zeros((CELL, CELL, 4), np.uint8)], axis=1)
         for direction in DIRECTIONS])
     return np.concatenate([mend.trails("knight", TONES["knight"]),
                            mend.trails("warrior", TONES["warrior"]), risen,
