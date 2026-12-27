@@ -17,7 +17,7 @@ SIZE = 128
 INSET = 16           # of the 96px body cell in the smear's
 CELLS = 4
 RIM = 2.3            # pixels of shade along the inner edge
-AHEAD = 13           # most degrees by which it runs ahead of a sword that isn't shown
+AHEAD = (13, 24)     # most degrees by which the first two run ahead of the unseen sword
 
 
 def path(who, facing, frames):
@@ -91,7 +91,7 @@ def smear(who, facing, keys, way, over, look, tones, hand, front):
     dx, dy = np.cos(angle), -np.sin(angle)
     # Swells from a point at the tail; at the front it reaches the fist.
     width = look["thick"] * np.clip(s / look.get("swell", 0.6), 0, 1) ** 0.75
-    whole = keys[-1, 3] + over + who.GRIP
+    whole = keys[-1, 3] + over + look["grip"]
     width += (whole - width) * near_front ** 0.7 * (width > 0) * ("arcs" not in look)
     s2, q2 = s[:, None], q[None]
     if "arcs" in look:
@@ -129,6 +129,7 @@ def smear(who, facing, keys, way, over, look, tones, hand, front):
         bulge = 1.8 * np.sin(np.pi * np.clip(along / reach, 0, 1)) + look.get("past", 0)
         turned_on = np.degrees(np.arctan2(ahead, along))
         kept &= ~((ahead > 0) & (along < 1) & (np.hypot(dx, dy) < 18))
+        kept &= np.hypot(dx, dy) >= look["clear"]
         kept &= ~((turned_on > 0) & (turned_on < 120) & (ahead > bulge))
     kept = tidy(kept, 8 if arcs else 30)
     shade = np.zeros_like(kept)
@@ -138,7 +139,7 @@ def smear(who, facing, keys, way, over, look, tones, hand, front):
         inside = cover(~keep) & ~kept
         r = width[:, None] * (1 + 0.35 * q2)
         px, py = (tx[:, None] - dx_(about, r)[0] + INSET, ty[:, None] - dx_(about, r)[1] + INSET)
-        inside |= points(px, py, left[:, None] > 12) & ~kept
+        inside |= points(px, py, left[:, None] > 3) & ~kept
         outside = ~kept & ~ndimage.binary_dilation(inside, iterations=2)
         shade = kept & (away(inside) <= RIM) & (away(outside) > 2.3)
         parts, count = ndimage.label(shade, AROUND)
@@ -158,14 +159,15 @@ def row(who, facing, frames, tones, bigger=0, shown=()):
     cells = []
     for k, look in enumerate(who.SMEAR):
         look = {**look, "thick": look["thick"] * (1 + bigger / 26)}
+        look.update(grip=who.GRIP[min(k, 2)] + (facing == "north"), clear=who.CLEAR if k == 2 else 0)
         frame, i = frames[who.TRAIL + k], who.TRAIL + k
         hand, angle = who.UNSEEN.get((facing, i), (frame.at, frame.angle))
         hand, angle = (hand[0] + 0.5, hand[1] + 0.5), clean(angle)
         if k < 2:
             following = who.UNSEEN.get((facing, i + 1), (None, frames[i + 1].angle))[1]
-            angle += way * min(max((following - angle) * way % 360, 0), AHEAD)
+            angle += way * min((following - angle) * way % 360 * 0.85, AHEAD[k])
         else:
-            look["past"] = -0.6 if facing != "north" else 0.5
+            look["past"] = 0.5 if facing == "north" else -0.6 if i in shown else 1
         cell = smear(who, facing, keys[:k + 2], way, who.OVER + bigger, look, tones, hand, angle)
         if facing != "north" and who.TRAIL + k in shown:
             blade = drawn(who.SWORD, frame.at, frame.angle)[..., 3] > 0

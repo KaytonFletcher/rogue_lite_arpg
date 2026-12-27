@@ -198,7 +198,8 @@ def attack(facing):
 # His smears, as in knight.py.
 TRAIL = 2
 OVER = 5
-GRIP = 2
+GRIP = (2, 2, -2)
+CLEAR = 4
 EARLY = {"south": 15, "east": 10, "north": 6, "west": 10}
 SWING = {"south": (55, 45), "east": (52, 52), "north": (52, 50), "west": (42, 52)}
 # Where the sword is on a frame that doesn't show it.

@@ -81,7 +81,7 @@ CUT = {
              (6, 0, (51, 60), -45), (None, 0, (50, 59), -34)],
     "north": [(0, 0, (55, 41), 76), (0, 0, (55, 41), 45), (2, 0, (54, 40), 60),
               (3, 60, (36, 57), 146), (3, 0, (36, 56), 180), (3, 0, (36, 56), 207),
-              (6, 0, (41, 61), 252), (None, 0, (55, 59), -45)],
+              (6, 0, (40, 61), 252), (None, 0, (55, 59), -45)],
 }
 # Facing away, the sword comes back to his right side in front of him, out of our sight.
 ACROSS = {("north", 6)}
@@ -232,6 +232,10 @@ def attack(facing):
             px = px.copy()
             px[y0:y1, x0:x1] = 0
             px = outline(px, INK, INKS)
+            # Only his fist shows past the cape.
+            px[58:63, 37:41] = np.where(px[58:63, 37:41, 3:] > 0, px[58:63, 37:41], (*INK, 255))
+            px[59:62, 38:41] = [[(*tone, 255) for tone in line] for line in
+                                ((LIGHT, LIGHT, MID), (LIGHT, MID, DARK), (MID, DARK, DARK))]
         if facing == "west":
             px, (x, y) = flip(px), WEST_HAND[i]
             if i in range(TRAIL, TRAIL + 3):     # no line between the wrist and the far hand
@@ -246,7 +250,9 @@ def attack(facing):
 # degrees before the wind-up they open, the shoulder they turn about, and the look of each cell.
 TRAIL = 3
 OVER = 6
-GRIP = -2            # from the hand's point to where the smear begins
+# How far each smear reaches past the hand's point, and how much is left free around it.
+GRIP = (-2, -2, -2)
+CLEAR = 0
 EARLY = {"south": 8, "east": 5, "north": 15, "west": 5}
 SWING = {"south": (50, 50), "east": (51, 53), "north": (45, 52), "west": (44, 53)}
 UNSEEN = {}
