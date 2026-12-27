@@ -1,6 +1,9 @@
 """Packs the approved 3/4 characters (knight, Kingdom warrior, Risen) into the sheets the game
 reads. Their blade smears are drawn by draw_fx.py.
 
+The knight and the warrior stand, walk and fight on the skeleton in rig/ (see rig/README.md); only
+their deaths still come from PixelLab strips. The Risen is PixelLab's throughout.
+
 python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
 
 pixellab34/ holds the PixelLab strips exactly as its read-only tools returned them: `join --as
@@ -13,9 +16,13 @@ up, left, then the one-direction death.
 """
 import argparse
 import os
+import sys
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "rig"))
+import build as rig  # noqa: E402
 
 HEADER = 18
 SLATE = (31, 37, 44)
@@ -47,6 +54,8 @@ BODIES = {
                            + [("death", "east", 7)]),
     },
 }
+# Drawn on the rig, but for the death.
+RIGGED = ["knight", "warrior"]
 OUTPUTS = {"warrior": "enemies/warrior_34.png", "risen": "enemies/risen_34.png",
            "knight": "player/knight_sword_34.png"}
 
@@ -95,6 +104,9 @@ def main():
         for frame in RISEN_SMEARED:
             bodies["risen"]["attack", direction, frame] = bodies["risen"]["attack", direction,
                                                                           RISEN_BLOW]
+    for who in RIGGED:
+        dead = {key: cell for key, cell in bodies[who].items() if key[0] == "death"}
+        bodies[who] = dead | {key: image for key, (image, _) in rig.frames(who).items()}
     for who, frames in bodies.items():
         save(pack(frames), os.path.join(args.assets, OUTPUTS[who]))
 
