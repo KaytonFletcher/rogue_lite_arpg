@@ -246,18 +246,15 @@ def attack(facing):
     return out
 
 
-# His smears, see trail.py: the first frame, how far past the sword's tip they reach, how many
-# degrees before the wind-up they open, the shoulder they turn about, and the look of each cell.
+# His smears, see trail.py: the first frame, how far past the sword's tip they reach, about where
+# the shoulder is that they turn about, how many degrees they run ahead of a sword that isn't shown,
+# and the degrees that each cell covers and its thickness.
 TRAIL = 3
-OVER = 6
-# How far each smear reaches past the hand's point, and how much is left free around it.
-GRIP = (-2, -2, -2)
-CLEAR = 0
-EARLY = {"south": 8, "east": 5, "north": 15, "west": 5}
+OVER = 5
 SWING = {"south": (50, 50), "east": (51, 53), "north": (45, 52), "west": (44, 53)}
 UNSEEN = {}
-SMEAR = [dict(most=250, thick=27, torn=0.16), dict(most=185, share=0.78, thick=26, torn=0.42),
-         dict(most=88, thick=24, torn=0.62, swell=0.7), dict(most=70, thick=9, arcs=3.2)]
+LEAD = 34
+SMEAR = [(205, 25), (165, 23), (125, 15), (85, 4)]
 # On these the smear is the sword.
 SWALLOWED = [3, 4]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,

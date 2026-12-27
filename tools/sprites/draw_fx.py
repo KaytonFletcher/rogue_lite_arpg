@@ -4,8 +4,8 @@ python3 tools/sprites/draw_fx.py assets [--preview OUT.png]
 
 - vfx/sword_swing.png: the smear a blade leaves. 128px cells centred on the body's cell of the 3/4
   sheets; 4 frames across, 4 directions (down, right, up, left) per fighter down: knight, warrior,
-  Risen, and the knight's heavy blow. The knight's and the warrior's are swept by their own swords
-  (mend/trail.py); the Risen's arcs, 3 frames, are laid by hand over its PixelLab frames.
+  Risen, and the knight's heavy blow. The knight's and the warrior's are crescents that follow their
+  own swords (mend/trail.py); the Risen's arcs, 3 frames, are laid by hand over its PixelLab frames.
 - items/coins.png: hammered coins, 4 frames of one glint across; copper, silver and gold down.
 - items/health_potion.png: a stoppered flask.
 - projectiles/fireball.png and ice_bolt.png: the bodies only; their trails are particles.
@@ -35,14 +35,9 @@ DIRECTIONS = ["down", "right", "up", "left"]
 
 # --- blade smears ------------------------------------------------------------------------------
 
-# A blade's smear is white, shaded along its inner edge; the player's heavy blow is edged with gold.
-# The Risen's rusted blade leaves only ash.
-TONES = {
-    "knight": [c("steel", 5), c("steel", 4)],
-    "warrior": [c("steel", 5), c("steel", 4)],
-    "risen": [c("ash", 6), c("ash", 4), c("ash", 3)],
-    "heavy": [c("steel", 5), c("gold", 4)],
-}
+# A blade's smear is plain white. The Risen's rusted blade leaves only ash.
+WHITE = c("steel", 5)
+ASH = [c("ash", 6), c("ash", 4), c("ash", 3)]
 
 
 def arc(pivot, start, end, radii, width, squash=1.0, fade=0.45, thin=1.0):
@@ -99,12 +94,12 @@ def draw_arc(spec, tones):
 
 def smear_sheet(whole):
     risen = np.concatenate([
-        np.concatenate([*(draw_arc(spec, TONES["risen"]) for spec in RISEN[direction]),
+        np.concatenate([*(draw_arc(spec, ASH) for spec in RISEN[direction]),
                         np.zeros((CELL, CELL, 4), np.uint8)], axis=1)
         for direction in DIRECTIONS])
-    return np.concatenate([mend.trails("knight", TONES["knight"], whole=whole),
-                           mend.trails("warrior", TONES["warrior"], whole=whole), risen,
-                           mend.trails("knight", TONES["heavy"], bigger=5, whole=whole)])
+    return np.concatenate([mend.trails("knight", WHITE, whole=whole),
+                           mend.trails("warrior", WHITE, whole=whole), risen,
+                           mend.trails("knight", WHITE, bigger=5, whole=whole)])
 
 
 # --- pictures drawn by hand --------------------------------------------------------------------

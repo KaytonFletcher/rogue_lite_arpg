@@ -197,15 +197,12 @@ def attack(facing):
 
 # His smears, as in knight.py.
 TRAIL = 2
-OVER = 5
-GRIP = (2, 2, -2)
-CLEAR = 4
-EARLY = {"south": 15, "east": 10, "north": 6, "west": 10}
+OVER = 4
 SWING = {"south": (55, 45), "east": (52, 52), "north": (52, 50), "west": (42, 52)}
 # Where the sword is on a frame that doesn't show it.
 UNSEEN = {("north", 2): ((44, 44), 171), ("south", 2): ((45, 62), 270)}
-SMEAR = [dict(most=170, thick=24, torn=0.16), dict(most=220, thick=25, torn=0.32),
-         dict(most=120, thick=24, torn=0.62, swell=0.7), dict(most=65, thick=9, arcs=3.2)]
+LEAD = 30
+SMEAR = [(150, 20), (185, 24), (145, 17), (90, 4)]
 # On these the smear is the sword.
 SWALLOWED = [2, 3]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,

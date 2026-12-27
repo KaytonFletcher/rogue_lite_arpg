@@ -45,9 +45,9 @@ def frames(name, whole=False):
             for i, frame in enumerate(clip(name, state, facing))}
 
 
-def trails(name, tones, bigger=0, whole=False):
+def trails(name, tone, bigger=0, whole=False):
     who = WHO[name]
     shown = [i for i in range(who.TRAIL, who.TRAIL + trail.CELLS)
              if i not in swallowed(name, whole)]
-    return np.concatenate([trail.row(who, facing, clip(name, "attack", facing), tones, bigger,
+    return np.concatenate([trail.row(who, facing, clip(name, "attack", facing), tone, bigger,
                                      shown) for facing in FACINGS])

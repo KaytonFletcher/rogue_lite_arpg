@@ -2,8 +2,8 @@
 
 python3 tools/sprites/mend/bench.py assets OUT.html [--smear-only ASSETS] [--before FOLDER]
 
-ASSETS is a copy of the assets built with --smear-only. FOLDER holds older copies of the sheets, under
-the same names, to compare with.
+ASSETS is a copy of the assets built with --smear-only. FOLDER holds older copies of the sheets,
+under the same names, to compare with.
 """
 import argparse
 import base64
