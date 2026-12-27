@@ -259,6 +259,39 @@ LEAN = [1, 4, 4, 1, 0]
 SINK = [3, 1, 1, 3, 1]
 
 
+# How far the streaks behind him reach on each frame, and how they differ from one to the next.
+STREAKS = {"east": [0, 24, 14, 0, 0], "south": [0, 15, 9, 0, 0], "north": [0, 20, 12, 0, 0]}
+COMB = [0.55, 1.0, 0.4, 0.8, 0.3, 0.95, 0.6, 0.25, 0.85, 0.5]
+
+
+def streaked(px, facing, reach):
+    """His back edge drawn out against the way he goes, in bands two and three pixels thick that
+    each end somewhere else: a smear of cloak, hair and sleeve."""
+    # Turned so that he goes right; the streaks then run left from the first pixel of each row.
+    turns = {"east": 0, "south": 1, "north": 3}[facing]
+    out = np.rot90(px, turns).copy()
+    rows = np.flatnonzero(out[..., 3].any(1))
+    band, left = 0, 0
+    for row in rows:
+        if left == 0:
+            band, left = band + 1, 3 if band % 3 else 2
+        left -= 1
+        filled = np.flatnonzero(out[row, :, 3])
+        edge = filled[0]
+        flesh = [x for x in filled[:8] if tuple(int(v) for v in out[row, x, :3]) not in INKS]
+        if not flesh:
+            continue
+        # His hair and cloak have a dark rim; the smear is of what shows inside it.
+        rim = [x for x in flesh if out[row, x, :3].sum() > 160]
+        shade = out[row, (rim or flesh)[0]].copy()
+        # Shorter at either end of him, so the whole smear comes to a point.
+        middle = 1 - abs((row - rows[0]) / max(len(rows) - 1, 1) - 0.45) * 1.1
+        length = round(reach * COMB[band % len(COMB)] * max(middle, 0.2))
+        start = max(edge - length, 1)
+        out[row, start:(rim or flesh)[0]] = shade
+    return np.rot90(out, -turns).copy()
+
+
 def dodge(facing):
     """Push off, two frames of flight, land, rise."""
     side = "east" if facing == "west" else facing
@@ -282,12 +315,14 @@ def dodge(facing):
                 ahead = round(LEAN[i] * np.clip((78 - row) / 46, 0, 1.1))
                 leaning[row] = np.roll(px[row], ahead, 0)
             px = leaning
+        if STREAKS[side][i]:
+            px = streaked(px, side, STREAKS[side][i])
         px = shift(px, SINK[i])
         behind = side == "south" and i < 4
         if facing == "west":
             # The far hand: past the edge of the cloak while he flies.
             x = 91 - x if i in (0, 3, 4) else 59
-            out.append(Frame(flip(px), (x, y), 180 - angle, behind=True))
+            out.append(Frame(flip(px), (x, y), 180 - angle, behind=not STREAKS[side][i]))
         else:
             out.append(Frame(px, (x, y), angle, behind=behind))
     return out

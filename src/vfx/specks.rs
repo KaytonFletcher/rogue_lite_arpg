@@ -36,11 +36,16 @@ pub enum Shape {
     Flame1,
     Flame2,
     Flame3,
+    /// More than a puff: what a hard push throws up.
+    Cloud1,
+    Cloud2,
+    /// A cloud coming apart.
+    Cloud3,
 }
 
 /// `#` is the speck's color, `+` its shaded side. In the order of [`Shape`]; the streaks for the
 /// other three directions come last.
-const PICTURES: [&[&str]; 18] = [
+const PICTURES: [&[&str]; 21] = [
     &["#"],
     &["##", "#+"],
     &["##+", ".#+"],
@@ -71,12 +76,39 @@ const PICTURES: [&[&str]; 18] = [
     ],
     &["..#.", ".##.", "###.", "###+", ".#+."],
     &[".#", "##", "#+"],
+    &[
+        "......####......",
+        "..##.######.....",
+        ".############.#.",
+        "################",
+        "######+########+",
+        "+####+++######++",
+        ".+++++.++####++.",
+        "..+++....++++...",
+    ],
+    &[
+        "....###....",
+        ".#######.#.",
+        "##########.",
+        "###########",
+        "+########++",
+        ".+++##+++..",
+        "...++......",
+    ],
+    &[
+        "..#...##...",
+        ".##..####..",
+        "##.....##.#",
+        "+.......#++",
+        ".++..+...+.",
+        "...+..++...",
+    ],
     // Streaks: up and down, rising to the right, falling to the right.
     &["#", "#", "#"],
     &["..#", ".#.", "#.."],
     &["#..", ".#.", "..#"],
 ];
-const UPRIGHT_STREAK: usize = 15;
+const UPRIGHT_STREAK: usize = 18;
 /// How dark the shaded side is, in the picture's own gray.
 const SHADED: u8 = 176;
 

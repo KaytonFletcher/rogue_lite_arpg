@@ -112,57 +112,89 @@ static PLOUGHED: Burst = Burst {
     drag: 4.0,
     ..Burst::NONE
 };
-/// Thrown back by the push into a dodge.
+/// The cloud thrown back by the push into a dodge, and the lighter dust that flies ahead of it.
 static PUSH_OFF: Burst = Burst {
-    count: 9,
+    count: 6,
     shapes: &[
-        Shape::Puff2,
         Shape::Puff1,
+        Shape::Cloud1,
+        Shape::Cloud1,
+        Shape::Cloud2,
+        Shape::Cloud3,
+        Shape::Wisp1,
+    ],
+    seconds: Interval::new(0.42, 0.72),
+    speed: Interval::new(20.0, 150.0),
+    spread: 34.0,
+    rise: Interval::new(8.0, 26.0),
+    scatter: 4.0,
+    drag: 6.0,
+    ..Burst::NONE
+};
+static SPRAY: Burst = Burst {
+    count: 5,
+    shapes: &[Shape::Puff3, Shape::Puff2, Shape::Puff3, Shape::Wisp2],
+    seconds: Interval::new(0.3, 0.5),
+    speed: Interval::new(60.0, 190.0),
+    spread: 46.0,
+    rise: Interval::new(4.0, 24.0),
+    scatter: 4.0,
+    drag: 6.0,
+    ..Burst::NONE
+};
+/// Ploughed up ahead of the feet that stop a dodge.
+static BRAKE: Burst = Burst {
+    count: 3,
+    speed: Interval::new(30.0, 110.0),
+    spread: 40.0,
+    start: 5.0,
+    ..PUSH_OFF
+};
+/// Kicked to either side on the way.
+static WAKE: Burst = Burst {
+    count: 1,
+    shapes: &[
+        Shape::Puff3,
+        Shape::Puff2,
+        Shape::Cloud2,
         Shape::Puff2,
         Shape::Wisp1,
         Shape::Wisp2,
     ],
-    seconds: Interval::new(0.32, 0.55),
-    speed: Interval::new(20.0, 150.0),
-    spread: 38.0,
-    rise: Interval::new(4.0, 18.0),
-    scatter: 5.0,
-    drag: 6.0,
+    seconds: Interval::new(0.3, 0.55),
+    speed: Interval::new(14.0, 50.0),
+    spread: 22.0,
+    rise: Interval::new(5.0, 14.0),
+    scatter: 2.0,
+    drag: 5.0,
     ..Burst::NONE
 };
-/// The low streak a dodge draws over the ground.
-static WAKE: Burst = Burst {
-    count: 1,
-    shapes: &[Shape::Puff3, Shape::Puff2, Shape::Puff3, Shape::Wisp2],
-    seconds: Interval::new(0.22, 0.4),
-    speed: Interval::new(4.0, 30.0),
-    spread: 60.0,
-    rise: Interval::new(3.0, 10.0),
+/// Crumbs of the ground left lying along the way.
+static CRUMBS: Burst = Burst {
+    count: 2,
+    shapes: &[Shape::Chip, Shape::Clod, Shape::Dot, Shape::Dot],
+    seconds: Interval::new(0.45, 1.0),
+    speed: Interval::new(4.0, 34.0),
+    spread: 70.0,
+    rise: Interval::new(8.0, 40.0),
     scatter: 3.0,
-    drag: 4.0,
+    gravity: 300.0,
+    drag: 2.0,
     ..Burst::NONE
 };
-/// Ploughed up ahead of his feet as he brakes.
-static BRAKE: Burst = Burst {
-    count: 7,
-    speed: Interval::new(30.0, 125.0),
-    spread: 32.0,
-    start: 4.0,
-    ..PUSH_OFF
-};
-/// Lumps of the ground that fly with the dust of a dodge.
+/// Lumps of the ground, or tufts of grass, that fly with the cloud of a push.
 static CLODS: Burst = Burst {
-    count: 5,
+    count: 6,
     shapes: &[Shape::Clod, Shape::Dot],
     seconds: Interval::new(0.3, 0.5),
-    speed: Interval::new(30.0, 110.0),
+    speed: Interval::new(40.0, 130.0),
     spread: 40.0,
-    rise: Interval::new(45.0, 95.0),
+    rise: Interval::new(50.0, 105.0),
     gravity: 380.0,
     ..Burst::NONE
 };
 static TORN_GRASS: Burst = Burst {
-    count: 8,
+    count: 9,
     shapes: &[Shape::Blade, Shape::Dot],
     colors: &[Color::srgb_u32(0x88_804F), Color::srgb_u32(0x63_6438)],
     ..CLODS
@@ -207,8 +239,8 @@ pub(super) fn kick_up_dust(
     }
 }
 
-/// Throws a cloud of the ground behind a dodge as it pushes off, a low streak along its way, and a
-/// last cloud ahead of the feet that stop it.
+/// Throws a cloud of the ground behind a dodge as it pushes off, kicks dust to either side along its
+/// way, and ploughs up a last cloud ahead of the feet that stop it.
 pub(super) fn dodge_in_dust(
     mut particles: ResMut<Particles>,
     ground: Ground,
@@ -218,9 +250,17 @@ pub(super) fn dodge_in_dust(
         let feet = transform.translation.xy() + Vec2::new(0.0, SOLES);
         let way = dodge.direction();
         let footing = ground.at(feet);
-        let colors = dust_colors(footing);
-        let mut cloud = |burst: &'static Burst, toward: Vec2| {
-            particles.throw_colored(burst, colors, feet, 0.0, toward);
+        // A hard push digs deeper than a step, to where the earth is dry.
+        let colors = match footing {
+            Footing::Grass | Footing::Earth => dug_up(),
+            _ => dust_colors(footing),
+        };
+        let mut kick = |cloud: &'static Burst, toward: Vec2| {
+            // Stone and planks have only the dust that lies on them.
+            if footing != Footing::Hard {
+                particles.throw_colored(cloud, colors, feet, 0.0, toward);
+            }
+            particles.throw_colored(&SPRAY, colors, feet, 0.0, toward);
             match footing {
                 Footing::Grass => particles.throw(&TORN_GRASS, feet, 0.0, toward),
                 Footing::Earth | Footing::Mud => {
@@ -230,20 +270,36 @@ pub(super) fn dodge_in_dust(
             }
         };
         if wake.last.is_none() {
-            cloud(&PUSH_OFF, -way);
+            kick(&PUSH_OFF, -way);
         }
         if dodge.is_landing() && !wake.has_braked {
             wake.has_braked = true;
-            cloud(&BRAKE, way);
+            kick(&BRAKE, way);
         }
         let last = wake.last.replace(feet).unwrap_or(feet);
         wake.covered += feet.distance(last);
         while wake.covered >= WAKE_SPACING {
             wake.covered -= WAKE_SPACING;
+            wake.on_left_foot = !wake.on_left_foot;
             let place = feet - way * wake.covered;
-            particles.throw_colored(&WAKE, colors, place, 0.0, -way);
+            let side = if wake.on_left_foot { 0.8 } else { -0.8 };
+            let aside = way.perp() * side - way * 0.7;
+            particles.throw_colored(&WAKE, colors, place, 0.0, aside);
+            if footing != Footing::Hard {
+                particles.throw_colored(&CRUMBS, &colors[1..], place, 0.0, -way);
+            }
         }
     }
+}
+
+/// Dry earth, lighter than what a step stirs up.
+fn dug_up() -> &'static [Color] {
+    const DRY: &[Color] = &[
+        Color::srgb_u32(0x98_8166),
+        Color::srgb_u32(0x7E_654F),
+        Color::srgb_u32(0x64_4B3A),
+    ];
+    DRY
 }
 
 /// How far the dust of a [`Dodge`] has come.
@@ -252,6 +308,7 @@ pub struct Wake {
     last: Option<Vec2>,
     covered: f32,
     has_braked: bool,
+    on_left_foot: bool,
 }
 
 /// How far a character on foot has come since its last footfall.
