@@ -98,11 +98,13 @@ def held(px, sword, at, angle, behind=False, blade=True):
     if sword.fist:
         light, mid, dark = sword.fist
         hand = np.zeros((CELL, CELL), bool)
-        hand[at[1] - 1:at[1] + 2, at[0] - 1:at[0] + 2] = True
-        for j in (-1, 0, 1):
-            for i in (-1, 0, 1):
-                tone = dark if i == j == 1 else light if i + j < 0 else mid
-                layer[at[1] + j, at[0] + i] = (*tone, 255)
+        shape = ["lll", "lmm", "mmd"] if blade else [".ll.", "llmd", "lmmd", ".md."]
+        for j, row in enumerate(shape):
+            for i, tone in enumerate(row[::-1] if behind and not blade else row):
+                if tone != ".":
+                    x, y = at[0] - 1 + i - (behind and not blade), at[1] - (1 if blade else 2) + j
+                    hand[y, x] = True
+                    layer[y, x] = (*{"l": light, "m": mid, "d": dark}[tone], 255)
         ring = ndimage.binary_dilation(hand, CROSS) & (layer[..., 3] == 0) & (px[..., 3] == 0)
         layer[ring] = (*sword.cuff, 255)
     return over(layer, px) if behind else over(px, layer)

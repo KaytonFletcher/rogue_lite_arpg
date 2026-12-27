@@ -16,8 +16,8 @@ from sword import clean, drawn, tip
 SIZE = 128
 INSET = 16           # of the 96px body cell in the smear's
 CELLS = 4
-RIM = 2.2            # pixels of shade along the inner edge
-AHEAD = 11           # degrees by which the point runs ahead of the fist
+RIM = 2.3            # pixels of shade along the inner edge
+AHEAD = 13           # most degrees by which it runs ahead of a sword that isn't shown
 
 
 def path(who, facing, frames):
@@ -54,57 +54,59 @@ def tidy(kept, least):
     return kept
 
 
-def smear(middle, keys, way, over, look, tones, seed):
-    """One cell, with its front on the last of `keys`; `look` says how much of the sweep is left."""
+def dx_(about, r):
+    """Offsets of length `r` along the angles `about`, down the screen."""
+    return np.cos(about)[:, None] * r, -np.sin(about)[:, None] * r
+
+
+def points(px, py, mask):
+    out = np.zeros((SIZE, SIZE), bool)
+    ok = np.broadcast_to(mask, px.shape) & (px >= 0) & (px < SIZE) & (py >= 0) & (py < SIZE)
+    out[py[ok].astype(int), px[ok].astype(int)] = True
+    return out
+
+
+def smear(who, facing, keys, way, over, look, tones, hand, front):
+    """One cell, with its front on the last of `keys`: nothing shows past the line from `hand` at
+    the angle `front`. `look` says how much of the sweep is left."""
+    middle = who.SWING[facing]
     s, q = np.linspace(0, 1, 1600), (np.arange(200) + 0.5) / 200
     turned = np.abs(keys[:, 0] - keys[0, 0])
-    total = turned[-1] + (0 if "arcs" in look else AHEAD)
-    sweep = min(look["most"], total * look.get("share", 1))
+    # Swept a little too far, then cut off along the sword.
+    extra = 0 if "arcs" in look else 40
+    total = turned[-1] + extra
+    sweep = min(look["most"], turned[-1] * look.get("share", 1)) + extra
     now = total - sweep + sweep * s
     grow = np.maximum.accumulate(turned + np.arange(len(turned)) * 1e-6)
     far = ndimage.gaussian_filter1d(np.interp(now, grow, keys[:, 1]), 1600 * 26 / sweep,
                                     mode="nearest")
-    left = (1 - s) * sweep             # degrees behind the point
+    left = (1 - s) * sweep - extra     # degrees behind the sword
     near_front = np.clip(1 - left / 50, 0, 1)
+    s = np.clip(1 - left / (sweep - extra), 0, 1)
     about = np.radians(keys[0, 0] + now * way)
     # Square to its path, but for the front, which lies along the sword.
     angle = about + np.radians(np.clip(keys[-1, 2], -40, 40)) * near_front ** 1.5
     far += over * np.clip(s / 0.35, 0, 1) ** 0.5 * (0.4 if "arcs" in look else 1)
-    if "arcs" not in look:
-        far -= 5 * np.clip(1 - left / 16, 0, 1) ** 2         # the outer edge bends into the point
     tx, ty = middle[0] + np.cos(about) * far, middle[1] - np.sin(about) * far
     dx, dy = np.cos(angle), -np.sin(angle)
     # Swells from a point at the tail; at the front it reaches the fist.
     width = look["thick"] * np.clip(s / look.get("swell", 0.6), 0, 1) ** 0.75
-    hand = keys[-1, 3] + over - 3
-    width += (hand - width) * near_front ** 0.7 * (width > 0) * ("arcs" not in look)
+    whole = keys[-1, 3] + over + who.GRIP
+    width += (whole - width) * near_front ** 0.7 * (width > 0) * ("arcs" not in look)
     s2, q2 = s[:, None], q[None]
     if "arcs" in look:
         # Two brush hairs: the outer one longer and thicker, both thin at either end.
         deep = q2 * look["thick"]
         body = np.sin(np.pi * np.clip(s2, 0, 1) ** 1.4) ** 0.6
         keep = deep <= look["arcs"] * body
-        inner = np.sin(np.pi * np.clip((s2 - 0.42) / 0.5, 0, 1)) ** 0.6
-        keep |= (deep >= 5) & (deep <= 5 + 1.7 * inner) & (inner > 0.35)
-        rim = np.zeros_like(keep)
+        if facing != "south":           # there it would lie flat, like a ripple on the ground
+            inner = np.sin(np.pi * np.clip((s2 - 0.42) / 0.5, 0, 1)) ** 0.6
+            keep |= (deep >= 5) & (deep <= 5 + 1.7 * inner) & (inner > 0.35)
+        lets_go = np.zeros_like(q)
     else:
-        # The front runs from the fist (inside) to the point (outside), bulging a little.
-        keep = left[:, None] >= AHEAD * (1 - (1 - q2) ** 0.8)
-        # The tail lets go from the inside out; each strand of the brush a little sooner or later.
-        rng, strands = np.random.default_rng(seed), look.get("strands", 5)
-        strand = np.minimum((q * strands).astype(int), strands - 1)
-        jitter = rng.permutation(np.linspace(-1, 1, strands)) * 0.13
-        jitter[0] = -0.1
-        torn = look["torn"]
-        lets_go = torn * np.clip(q ** 0.8 + jitter[strand], 0, 1.1)
-        # Between two strands there is a slit that opens at the tail.
-        slit = np.abs(q * strands - np.round(q * strands)) < 0.13
-        slit &= (np.round(q * strands) > 0) & (np.round(q * strands) < strands)
-        keep &= s2 >= lets_go[None]
-        keep &= ~(slit[None] & (s2 < (lets_go + 0.16 * torn)[None])) | (torn < 0.1)
-        inside = (width[:, None] * (1 - q2)) <= RIM * np.clip(left / 14, 0, 1)[:, None]
-        tear = (s2 - lets_go[None]) * math.radians(sweep) * far[:, None]
-        rim = (inside & (s2 > torn * 1.02)) | ((tear < RIM * 1.6) & (q2 > 0.45) & (torn > 0.2))
+        # The tail lets go from the inside out, in one clean curve.
+        lets_go = look["torn"] * q ** 0.8
+        keep = np.broadcast_to(s2 >= lets_go[None], (len(s), len(q)))
     r = width[:, None] * q2
     px, py = tx[:, None] - dx[:, None] * r + INSET, ty[:, None] - dy[:, None] * r + INSET
     ax, ay = np.gradient(px, axis=0), np.gradient(py, axis=0)
@@ -115,13 +117,34 @@ def smear(middle, keys, way, over, look, tones, seed):
         out = np.zeros((SIZE, SIZE))
         ok = mask & seen
         np.add.at(out, (py[ok].astype(int), px[ok].astype(int)), area[ok])
-        return out
-    kept = tidy(cover(keep) >= 0.45, 8 if "arcs" in look else 14)
-    shade = kept & (cover(keep & rim) >= 0.42)
-    parts, count = ndimage.label(shade, AROUND)
-    for part in range(1, count + 1):
-        if (parts == part).sum() < 9:
-            shade[parts == part] = False
+        return out >= 0.45
+    kept, arcs = cover(keep), "arcs" in look
+    if not arcs:
+        # Cut along the sword, with a slight bulge.
+        ys, xs = np.mgrid[:SIZE, :SIZE] + 0.5
+        dx, dy = xs - hand[0] - INSET, hand[1] + INSET - ys
+        a, reach = math.radians(front), keys[-1, 3] + over
+        along = dx * math.cos(a) + dy * math.sin(a)
+        ahead = (dy * math.cos(a) - dx * math.sin(a)) * way
+        bulge = 1.8 * np.sin(np.pi * np.clip(along / reach, 0, 1)) + look.get("past", 0)
+        turned_on = np.degrees(np.arctan2(ahead, along))
+        kept &= ~((ahead > 0) & (along < 1) & (np.hypot(dx, dy) < 18))
+        kept &= ~((turned_on > 0) & (turned_on < 120) & (ahead > bulge))
+    kept = tidy(kept, 8 if arcs else 30)
+    shade = np.zeros_like(kept)
+    if not arcs:
+        # Shaded along the side that faces him: next to what was let go and what is inside it.
+        away = lambda mask: ndimage.distance_transform_edt(~mask)  # noqa: E731
+        inside = cover(~keep) & ~kept
+        r = width[:, None] * (1 + 0.35 * q2)
+        px, py = (tx[:, None] - dx_(about, r)[0] + INSET, ty[:, None] - dx_(about, r)[1] + INSET)
+        inside |= points(px, py, left[:, None] > 12) & ~kept
+        outside = ~kept & ~ndimage.binary_dilation(inside, iterations=2)
+        shade = kept & (away(inside) <= RIM) & (away(outside) > 2.3)
+        parts, count = ndimage.label(shade, AROUND)
+        for part in range(1, count + 1):
+            if (parts == part).sum() < 12:
+                shade[parts == part] = False
     out = np.zeros((SIZE, SIZE, 4), np.uint8)
     out[kept] = (*tones[0], 255)
     out[shade] = (*tones[1], 255)
@@ -135,8 +158,15 @@ def row(who, facing, frames, tones, bigger=0, shown=()):
     cells = []
     for k, look in enumerate(who.SMEAR):
         look = {**look, "thick": look["thick"] * (1 + bigger / 26)}
-        cell = smear(who.SWING[facing], keys[:k + 2], way, who.OVER + bigger, look, tones, 5 + k)
-        frame = frames[who.TRAIL + k]
+        frame, i = frames[who.TRAIL + k], who.TRAIL + k
+        hand, angle = who.UNSEEN.get((facing, i), (frame.at, frame.angle))
+        hand, angle = (hand[0] + 0.5, hand[1] + 0.5), clean(angle)
+        if k < 2:
+            following = who.UNSEEN.get((facing, i + 1), (None, frames[i + 1].angle))[1]
+            angle += way * min(max((following - angle) * way % 360, 0), AHEAD)
+        else:
+            look["past"] = -0.6 if facing != "north" else 0.5
+        cell = smear(who, facing, keys[:k + 2], way, who.OVER + bigger, look, tones, hand, angle)
         if facing != "north" and who.TRAIL + k in shown:
             blade = drawn(who.SWORD, frame.at, frame.angle)[..., 3] > 0
             cell[INSET:-INSET, INSET:-INSET][blade] = 0

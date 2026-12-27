@@ -53,11 +53,12 @@ OLD_WALK = {
     "north": [((53, 57, 62, 71), STEEL), ((57, 57, 70, 74), ALL), ((55, 66, 70, 74), ALL)],
 }
 # Rests of the old hilt round the fist: the box to clear and the skin (and red cuff) to put back.
-LIGHT, MID, DARK, RED = *colours("b79f8e 8f7367 664b46"), colours("a60011")[0]
+LIGHT, MID, DARK, RED = *colours("b79f8e 8f7367 664b46"), colours("80000c")[0]
 RESTS = {
     ("south", 6): ((55, 61, 61, 66), {(55, 61): LIGHT, (56, 61): MID, (57, 61): MID,
                                       (55, 62): MID, (56, 62): MID, (57, 62): DARK}),
-    ("east", 3): ((62, 48, 74, 62), {(62, 53): LIGHT, (63, 53): LIGHT, (62, 54): LIGHT,
+    ("east", 3): ((62, 48, 74, 62), {(61, 54): RED,
+                                     (62, 53): LIGHT, (63, 53): LIGHT, (62, 54): LIGHT,
                                      (63, 54): MID, (62, 55): MID, (63, 55): DARK}),
     ("north", 3): ((28, 48, 39, 60), {(38, 55): RED, (38, 56): RED, (38, 57): RED,
                                       (39, 55): RED, (39, 56): RED, (39, 57): RED}),
@@ -80,7 +81,7 @@ CUT = {
              (6, 0, (51, 60), -45), (None, 0, (50, 59), -34)],
     "north": [(0, 0, (55, 41), 76), (0, 0, (55, 41), 45), (2, 0, (54, 40), 60),
               (3, 60, (36, 57), 146), (3, 0, (36, 56), 180), (3, 0, (36, 56), 207),
-              (6, 0, (39, 60), 236), (None, 0, (55, 59), -45)],
+              (6, 0, (41, 61), 252), (None, 0, (55, 59), -45)],
 }
 # Facing away, the sword comes back to his right side in front of him, out of our sight.
 ACROSS = {("north", 6)}
@@ -113,7 +114,9 @@ def body(state, facing, index):
         px[y0:y1, x0:x1] = 0
         for (x, y), tone in skin.items():
             px[y, x] = (*tone, 255)
-        px = outline(px, INK, INKS)
+        lined = outline(px, INK, INKS)
+        near = np.s_[y0 - 1:y1 + 1, x0 - 1:x1 + 1]
+        px[near] = lined[near]
     return crumbs(px, 12)
 
 
@@ -243,11 +246,12 @@ def attack(facing):
 # degrees before the wind-up they open, the shoulder they turn about, and the look of each cell.
 TRAIL = 3
 OVER = 6
+GRIP = -2            # from the hand's point to where the smear begins
 EARLY = {"south": 8, "east": 5, "north": 15, "west": 5}
 SWING = {"south": (50, 50), "east": (51, 53), "north": (45, 52), "west": (44, 53)}
 UNSEEN = {}
 SMEAR = [dict(most=250, thick=27, torn=0.16), dict(most=185, share=0.78, thick=26, torn=0.42),
-         dict(most=100, thick=22, torn=0.72, swell=0.7), dict(most=70, thick=9, arcs=3.2)]
+         dict(most=88, thick=24, torn=0.62, swell=0.7), dict(most=70, thick=9, arcs=3.2)]
 # On these the smear is the sword.
 SWALLOWED = [3, 4]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,
