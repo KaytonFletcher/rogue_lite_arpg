@@ -28,3 +28,6 @@ dist/
 
 # Profiling output: schedule graphs (--dump-schedules), stress summaries and Tracy captures
 /runs/
+
+# Browser, builds and films of tools/playtest
+/.playtest/
