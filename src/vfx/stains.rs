@@ -202,7 +202,7 @@ const TONES: [u32; 45] = [
 ];
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
-struct Tones {
+pub(super) struct Tones {
     #[uniform(0)]
     tones: [Vec4; TONES.len()],
 }
