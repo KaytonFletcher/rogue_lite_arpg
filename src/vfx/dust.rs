@@ -229,18 +229,14 @@ pub(super) fn dodge_in_dust(
                 Footing::Ash | Footing::Hard => {}
             }
         };
-        let last = match wake.last {
-            Some(last) => last,
-            None => {
-                cloud(&PUSH_OFF, -way);
-                feet
-            }
-        };
+        if wake.last.is_none() {
+            cloud(&PUSH_OFF, -way);
+        }
         if dodge.is_landing() && !wake.has_braked {
             wake.has_braked = true;
             cloud(&BRAKE, way);
         }
-        wake.last = Some(feet);
+        let last = wake.last.replace(feet).unwrap_or(feet);
         wake.covered += feet.distance(last);
         while wake.covered >= WAKE_SPACING {
             wake.covered -= WAKE_SPACING;

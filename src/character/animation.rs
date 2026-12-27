@@ -1,8 +1,8 @@
 //! Which frame every character's sprite shows.
 //!
 //! [`update_animation_state`] picks a state and a facing, and [`play_animations`] plays that clip.
-//! An attack with a [`Swing`] has no clock of its own: it shows the swing's frame. A [`Dodge`] is the
-//! same.
+//! An attack with a [`Swing`] has no clock of its own: it shows the swing's frame. A [`Dodge`] is
+//! the same.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
@@ -161,8 +161,8 @@ impl CharacterAnimationState {
         }
     }
 
-    /// Attacks, dodges and dying play once and hold their last frame. A looping death would flash the
-    /// character back to standing just as the despawn or game-over timer ends.
+    /// Attacks, dodges and dying play once and hold their last frame. A looping death would flash
+    /// the character back to standing just as the despawn or game-over timer ends.
     const fn plays_once(self) -> bool {
         matches!(self, Self::Attacking | Self::Dying | Self::Dodging)
     }

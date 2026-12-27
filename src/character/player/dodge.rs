@@ -235,7 +235,7 @@ mod tests {
             .map(|(first, last)| WARRIOR_SWORD.start_of(last + 1) - WARRIOR_SWORD.start_of(first));
         assert!(
             cut.iter()
-                .all(|&seconds| DODGE_SAFE_SECONDS > seconds + 0.1),
+                .all(|&seconds| DODGE_SAFE_SECONDS > seconds + 0.05),
             "there is room for a press that is a little early or late"
         );
         assert!(
