@@ -215,9 +215,9 @@ def attack(facing):
 # His smears: first frame, then the most degrees each covers, its thickness, and the share of its
 # tail that is torn. They turn about SWING.
 TRAIL = 3
-SMEAR = [(250, 20, 0.22), (120, 19, 0.35), (62, 12, 0.7)]
-RADIUS = 36
-SWING = {"south": (49, 52), "east": (52, 51), "north": (44, 50), "west": (43, 51)}
+SMEAR = [(260, 27, 0.2), (150, 26, 0.3), (75, 18, 0.6)]
+RADIUS = 38
+SWING = {"south": (50, 50), "east": (51, 53), "north": (45, 52), "west": (44, 53)}
 # On these the smear is the sword.
 SWALLOWED = [3, 4]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,
