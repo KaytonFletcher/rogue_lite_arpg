@@ -133,13 +133,19 @@ impl SwingSpec {
         if nearest.length() > self.reach {
             return false;
         }
-        let inside_arc = |offset: Vec2| {
-            offset.length_squared() < 1.0
-                || offset.angle_to(facing).abs() <= self.half_angle.to_radians()
-        };
-        inside_arc(nearest) || inside_arc(target.center() - chest)
+        let inside_arc =
+            |offset: Vec2| offset.angle_to(facing).abs() <= self.half_angle.to_radians();
+        let middle = target.center() - chest;
+        // Someone pressed against the fighter's back touches its chest, but the blade goes the
+        // other way.
+        let stands_inside = middle.length() < STANDS_INSIDE;
+        let is_touching = nearest.length_squared() < 1.0;
+        stands_inside || inside_arc(middle) || (!is_touching && inside_arc(nearest))
     }
 }
+
+/// Closer than this, two fighters stand in the same place and neither is behind the other.
+const STANDS_INSIDE: f32 = 8.0;
 
 /// Uses this swing whatever melee weapon is in hand, for enemies whose art has its own timing.
 #[derive(Component, Clone, Copy, Debug)]
@@ -523,6 +529,14 @@ mod tests {
         assert!(
             !WARRIOR_SWORD.covers(Vec2::ZERO, right, body(-30.0, 0.0)),
             "behind"
+        );
+        assert!(
+            !WARRIOR_SWORD.covers(Vec2::ZERO, right, body(-12.0, 3.0)),
+            "pressed against its back"
+        );
+        assert!(
+            WARRIOR_SWORD.covers(Vec2::ZERO, right, body(12.0, 3.0)),
+            "pressed against its front"
         );
         assert!(
             !WARRIOR_SWORD.covers(Vec2::ZERO, right, body(0.0, 50.0)),
