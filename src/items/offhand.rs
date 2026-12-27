@@ -39,8 +39,8 @@ pub fn knight_shield(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts
 /// What every shield shares: an offhand item with a square block hitbox, shown with `image`.
 fn shield(image: Handle<Image>, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
     bsn! {
-        @atlas_sprite(image, sprite_layouts.shield.clone())
         ~Item::new(355, ItemKind::Shield)
+        @atlas_sprite(image, sprite_layouts.shield.clone())
         ~Equippable::new(EquipmentSlot::Offhand, &DEFAULT_EQUIPMENT_POSES)
         ~Cooldown::new(SHIELD_COOLDOWN)
         ~{ActionUseStyle::Sustained}

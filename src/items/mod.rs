@@ -35,6 +35,9 @@ pub(super) fn plugin(app: &mut App) {
 /// shared by all items, add it as a field here.
 ///
 /// Ex.  All items can be dropped, so drop-related info can go here.
+///
+/// It keeps an item in the bag from showing, so in a scene it goes before the sprite, whose own
+/// [`Visibility`] would count otherwise.
 #[derive(Component, Clone)]
 #[require(Visibility::Hidden)]
 pub struct Item {

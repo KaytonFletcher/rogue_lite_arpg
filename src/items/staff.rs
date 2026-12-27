@@ -96,17 +96,17 @@ fn flame_staff_core(
     mana_cost: f32,
 ) -> impl Scene {
     bsn! {
-        @staff(sprites.fire_staff.clone(), seconds_between_casts)
         ~Item::new(1340, ItemKind::Staff)
+        @staff(sprites.fire_staff.clone(), seconds_between_casts)
         ManaCost(mana_cost)
     }
 }
 
 pub fn ice_staff(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
     bsn! {
+        ~Item::new(2050, ItemKind::Staff)
         @staff(sprites.ice_staff.clone(), ICE_STAFF_COOLDOWN)
         Name::new("Staff of Ice")
-        ~Item::new(2050, ItemKind::Staff)
         ManaCost(ICE_STAFF_MANA_COST)
         Projectiles [
             @icebolt(sprites, sprite_layouts, 0.0)
