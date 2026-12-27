@@ -17,10 +17,9 @@ BREATH = [0, -1, -1, 0]
 @dataclass
 class Frame:
     body: np.ndarray       # without the sword
-    at: tuple              # where the sword is held; None when a body hides it
+    at: tuple              # where the sword is held; None when the body hides it
     angle: float           # on screen, counterclockwise from the right
     behind: bool = False
-    path: tuple = None     # hand and angle for the trail when the sword isn't drawn
 
 
 def drawn_frames(who):

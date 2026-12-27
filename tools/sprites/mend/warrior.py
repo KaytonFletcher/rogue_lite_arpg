@@ -46,8 +46,6 @@ CUT = {
              (6, 0, 0, (33, 66), 230), (7, 0, 0, (36, 63), 207), (None, 0, 0, (41, 65), 207),
              (None, 0, 0, (41, 65), 207)],
 }
-# Behind his helmet facing north in frame 2, the sword is only seen as its trail.
-HIDDEN = {("north", 2): ((44, 40), 160)}
 
 
 def find_blade(px):
@@ -185,12 +183,13 @@ def attack(facing):
             px = lifted(px, belt, 1)
         if (facing, i) == ("south", 2):
             px = fist(px, at, angle)
-        out.append(Frame(finish(px), at, angle, path=HIDDEN.get((facing, i))))
+        out.append(Frame(finish(px), at, angle))
     return out
 
 
-# First frame with a trail, then for each: frames it reaches back, width, share that crumbles.
-TRAIL = (2, [(1.0, 0.8, 0.3), (1.25, 1.0, 0.25), (1.45, 0.6, 0.55)])
+TRAIL = 2            # first frame with a smear; the three are drawn, see trail.approved
+# On these the smear is the sword.
+SWALLOWED = [2, 3]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,
            "attack": [0.15, 0.18, 0.045, 0.06, 0.12, 0.08, 0.08, 0.08, 0.08, 0.24]}
 THROUGH = 5          # frame where the cut has gone all the way through

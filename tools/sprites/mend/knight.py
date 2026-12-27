@@ -212,7 +212,14 @@ def attack(facing):
     return out
 
 
-TRAIL = (3, [(1.0, 1.0, 0.22), (1.3, 0.75, 0.45), (1.4, 0.45, 0.9)])
+# His smears: first frame, then the most degrees each covers, its thickness, and the share of its
+# tail that is torn. They turn about SWING.
+TRAIL = 3
+SMEAR = [(250, 20, 0.22), (120, 19, 0.35), (62, 12, 0.7)]
+RADIUS = 36
+SWING = {"south": (49, 52), "east": (52, 51), "north": (44, 50), "west": (43, 51)}
+# On these the smear is the sword.
+SWALLOWED = [3, 4]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,
            "attack": [0.04, 0.04, 0.04, 0.05, 0.05, 0.05, 0.07, 0.10]}
 THROUGH = 5          # frame where the cut has gone all the way through

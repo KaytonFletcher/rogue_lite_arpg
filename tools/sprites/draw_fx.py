@@ -4,8 +4,8 @@ python3 tools/sprites/draw_fx.py assets [--preview OUT.png]
 
 - vfx/sword_swing.png: the smear a blade leaves. 128px cells centred on the body's cell of the 3/4
   sheets; 3 frames across, 4 directions (down, right, up, left) per fighter down: knight, warrior,
-  Risen, and the knight's heavy blow. The knight's and the warrior's follow the path their blades
-  take between the drawn frames (mend/trail.py); the Risen's arcs are laid by hand over its PixelLab frames.
+  Risen, and the knight's heavy blow. The warrior's are the approved PixelLab swings and the knight's
+  are made in their style (mend/trail.py); the Risen's arcs are laid by hand over its PixelLab frames.
 - items/coins.png: hammered coins, 4 frames of one glint across; copper, silver and gold down.
 - items/health_potion.png: a stoppered flask.
 - projectiles/fireball.png and ice_bolt.png: the bodies only; their trails are particles.
@@ -35,12 +35,13 @@ DIRECTIONS = ["down", "right", "up", "left"]
 
 # --- blade smears ------------------------------------------------------------------------------
 
-# Edge, middle and inner tone. The player's blade is the only one that catches the light.
+# A blade's smear is white, shaded along its inner edge; the player's heavy blow is edged with gold.
+# The Risen's rusted blade leaves only ash.
 TONES = {
-    "knight": [c("steel", 5), c("steel", 4), c("steel", 3)],
-    "warrior": [c("steel", 4), c("steel", 3), c("steel", 2)],
+    "knight": [c("steel", 5), c("steel", 4)],
+    "warrior": [c("steel", 5), c("steel", 4)],
     "risen": [c("ash", 6), c("ash", 4), c("ash", 3)],
-    "heavy": [c("gold", 5), c("steel", 4), c("steel", 3)],
+    "heavy": [c("steel", 5), c("gold", 4)],
 }
 
 
@@ -102,7 +103,7 @@ def smear_sheet():
         for direction in DIRECTIONS])
     return np.concatenate([mend.trails("knight", TONES["knight"]),
                            mend.trails("warrior", TONES["warrior"]), risen,
-                           mend.trails("knight", TONES["heavy"], bigger=4)])
+                           mend.trails("knight", TONES["heavy"], bigger=5)])
 
 
 # --- pictures drawn by hand --------------------------------------------------------------------

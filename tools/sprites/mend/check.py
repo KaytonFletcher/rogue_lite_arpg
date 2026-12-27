@@ -76,10 +76,9 @@ def check(name):
     for facing in FACINGS:
         cut = build.clip(name, "attack", facing)
         way = -1 if facing == "east" else 1
-        wound = who.TRAIL[0] - 1
-        held = [(f.path or (f.at, f.angle))[1] for f in cut]
+        wound = who.TRAIL - 1
+        held = [f.angle for f in cut[wound:who.THROUGH + 1] if f.at]
         steps = [turned(a, b) for a, b in zip(held, held[1:])]
-        steps = steps[wound:who.THROUGH]
         steps[0] = steps[0] if steps[0] * way >= 0 else steps[0] + 360 * way
         if any(s * way < -1 for s in steps):
             broken.append(f"{name} attack {facing}: the cut turns back")

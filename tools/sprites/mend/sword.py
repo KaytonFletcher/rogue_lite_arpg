@@ -91,9 +91,10 @@ def drawn(sword, at, angle):
     return layer
 
 
-def held(px, sword, at, angle, behind=False):
-    """`px` with the sword in hand; `behind` for a hand on the far side of the body."""
-    layer = drawn(sword, at, angle)
+def held(px, sword, at, angle, behind=False, blade=True):
+    """`px` with the sword in hand; `behind` for a hand on the far side of the body. Without
+    `blade` only the fist is drawn, for a frame whose smear is the sword."""
+    layer = drawn(sword, at, angle) if blade else np.zeros_like(px)
     if sword.fist:
         light, mid, dark = sword.fist
         hand = np.zeros((CELL, CELL), bool)

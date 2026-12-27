@@ -44,7 +44,7 @@ def main():
         if broken:
             raise SystemExit("\n".join(broken))
         entry = {"sheet": png(os.path.join(args.assets, sheet)), "fx": row, "notes": notes,
-                 "first": who.TRAIL[0], "clips": {}}
+                 "first": who.TRAIL, "clips": {}}
         if args.before:
             entry["before"] = png(os.path.join(args.before, os.path.basename(sheet)))
         for state, seconds in who.SECONDS.items():
