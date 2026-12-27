@@ -501,7 +501,7 @@ fn update_animation_state(
 
         if let Some(dodge) = dodge {
             state.set_if_neq(CharacterAnimationState::Dodging);
-            facing.set_if_neq(FacingDirection::from_nearest_axis(dodge.direction()));
+            facing.set_if_neq(dodge.facing());
             continue;
         }
 

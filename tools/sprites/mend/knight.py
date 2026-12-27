@@ -260,7 +260,7 @@ SINK = [3, 1, 1, 3, 1]
 
 
 # How far the streaks behind him reach on each frame, and how they differ from one to the next.
-STREAKS = {"east": [0, 24, 14, 0, 0], "south": [0, 15, 9, 0, 0], "north": [0, 20, 12, 0, 0]}
+STREAKS = {"east": [0, 24, 14, 0, 0], "south": [0, 11, 6, 0, 0], "north": [0, 20, 12, 0, 0]}
 COMB = [0.55, 1.0, 0.4, 0.8, 0.3, 0.95, 0.6, 0.25, 0.85, 0.5]
 
 

@@ -55,6 +55,12 @@ impl Dodge {
         self.direction
     }
 
+    /// The way he is drawn: from the side unless he goes almost straight up or down.
+    pub fn facing(&self) -> FacingDirection {
+        let steepness = Vec2::new(1.0, 0.5);
+        FacingDirection::from_nearest_axis(self.direction * steepness)
+    }
+
     fn start_of(frame: usize) -> f32 {
         DODGE_FRAMES[..frame].iter().sum()
     }
@@ -226,6 +232,14 @@ mod tests {
             "it only slows down"
         );
         assert!(speeds[0] > 2.5 * KNIGHT_SPEED, "a burst");
+    }
+
+    #[test]
+    fn a_slanted_dodge_shows_his_side() {
+        let facing = |x, y| Dodge::new(Vec2::new(x, y)).facing();
+        assert_eq!(facing(1.0, 1.0), FacingDirection::Right);
+        assert_eq!(facing(-1.0, -1.0), FacingDirection::Left);
+        assert_eq!(facing(0.2, 1.0), FacingDirection::Up);
     }
 
     #[test]
