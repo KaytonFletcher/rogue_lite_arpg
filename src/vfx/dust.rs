@@ -239,7 +239,7 @@ pub(super) fn kick_up_dust(
     }
 }
 
-/// Throws a cloud of the ground behind a dodge as it pushes off, kicks dust to either side along its
+/// Throws a cloud of the ground behind a dodge as it pushes off, kicks dust to either side on its
 /// way, and ploughs up a last cloud ahead of the feet that stop it.
 pub(super) fn dodge_in_dust(
     mut particles: ResMut<Particles>,

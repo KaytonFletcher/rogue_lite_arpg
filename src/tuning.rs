@@ -23,9 +23,9 @@ use crate::interval::Interval;
 use crate::prelude::*;
 
 /// The knight's run. A warrior giving chase is a little slower, so he can break away, but not far.
-pub const KNIGHT_SPEED: f32 = 125.0;
+pub const KNIGHT_SPEED: f32 = 115.0;
 /// Speed the knight's walk frames are drawn for.
-pub const KNIGHT_STRIDE: f32 = 74.0;
+pub const KNIGHT_STRIDE: f32 = 68.0;
 
 // The knight's dodge. A warrior's cut comes 0.38 s or more after its blade starts to rise and lasts
 // 0.06 s: time to see it, press, and be past it or out of reach.
@@ -216,7 +216,7 @@ pub const ATTACK_BUFFER_SECONDS: f32 = 0.22;
 
 pub const WARRIOR_HEALTH: f32 = 50.0;
 /// Chase speed. The walk cycle is drawn for 64; it plays faster to keep up.
-pub const WARRIOR_SPEED: f32 = 105.0;
+pub const WARRIOR_SPEED: f32 = 95.0;
 /// Seconds a warrior holds back after its turn.
 pub const WARRIOR_REST: Interval = Interval::new(0.5, 1.1);
 /// Speed the warrior's walk frames are drawn for.
