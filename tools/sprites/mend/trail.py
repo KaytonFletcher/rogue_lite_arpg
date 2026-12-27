@@ -54,8 +54,8 @@ def tidy(kept, least):
     return kept
 
 
-def dx_(about, r):
-    """Offsets of length `r` along the angles `about`, down the screen."""
+def along_ray(about, r):
+    """Steps of length `r` at the angles `about`, with y down the screen."""
     return np.cos(about)[:, None] * r, -np.sin(about)[:, None] * r
 
 
@@ -138,7 +138,7 @@ def smear(who, facing, keys, way, over, look, tones, hand, front):
         away = lambda mask: ndimage.distance_transform_edt(~mask)  # noqa: E731
         inside = cover(~keep) & ~kept
         r = width[:, None] * (1 + 0.35 * q2)
-        px, py = (tx[:, None] - dx_(about, r)[0] + INSET, ty[:, None] - dx_(about, r)[1] + INSET)
+        px, py = (tx[:, None] - along_ray(about, r)[0] + INSET, ty[:, None] - along_ray(about, r)[1] + INSET)
         inside |= points(px, py, left[:, None] > 3) & ~kept
         outside = ~kept & ~ndimage.binary_dilation(inside, iterations=2)
         shade = kept & (away(inside) <= RIM) & (away(outside) > 2.3)
@@ -153,13 +153,14 @@ def smear(who, facing, keys, way, over, look, tones, hand, front):
 
 
 def row(who, facing, frames, tones, bigger=0, shown=()):
-    """Four cells: the smear over three frames of the cut, and what hangs in the air after it. The
-    sword of the frames in `shown` is cut out of the smear in front of it, so that it lies on top."""
+    """Four cells: the smear over three frames of the cut, and what hangs in the air after it.
+    Where the sword is `shown`, it is cut out of the smear, which is drawn over it."""
     keys, way = path(who, facing, frames)
     cells = []
     for k, look in enumerate(who.SMEAR):
         look = {**look, "thick": look["thick"] * (1 + bigger / 26)}
-        look.update(grip=who.GRIP[min(k, 2)] + (facing == "north"), clear=who.CLEAR if k == 2 else 0)
+        look.update(grip=who.GRIP[min(k, 2)] + (facing == "north"),
+                    clear=who.CLEAR if k == 2 else 0)
         frame, i = frames[who.TRAIL + k], who.TRAIL + k
         hand, angle = who.UNSEEN.get((facing, i), (frame.at, frame.angle))
         hand, angle = (hand[0] + 0.5, hand[1] + 0.5), clean(angle)

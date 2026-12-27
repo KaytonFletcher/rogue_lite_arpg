@@ -3,7 +3,7 @@
 //!
 //! The shader does all of it on the sprite as it is, so no sheet needs a wounded version. The flash
 //! of a hit is the sprite's own color, laid over the result. Fighters nobody has hurt share one
-//! [`Flesh`]; a hurt one has its own.
+//! [`Flesh`]; a hurt one shows its own, made ahead of time since a new one can't be drawn at once.
 
 use bevy::asset::embedded_asset;
 use bevy::prelude::*;
@@ -58,6 +58,11 @@ impl FromWorld for Unhurt {
     }
 }
 
+/// The [`Flesh`] a fighter shows from its first wound on. It exists from the start: a body whose
+/// material was made in the frame of the blow would be missing from that frame.
+#[derive(Component)]
+struct OwnFlesh(Handle<Flesh>);
+
 /// The state of a fighter's body on screen.
 #[derive(Component, Clone, Copy, Debug)]
 struct Wounds {
@@ -109,9 +114,15 @@ impl Recoil {
     }
 }
 
-fn on_fighter_added(added: On<Add<Health>>, mut commands: Commands, unhurt: Res<Unhurt>) {
+fn on_fighter_added(
+    added: On<Add<Health>>,
+    mut commands: Commands,
+    unhurt: Res<Unhurt>,
+    mut materials: ResMut<Assets<Flesh>>,
+) {
     commands.entity(added.entity).insert((
         SpriteMaterial(unhurt.0.clone()),
+        OwnFlesh(materials.add(Flesh::default())),
         Dripping::default(),
         Wounds {
             shown: 0.0,
@@ -139,11 +150,11 @@ fn show_wounds(
     real_time: Res<Time<Real>>,
     time: Res<Time>,
     hit_stop: Res<HitStop>,
-    unhurt: Res<Unhurt>,
     mut materials: ResMut<Assets<Flesh>>,
     mut fighters: Query<(
         &mut Wounds,
         &mut SpriteMaterial<Flesh>,
+        &OwnFlesh,
         Option<&Health>,
         Option<&EnemyKind>,
         Option<&Corpse>,
@@ -151,7 +162,7 @@ fn show_wounds(
     )>,
     layouts: Res<Assets<TextureAtlasLayout>>,
 ) {
-    for (mut wounds, mut material, health, kind, corpse, sprite) in &mut fighters {
+    for (mut wounds, mut material, own, health, kind, corpse, sprite) in &mut fighters {
         // The dying keep the wounds they have; the player's health is gone by then.
         let worst = if kind.is_some() { 1.0 } else { PLAYER_GORE };
         let fraction = health.map_or(0.0, |health| health.fraction().unwrap_or(1.0));
@@ -195,9 +206,10 @@ fn show_wounds(
         if !has_changed {
             continue;
         }
-        if material.0 == unhurt.0 {
-            material.0 = materials.add(Flesh { look: next.look });
-        } else if let Some(mut flesh) = materials.get_mut(&material.0) {
+        if material.0 != own.0 {
+            material.0 = own.0.clone();
+        }
+        if let Some(mut flesh) = materials.get_mut(&own.0) {
             flesh.look = next.look;
         }
     }
