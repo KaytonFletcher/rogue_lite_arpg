@@ -25,7 +25,6 @@ static SPARKS: Burst = Burst {
         Color::srgb_u32(0xFF_F4CD),
         Color::srgb_u32(0xE2_BF7B),
         Color::srgb_u32(0xBF_924F),
-        Color::srgb_u32(0x9B_6830),
     ],
     seconds: Interval::new(0.14, 0.32),
     speed: Interval::new(50.0, 150.0),

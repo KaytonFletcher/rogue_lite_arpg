@@ -167,7 +167,7 @@ def pool_sheet():
 # --- the sparks of a blow ------------------------------------------------------------------------
 
 STAR = 48
-HOT, WARM, COOL = c("gold", 5), c("gold", 4), c("gold", 3)
+HOT, WARM = c("gold", 5), c("gold", 4)
 # Degrees off the blow, how far it flies, how long it is.
 RAYS = [(0, 12, 5), (-34, 10, 4), (29, 11, 4), (-78, 7, 3), (71, 8, 3), (165, 6, 2)]
 HEAVY_RAYS = [*RAYS, (13, 15, 5), (-55, 12, 4), (52, 12, 4), (-150, 7, 3)]
@@ -180,7 +180,8 @@ def star(turn, frame, heavy):
 
     def put(x, y, colour):
         out[math.floor(STAR / 2 - y), math.floor(STAR / 2 + x)] = (*colour, 255)
-    for off, far, long in HEAVY_RAYS if heavy else RAYS:
+    rays = HEAVY_RAYS if heavy else RAYS
+    for off, far, long in rays[:7] if frame == 2 else rays:
         a = turn + math.radians(off)
         tip = far * size * (0.5, 0.85, 1.0)[frame]
         tail = max(tip - long * size * (1.0, 0.9, 0.35)[frame], 1.5)
@@ -188,7 +189,7 @@ def star(turn, frame, heavy):
         for i in range(steps + 1):
             r = tail + (tip - tail) * i / steps
             tone = (HOT if i > steps * 0.45 else WARM, HOT if i > steps * 0.7 else WARM,
-                    WARM if i == steps else COOL)[frame]
+                    WARM)[frame]
             put(math.cos(a) * r, math.sin(a) * r, tone)
     if frame == 0:
         ring = 2 if heavy else 1

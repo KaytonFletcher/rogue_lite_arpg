@@ -97,14 +97,14 @@ def draw_arc(spec, tones):
     return cell
 
 
-def smear_sheet():
+def smear_sheet(whole):
     risen = np.concatenate([
         np.concatenate([*(draw_arc(spec, TONES["risen"]) for spec in RISEN[direction]),
                         np.zeros((CELL, CELL, 4), np.uint8)], axis=1)
         for direction in DIRECTIONS])
-    return np.concatenate([mend.trails("knight", TONES["knight"]),
-                           mend.trails("warrior", TONES["warrior"]), risen,
-                           mend.trails("knight", TONES["heavy"], bigger=5)])
+    return np.concatenate([mend.trails("knight", TONES["knight"], whole=whole),
+                           mend.trails("warrior", TONES["warrior"], whole=whole), risen,
+                           mend.trails("knight", TONES["heavy"], bigger=5, whole=whole)])
 
 
 # --- pictures drawn by hand --------------------------------------------------------------------
@@ -308,8 +308,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("assets")
     parser.add_argument("--preview")
+    parser.add_argument("--smear-only", action="store_true",
+                        help="for sheets made with sheet34.py --smear-only")
     args = parser.parse_args()
-    sheet = smear_sheet()
+    sheet = smear_sheet(args.smear_only)
     for array, path in [
         (sheet, "vfx/sword_swing.png"),
         (coin_sheet(), "items/coins.png"),

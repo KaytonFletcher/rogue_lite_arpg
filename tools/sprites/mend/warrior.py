@@ -31,13 +31,13 @@ ARM = {"south": (34, 57, 43, 68), "north": (55, 57, 63, 68)}
 CUT = {
     "south": [(0, 0, 0, (37, 59), 135), (1, 0, 0, (40, 26), 104), (2, 0, 0, (45, 62), 250),
               (3, -1, 58, (57, 71), 297), (3, -1, 0, (57, 70), 304), (3, -1, 0, (57, 70), 304),
-              (6, 0, 0, (51, 68), 297), (7, 0, 0, (46, 66), 270), (None, 0, 0, (37, 65), 225),
+              (6, 0, 0, (51, 68), 297), (7, 0, 0, (44, 64), 270), (None, 0, 0, (37, 65), 225),
               (None, 0, 0, (37, 65), 225)],
     "east": [(0, 0, 0, (48, 57), 56), (1, 0, 0, (34, 37), 124), (2, 0, 0, (65, 42), 72),
              (3, 0, 0, (68, 59), 14), (4, -1, 58, (69, 67), -45), (4, -1, 0, (69, 66), -56),
              (6, 0, 0, (62, 66), -50), (7, 0, 0, (60, 66), -27), (None, 0, 0, (49, 63), -27),
              (None, 0, 0, (49, 63), -27)],
-    "north": [(0, 0, 0, (61, 60), 56), (1, 0, 0, (55, 31), 108), (2, 0, 0, None, 0),
+    "north": [(0, 0, 0, (61, 60), 56), (1, 0, 0, (56, 32), 56), (2, 0, 0, None, 0),
               (4, 0, 56, (34, 63), 214), (4, 0, 0, (34, 62), 225), (4, 0, 0, (34, 62), 225),
               (6, 0, 0, (37, 63), 236), (2, 0, 0, (46, 62), 270), (None, 0, 0, (61, 65), -27),
               (None, 0, 0, (61, 65), -27)],
@@ -182,6 +182,11 @@ def attack(facing):
     out = []
     for i, (index, dy, belt, at, angle) in enumerate(CUT[facing]):
         px = body("idle", facing, 0) if index is None else shift(body("attack", facing, index), dy)
+        if (facing, i) == ("south", 7):     # the old blade had taken a boot with it
+            px, still = px.copy(), body("idle", facing, 0)
+            px[66:, :58] = still[66:, :58]
+            px[66:, :41] = 0
+            px[62:, 45:58] = still[62:, 45:58]
         if belt:
             px = lifted(px, belt, 1)
         if (facing, i) == ("south", 2):
@@ -193,13 +198,12 @@ def attack(facing):
 # His smears, as in knight.py.
 TRAIL = 2
 OVER = 5
-EARLY = {"south": 15, "east": 10, "north": 40, "west": 10}
+EARLY = {"south": 15, "east": 10, "north": 6, "west": 10}
 SWING = {"south": (55, 45), "east": (52, 52), "north": (52, 50), "west": (42, 52)}
 # Where the sword is on a frame that doesn't show it.
 UNSEEN = {("north", 2): ((44, 44), 158)}
-SMEAR = [dict(most=170, thick=24, torn=0.2), dict(most=220, thick=25, torn=0.3),
-         dict(most=140, thick=22, torn=0.75, gaps=8, swell=0.75),
-         dict(most=95, thick=12, torn=1.5, gaps=12, swell=0.9)]
+SMEAR = [dict(most=170, thick=24, torn=0.16), dict(most=220, thick=25, torn=0.32),
+         dict(most=125, thick=22, torn=0.72, swell=0.7), dict(most=65, thick=9, arcs=3.2)]
 # On these the smear is the sword.
 SWALLOWED = [2, 3]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,
