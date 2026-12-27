@@ -2,6 +2,7 @@ use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowFocused};
 use bevy_enhanced_input::prelude::*;
 
+use super::dodge::DodgeInput;
 use super::interact::PlayerInteractionInput;
 use crate::prelude::*;
 use crate::tuning::ATTACK_BUFFER_SECONDS;
@@ -50,9 +51,16 @@ pub(super) fn player_actions() -> impl Scene {
         Actions<Player> [
             Action::<PlayerInteractionInput>::new()
             Bindings [
-                Binding(KeyCode::Space)
+                Binding(KeyCode::KeyE)
                 --
                 Binding(GamepadButton::South)
+            ]
+            --
+            Action::<DodgeInput>::new()
+            Bindings [
+                Binding(KeyCode::Space)
+                --
+                Binding(GamepadButton::East)
             ]
             --
             Action::<PlayerMovement>::new()
@@ -149,9 +157,9 @@ pub struct UseMainhand;
 pub struct UseOffhand;
 
 /// A mainhand press that came a moment too early, waiting for the current attack or stagger to let
-/// go.
+/// go, or for a [`Dodge`] to land.
 #[derive(Component, Debug, Deref, DerefMut)]
-struct BufferedAttack(Timer);
+pub(super) struct BufferedAttack(Timer);
 
 /// Whether waiting a moment would let the press through. No mana or no weapon fails it at once.
 fn is_worth_waiting_for(failure: ActionFailure) -> bool {
@@ -170,32 +178,34 @@ fn on_use_mainhand_input(
     mut commands: Commands,
     mut actions: ActionCommands,
     status: ActionStatus,
+    dodges: Query<&Dodge>,
 ) {
     let player = use_mainhand.context;
-    match status.can_start(player, ActionKey::MAINHAND) {
-        Err(failure) if is_worth_waiting_for(failure) => {
-            commands
-                .entity(player)
-                .insert(BufferedAttack(Timer::from_seconds(
-                    ATTACK_BUFFER_SECONDS,
-                    TimerMode::Once,
-                )));
-        }
-        _ => actions.start(player, ActionKey::MAINHAND),
+    let result = status.can_start(player, ActionKey::MAINHAND);
+    if dodges.contains(player) || result.is_err_and(is_worth_waiting_for) {
+        let timer = Timer::from_seconds(ATTACK_BUFFER_SECONDS, TimerMode::Once);
+        commands.entity(player).insert(BufferedAttack(timer));
+    } else {
+        actions.start(player, ActionKey::MAINHAND);
     }
 }
 
 /// Lets a [`BufferedAttack`] through as soon as the player can attack again, cutting the last of
 /// the current swing short, and drops it once it is too old.
-fn release_buffered_attack(
+pub(super) fn release_buffered_attack(
     time: Res<Time>,
     mut commands: Commands,
     mut actions: ActionCommands,
     status: ActionStatus,
-    mut players: Query<(Entity, &mut BufferedAttack, Option<&Swing>)>,
+    mut players: Query<(Entity, &mut BufferedAttack, Option<&Swing>, Option<&Dodge>)>,
 ) {
-    for (player, mut buffered_attack, swing) in &mut players {
-        if status.can_start(player, ActionKey::MAINHAND).is_ok() {
+    for (player, mut buffered_attack, swing, dodge) in &mut players {
+        if let Some(dodge) = dodge {
+            // The press keeps until he lands, and then the swing comes straight out of the dash.
+            if dodge.may_be_cut_short() {
+                commands.entity(player).remove::<Dodge>();
+            }
+        } else if status.can_start(player, ActionKey::MAINHAND).is_ok() {
             actions.start(player, ActionKey::MAINHAND);
             commands.entity(player).remove::<BufferedAttack>();
         } else if let Some(swing) = swing.filter(|swing| swing.may_chain()) {
@@ -207,8 +217,14 @@ fn release_buffered_attack(
     }
 }
 
-fn on_use_offhand_input(use_offhand: On<Start<UseOffhand>>, mut actions: ActionCommands) {
-    actions.start(use_offhand.context, ActionKey::OFFHAND);
+fn on_use_offhand_input(
+    use_offhand: On<Start<UseOffhand>>,
+    mut actions: ActionCommands,
+    dodges: Query<&Dodge>,
+) {
+    if !dodges.contains(use_offhand.context) {
+        actions.start(use_offhand.context, ActionKey::OFFHAND);
+    }
 }
 
 fn on_use_offhand_complete(use_offhand: On<Complete<UseOffhand>>, mut actions: ActionCommands) {

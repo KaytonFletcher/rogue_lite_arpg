@@ -41,7 +41,7 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::player::CombatControls;
     pub use super::player::{
-        Attribute, GameProgress, InteractionZone, Player, PlayerAim, PlayerAttributes,
+        Attribute, Dodge, GameProgress, InteractionZone, Player, PlayerAim, PlayerAttributes,
         PlayerInteraction, PlayerInteractionRadius,
     };
     #[cfg(feature = "dev_native")]

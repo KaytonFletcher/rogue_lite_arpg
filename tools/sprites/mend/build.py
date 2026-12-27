@@ -38,7 +38,7 @@ def swallowed(name, whole):
 
 @functools.cache
 def frames(name, whole=False):
-    """{(state, facing, index): rgba 96x96} for idle, walk and attack."""
+    """{(state, facing, index): rgba 96x96} for every state in CLIPS."""
     gone = swallowed(name, whole)
     return {(state, facing, i): image(name, frame, state == "attack" and i in gone)
             for state in WHO[name].CLIPS for facing in FACINGS

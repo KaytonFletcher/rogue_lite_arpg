@@ -148,8 +148,8 @@ impl Default for Kinematics {
 }
 
 /// Converts [`Kinematics`] into avian's `LinearVelocity`, along with what a fight adds: no walking
-/// while staggered, slow footwork and a step forward during a [`Swing`], and any [`KnockedBack`]
-/// shove.
+/// while staggered, slow footwork and a step forward during a [`Swing`], the dash of a [`Dodge`],
+/// and any [`KnockedBack`] shove. A dodge ends here too.
 pub(super) fn kinematics_to_velocity(
     time: Res<Time>,
     mut commands: Commands,
@@ -160,10 +160,13 @@ pub(super) fn kinematics_to_velocity(
         &mut LinearVelocity,
         Option<&mut KnockedBack>,
         Option<&mut Swing>,
+        Option<&mut Dodge>,
     )>,
 ) {
     let delta_secs = time.delta_secs();
-    for (entity, kinematics, stat_multipliers, mut velocity, knocked_back, swing) in &mut query {
+    for (entity, kinematics, stat_multipliers, mut velocity, knocked_back, swing, dodge) in
+        &mut query
+    {
         let mut walking_velocity = kinematics.velocity(stat_multipliers.speed);
         let mut step_velocity = Vec2::ZERO;
         if let Some(mut swing) = swing {
@@ -172,6 +175,21 @@ pub(super) fn kinematics_to_velocity(
             }
             if delta_secs > 0.0 {
                 step_velocity = swing.take_step() / delta_secs;
+            }
+        }
+        if let Some(mut dodge) = dodge {
+            let is_landing = dodge.is_landing();
+            let dash_velocity = dodge.advance(delta_secs);
+            // He comes out of the landing at a walk rather than from a standstill.
+            if !is_landing || dash_velocity.length() > walking_velocity.length() {
+                walking_velocity = dash_velocity;
+            }
+            let walks_off = dodge.may_be_cut_short() && !kinematics.is_idle();
+            let is_staggered = knocked_back
+                .as_deref()
+                .is_some_and(KnockedBack::is_staggered);
+            if dodge.is_over() || walks_off || is_staggered {
+                commands.entity(entity).try_remove::<Dodge>();
             }
         }
         let mut shove_velocity = Vec2::ZERO;
@@ -270,13 +288,29 @@ pub(super) fn physical_collider() -> impl Scene {
         BodyCollider
         Transform::from_xyz(0.0, CHARACTER_FEET_POS_OFFSET, 0.0)
         ~Collider::circle(10.0)
-        ~CollisionLayers::new(
-            [GameCollisionLayer::Grounded],
-            [
-                GameCollisionLayer::Grounded,
-                GameCollisionLayer::HighObstacle,
-                GameCollisionLayer::LowObstacle,
-            ],
-        )
+        ~{walking_layers()}
     }
+}
+
+/// What stops a character on its feet: other characters and anything solid.
+pub(super) fn walking_layers() -> CollisionLayers {
+    CollisionLayers::new(
+        [GameCollisionLayer::Grounded],
+        [
+            GameCollisionLayer::Grounded,
+            GameCollisionLayer::HighObstacle,
+            GameCollisionLayer::LowObstacle,
+        ],
+    )
+}
+
+/// What stops a character slipping past others: only what is solid.
+pub(super) fn slipping_layers() -> CollisionLayers {
+    CollisionLayers::new(
+        [GameCollisionLayer::Grounded],
+        [
+            GameCollisionLayer::HighObstacle,
+            GameCollisionLayer::LowObstacle,
+        ],
+    )
 }

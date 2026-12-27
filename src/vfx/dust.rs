@@ -112,6 +112,64 @@ static PLOUGHED: Burst = Burst {
     drag: 4.0,
     ..Burst::NONE
 };
+/// Thrown back by the push into a dodge.
+static PUSH_OFF: Burst = Burst {
+    count: 9,
+    shapes: &[
+        Shape::Puff2,
+        Shape::Puff1,
+        Shape::Puff2,
+        Shape::Wisp1,
+        Shape::Wisp2,
+    ],
+    seconds: Interval::new(0.32, 0.55),
+    speed: Interval::new(20.0, 150.0),
+    spread: 38.0,
+    rise: Interval::new(4.0, 18.0),
+    scatter: 5.0,
+    drag: 6.0,
+    ..Burst::NONE
+};
+/// The low streak a dodge draws over the ground.
+static WAKE: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Puff3, Shape::Puff2, Shape::Puff3, Shape::Wisp2],
+    seconds: Interval::new(0.22, 0.4),
+    speed: Interval::new(4.0, 30.0),
+    spread: 60.0,
+    rise: Interval::new(3.0, 10.0),
+    scatter: 3.0,
+    drag: 4.0,
+    ..Burst::NONE
+};
+/// Ploughed up ahead of his feet as he brakes.
+static BRAKE: Burst = Burst {
+    count: 7,
+    speed: Interval::new(30.0, 125.0),
+    spread: 32.0,
+    start: 4.0,
+    ..PUSH_OFF
+};
+/// Lumps of the ground that fly with the dust of a dodge.
+static CLODS: Burst = Burst {
+    count: 5,
+    shapes: &[Shape::Clod, Shape::Dot],
+    seconds: Interval::new(0.3, 0.5),
+    speed: Interval::new(30.0, 110.0),
+    spread: 40.0,
+    rise: Interval::new(45.0, 95.0),
+    gravity: 380.0,
+    ..Burst::NONE
+};
+static TORN_GRASS: Burst = Burst {
+    count: 8,
+    shapes: &[Shape::Blade, Shape::Dot],
+    colors: &[Color::srgb_u32(0x88_804F), Color::srgb_u32(0x63_6438)],
+    ..CLODS
+};
+/// Ground a dodge covers from one puff of its wake to the next.
+const WAKE_SPACING: f32 = 7.0;
+
 /// Slower than this, a shove leaves no trace; faster, one puff for every so many units.
 const PLOUGHING_SPEED: f32 = 45.0;
 const PLOUGH_SPACING: f32 = 5.0;
@@ -147,6 +205,57 @@ pub(super) fn kick_up_dust(
             particles.throw_colored(&LUNGE, colors, feet, 0.0, -swing.step_direction());
         }
     }
+}
+
+/// Throws a cloud of the ground behind a dodge as it pushes off, a low streak along its way, and a
+/// last cloud ahead of the feet that stop it.
+pub(super) fn dodge_in_dust(
+    mut particles: ResMut<Particles>,
+    ground: Ground,
+    mut dodgers: Query<(&Dodge, &mut Wake, &Transform)>,
+) {
+    for (dodge, mut wake, transform) in &mut dodgers {
+        let feet = transform.translation.xy() + Vec2::new(0.0, SOLES);
+        let way = dodge.direction();
+        let footing = ground.at(feet);
+        let colors = dust_colors(footing);
+        let mut cloud = |burst: &'static Burst, toward: Vec2| {
+            particles.throw_colored(burst, colors, feet, 0.0, toward);
+            match footing {
+                Footing::Grass => particles.throw(&TORN_GRASS, feet, 0.0, toward),
+                Footing::Earth | Footing::Mud => {
+                    particles.throw_colored(&CLODS, colors, feet, 0.0, toward);
+                }
+                Footing::Ash | Footing::Hard => {}
+            }
+        };
+        let last = match wake.last {
+            Some(last) => last,
+            None => {
+                cloud(&PUSH_OFF, -way);
+                feet
+            }
+        };
+        if dodge.is_landing() && !wake.has_braked {
+            wake.has_braked = true;
+            cloud(&BRAKE, way);
+        }
+        wake.last = Some(feet);
+        wake.covered += feet.distance(last);
+        while wake.covered >= WAKE_SPACING {
+            wake.covered -= WAKE_SPACING;
+            let place = feet - way * wake.covered;
+            particles.throw_colored(&WAKE, colors, place, 0.0, -way);
+        }
+    }
+}
+
+/// How far the dust of a [`Dodge`] has come.
+#[derive(Component, Clone, Debug, Default)]
+pub struct Wake {
+    last: Option<Vec2>,
+    covered: f32,
+    has_braked: bool,
 }
 
 /// How far a character on foot has come since its last footfall.
@@ -208,10 +317,10 @@ pub(super) fn follow_steps(
     time: Res<Time>,
     mut particles: ResMut<Particles>,
     ground: Ground,
-    mut walkers: Query<(&mut Steps, &Transform, Option<&EnemyKind>)>,
+    mut walkers: Query<(&mut Steps, &Transform, Option<&EnemyKind>, Has<Dodge>)>,
 ) {
-    for (mut steps, transform, kind) in &mut walkers {
-        if kind == Some(&EnemyKind::Bat) {
+    for (mut steps, transform, kind, is_dodging) in &mut walkers {
+        if kind == Some(&EnemyKind::Bat) || is_dodging {
             continue;
         }
         let feet = transform.translation.xy() + Vec2::new(0.0, SOLES);

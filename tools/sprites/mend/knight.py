@@ -246,6 +246,53 @@ def attack(facing):
     return out
 
 
+# The dodge: a dash as low and long as the lunge of his attack, with the sword trailing. By facing:
+# the box his sword arm reaches out in, which goes; then fist and angle on every frame, the way the
+# upper body leans per row, and which rows stay put.
+REACHING = {"south": (47, 62, 62, 71), "east": (57, 48, 72, 61), "north": (28, 48, 40, 62)}
+DASH = {
+    "south": [((39, 62), 118), ((38, 58), 104), ((38, 58), 104), ((39, 61), 118), ((41, 61), 225)],
+    "east": [((46, 62), 207), ((42, 58), 180), ((42, 58), 180), ((44, 61), 207), ((50, 60), -45)],
+    "north": [((57, 61), 288), ((57, 58), 270), ((57, 58), 270), ((57, 61), 288), ((55, 60), 288)],
+}
+LEAN = [1, 4, 4, 1, 0]
+SINK = [3, 1, 1, 3, 1]
+
+
+def dodge(facing):
+    """Push off, two frames of flight, land, rise."""
+    side = "east" if facing == "west" else facing
+    out = []
+    for i, ((x, y), angle) in enumerate(DASH[side]):
+        px = body("attack", side, 6 if i == 4 else 3).copy()
+        if i < 4:
+            x0, y0, x1, y1 = REACHING[side]
+            px[y0:y1, x0:x1] = 0
+            if side == "south":
+                # The arm hid the thigh of the leg in front.
+                for row in range(y0, 72):
+                    left = 48 + round((row - y0) * 0.45)
+                    px[row, left:left + 4, :3] = colours("726862 574b4e 574b4e 3b3237")
+                    px[row, left:left + 4, 3] = 255
+            px = crumbs(outline(px, INK, INKS), 9)
+        if side == "east" and LEAN[i]:
+            # Head first: every few rows up go one pixel farther ahead.
+            leaning = np.zeros_like(px)
+            for row in range(96):
+                ahead = round(LEAN[i] * np.clip((78 - row) / 46, 0, 1.1))
+                leaning[row] = np.roll(px[row], ahead, 0)
+            px = leaning
+        px = shift(px, SINK[i])
+        behind = side == "south" and i < 4
+        if facing == "west":
+            # The far hand: past the edge of the cloak while he flies.
+            x = 91 - x if i in (0, 3, 4) else 59
+            out.append(Frame(flip(px), (x, y), 180 - angle, behind=True))
+        else:
+            out.append(Frame(px, (x, y), angle, behind=behind))
+    return out
+
+
 # His smears, see trail.py: the first frame, how far past the sword's tip they reach, about where
 # the shoulder is that they turn about, how many degrees they run ahead of a sword that isn't shown,
 # and the degrees that each cell covers and its thickness.
@@ -258,8 +305,9 @@ SMEAR = [(205, 25), (165, 23), (125, 15), (85, 4)]
 # On these the smear is the sword.
 SWALLOWED = [3, 4]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,
-           "attack": [0.04, 0.04, 0.04, 0.05, 0.05, 0.05, 0.07, 0.10]}
+           "attack": [0.05, 0.05, 0.045, 0.05, 0.055, 0.06, 0.08, 0.11],
+           "dodge": [0.03, 0.06, 0.06, 0.07, 0.06]}
 THROUGH = 5          # frame where the cut has gone all the way through
 STRIKE = [3, 4]       # frames that hurt
-CLIPS = {"idle": idle, "walk": walk, "attack": attack}
+CLIPS = {"idle": idle, "walk": walk, "attack": attack, "dodge": dodge}
 __all__ = ["CLIPS", "SWORD", "TRAIL", "SECONDS", "THROUGH", "FACINGS", "source"]

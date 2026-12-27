@@ -8,8 +8,8 @@
 //! With average blows a warrior falls to 6 of the sword or 3 of the axe, a Risen to 9 or 5.
 //!
 //! What a fight should cost of the knight's 100 health. A masher walks at the nearest enemy and
-//! swings without a pause; a careful player steps out of reach when a blade goes up and comes
-//! back while it is being drawn back.
+//! swings without a pause; a careful player steps or dodges out of reach when a blade goes up and
+//! comes back while it is being drawn back.
 //!
 //! | sword against | mashing | careful |
 //! |---|---|---|
@@ -22,9 +22,29 @@
 use crate::interval::Interval;
 use crate::prelude::*;
 
+/// The knight's run. A warrior giving chase is a little slower, so he can break away, but not far.
+pub const KNIGHT_SPEED: f32 = 125.0;
+/// Speed the knight's walk frames are drawn for.
+pub const KNIGHT_STRIDE: f32 = 74.0;
+
+// The knight's dodge. A warrior's cut comes 0.38 s or more after its blade starts to rise and lasts
+// 0.06 s: time to see it, press, and be past it or out of reach.
+/// Seconds of each frame: he pushes off, flies for two, lands and rises.
+pub static DODGE_FRAMES: [f32; 5] = [0.03, 0.06, 0.06, 0.07, 0.06];
+/// Frame he rises in. The dash is over, and walking or a swing may cut the rest short.
+pub const DODGE_RISES: usize = 4;
+/// Ground covered: from within a warrior's reach to well out of it, or just past the warrior.
+pub const DODGE_DISTANCE: f32 = 68.0;
+/// Seconds from the start in which every blow misses.
+pub const DODGE_SAFE_SECONDS: f32 = 0.19;
+/// Seconds after a dodge before the next.
+pub const DODGE_REST: f32 = 0.45;
+/// How long a dodge pressed too early waits for a stagger, a cut or that rest to end.
+pub const DODGE_BUFFER_SECONDS: f32 = 0.2;
+
 /// The knight's sword: out fast, a short step in, free to walk or swing again early.
 pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
-    frames: &[0.04, 0.04, 0.04, 0.05, 0.05, 0.05, 0.07, 0.10],
+    frames: &[0.05, 0.05, 0.045, 0.05, 0.055, 0.06, 0.08, 0.11],
     commit: 8,
     strike: [(3, 4), (3, 4), (3, 4), (3, 4)],
     move_cancel: 6,
@@ -53,7 +73,7 @@ pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
 
 /// The knight's axe: half again as slow, twice as heavy, and it opens up a crowd.
 pub static KNIGHT_AXE: SwingSpec = SwingSpec {
-    frames: &[0.03, 0.05, 0.06, 0.07, 0.05, 0.07, 0.07, 0.08, 0.08],
+    frames: &[0.04, 0.06, 0.07, 0.08, 0.05, 0.07, 0.08, 0.09, 0.09],
     commit: 9,
     strike: [(4, 5), (4, 5), (4, 5), (4, 5)],
     move_cancel: 7,
@@ -196,7 +216,7 @@ pub const ATTACK_BUFFER_SECONDS: f32 = 0.22;
 
 pub const WARRIOR_HEALTH: f32 = 50.0;
 /// Chase speed. The walk cycle is drawn for 64; it plays faster to keep up.
-pub const WARRIOR_SPEED: f32 = 125.0;
+pub const WARRIOR_SPEED: f32 = 105.0;
 /// Seconds a warrior holds back after its turn.
 pub const WARRIOR_REST: Interval = Interval::new(0.5, 1.1);
 /// Speed the warrior's walk frames are drawn for.

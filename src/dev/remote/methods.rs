@@ -192,7 +192,7 @@ fn add_input_methods(methods: GameMethods) -> GameMethods {
             "game/key",
             "{key, action}",
             "Presses, releases or taps a key as if typed into the window, so every binding works, \
-             such as \"Space\" to interact, \"KeyI\" for the inventory, \"Escape\" to pause and \
+             such as \"KeyE\" to interact, \"Space\" to dodge, \"KeyI\" for the inventory, \"Escape\" to pause and \
              the dev keys. `key` is a `KeyCode` name and `action` is `press`, `release` or `tap`. \
              A key still held by an earlier tap is released first, so every tap counts as a new \
              press.",

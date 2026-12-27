@@ -3,7 +3,7 @@
 //! ```text
 //! DamageDealt ─▶ blows.rs (sparks, threads) ┐
 //! DamageDealt, Corpse ─▶ blood.rs ──────────┤   (and stains and pools on the ground)
-//! steps, lunges, falls ─▶ dust.rs           ├─▶ Particles::throw ─▶ particles.rs ─┐
+//! steps, dodges, falls ─▶ dust.rs           ├─▶ Particles::throw ─▶ particles.rs ─┐
 //! spells ─▶ spells.rs (trail, impact)       │                                     ├─▶ specks.rs
 //! Emitter on any entity ────────────────────┘                                     │   (sprites)
 //! water, ash, petals, smoke, critters (world/map) ─▶ Specks::draw ────────────────┘
@@ -30,7 +30,7 @@ use bevy::prelude::*;
 use crate::prelude::*;
 
 pub mod prelude {
-    pub use super::dust::Steps;
+    pub use super::dust::{Steps, Wake};
     pub use super::particles::{Burst, Emitter, Particles, about};
     pub use super::specks::{Shape, Specks};
     pub use super::spells::{Element, FLAMES, FROST, GLINT, RALLIED, RALLY_CRY};
@@ -52,6 +52,7 @@ pub(super) fn plugin(app: &mut App) {
             Update,
             (
                 dust::kick_up_dust,
+                dust::dodge_in_dust,
                 dust::follow_steps,
                 dust::skid_from_blows,
                 blood::spill_from_the_fallen,

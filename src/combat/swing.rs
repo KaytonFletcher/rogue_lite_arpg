@@ -230,6 +230,12 @@ impl Swing {
         self.elapsed >= self.spec.start_of(self.spec.chain)
     }
 
+    /// Whether the blade is in the middle of its cut, whichever way it goes.
+    pub fn is_cutting(&self) -> bool {
+        let (first, last) = self.spec.strike[self.facing.index()];
+        (self.spec.start_of(first)..self.spec.start_of(last + 1)).contains(&self.elapsed)
+    }
+
     pub fn movement_may_cancel(&self) -> bool {
         self.elapsed >= self.spec.start_of(self.spec.move_cancel)
     }

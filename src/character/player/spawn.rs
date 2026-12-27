@@ -38,7 +38,7 @@ pub(super) fn spawn_player(
         unarmed: lpc_sheet(&sprites.knight_unarmed_sprite_sheet),
         sword: CharacterSheet {
             image: sprites.knight_sword_sprite_sheet.clone(),
-            layout: sprite_layouts.three_quarter.clone(),
+            layout: sprite_layouts.knight_sword.clone(),
             clips: AnimationSheet::knight_sword(),
         },
         axe: Some(lpc_sheet(&sprites.knight_axe_sprite_sheet)),

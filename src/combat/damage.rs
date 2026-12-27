@@ -161,7 +161,7 @@ pub(super) fn on_attempt_damage(
     attempt_damage: On<AttemptDamage>,
     mut commands: Commands,
     hurt_box_query: Query<&ChildOf, With<HurtBox>>,
-    mut damaged_query: Query<(&mut Health, Option<&mut IFrames>)>,
+    mut damaged_query: Query<(&mut Health, Option<&mut IFrames>, Option<&Dodge>)>,
     source_query: Query<&Effects>,
     #[cfg(feature = "dev_tools")] dev_modes: Query<&DevMode>,
 ) {
@@ -182,7 +182,11 @@ pub(super) fn on_attempt_damage(
         return;
     }
 
-    if let Ok((mut health, has_iframes)) = damaged_query.get_mut(damaged_entity) {
+    if let Ok((mut health, has_iframes, dodge)) = damaged_query.get_mut(damaged_entity) {
+        if dodge.is_some_and(Dodge::is_untouchable) && !attempt_damage.ignore_invulnerable {
+            return;
+        }
+
         // Entities have to "opt-in" to having iframes. Right now that is only the player
         // Damage that ignores invulnerability (ex: burn ticks) shouldn't grant iframes either,
         // otherwise damage-over-time effects would shield the player from regular hits

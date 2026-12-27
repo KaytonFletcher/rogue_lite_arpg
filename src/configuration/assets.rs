@@ -26,6 +26,9 @@ pub struct SpriteSheetLayouts {
     /// Every character sheet `tools/sprites/sheet34.py` packs.
     #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 13))]
     pub three_quarter: Handle<TextureAtlasLayout>,
+    /// The same with four more rows for his dodge.
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 17))]
+    pub knight_sword: Handle<TextureAtlasLayout>,
     /// Blade smears: 3 frames by 4 directions for each of 3 fighters and the knight's heavy blow
     /// (`tools/sprites/draw_fx.py`).
     #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 4, rows = 16))]

@@ -1,4 +1,5 @@
 mod action_bar;
+mod dodge;
 mod hud_fade;
 mod input;
 mod interact;
@@ -9,6 +10,8 @@ mod status_bars;
 use avian2d::prelude::*;
 use bevy::prelude::*;
 
+pub use self::dodge::Dodge;
+use self::dodge::Footwork;
 #[cfg(feature = "dev")]
 pub use self::input::CombatControls;
 pub use self::input::PlayerAim;
@@ -18,6 +21,7 @@ pub use self::interact::{InteractionZone, PlayerInteraction, PlayerInteractionRa
 pub use self::progression::{Attribute, GameProgress, PlayerAttributes};
 use crate::character::Character;
 use crate::prelude::*;
+use crate::tuning::KNIGHT_SPEED;
 
 /// How much more experience is required (as a multiplier) after each level up.
 const PLAYER_LEVEL_REQUIREMENT_MULTIPLIER: f32 = 2.0;
@@ -25,6 +29,7 @@ const PLAYER_LEVEL_REQUIREMENT_MULTIPLIER: f32 = 2.0;
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
         action_bar::plugin,
+        dodge::plugin,
         hud_fade::plugin,
         input::plugin,
         interact::plugin,
@@ -54,11 +59,12 @@ pub(super) fn plugin(app: &mut App) {
     CombatSide = CombatSide::Ally,
     ItemCapacity(50),
     Health::new(100.0),
-    Kinematics::new(250.0),
+    Kinematics::new(KNIGHT_SPEED),
     // Double the mass of npcs/enemies so the player can push them around more
     Mass(100.0),
     IFrames,
     Combo,
+    Footwork,
     Purse
 )]
 pub struct Player {

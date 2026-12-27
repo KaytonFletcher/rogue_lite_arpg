@@ -12,7 +12,7 @@ rows` sheets for the bodies (an 18px label header, frames on flat slate). Nothin
 Every body frame goes into a 96x96 cell, centred: PixelLab draws south on 96px and the other
 directions on 80px, and the feet only line up when the canvases share a centre (Game Bible, Art
 pipeline 8). One sheet is 10 columns by 13 rows: idle, walk and attack in the order down, right,
-up, left, then the one-direction death.
+up, left, then the one-direction death. The knight has four more rows for his dodge.
 """
 import argparse
 import os
@@ -77,9 +77,14 @@ def load_bodies(folder, spec):
 
 
 def pack(frames):
-    out = np.zeros((CELL * 13, CELL * COLUMNS, 4), np.uint8)
+    """Idle, walk and attack in four rows each, one of death, then four of the dodge if there is one."""
+    rows = 17 if any(state == "dodge" for state, _, _ in frames) else 13
+    out = np.zeros((CELL * rows, CELL * COLUMNS, 4), np.uint8)
     for (state, direction, c), cell in frames.items():
-        row = 12 if state == "death" else STATES.index(state) * 4 + DIRECTIONS.index(direction)
+        first = {"death": 12, "dodge": 13}.get(state)
+        if first is None:
+            first = STATES.index(state) * 4
+        row = first if state == "death" else first + DIRECTIONS.index(direction)
         out[row * CELL:(row + 1) * CELL, c * CELL:(c + 1) * CELL] = cell
     return out
 
