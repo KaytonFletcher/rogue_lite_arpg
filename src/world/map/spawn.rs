@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use avian2d::prelude::{Collider, CollisionLayers, RigidBody};
+use avian2d::prelude::{Collider, CollisionLayers, Position, RigidBody};
 use bevy::prelude::*;
 use bevy_ecs_tilemap::prelude::*;
 
@@ -319,9 +319,9 @@ fn spawn_placements(
     sprites: Res<SpriteAssets>,
     blueprint: Single<&MapBlueprint>,
     coordinates: Res<TileToWorld>,
-    mut player: Query<&mut Transform, With<Player>>,
+    mut player: Query<(&mut Transform, Option<&mut Position>), With<Player>>,
 ) -> Result {
-    let mut player_transform = player.single_mut()?;
+    let (mut player_transform, mut player_position) = player.single_mut()?;
     let mut enemies = Vec::new();
     let mut chests = Vec::new();
 
@@ -332,6 +332,11 @@ fn spawn_placements(
             PlacementKind::PlayerStart => {
                 player_transform.translation =
                     world_spawn_position.extend(player_transform.translation.z);
+                // Without this, interpolation puts back the transform he had on the last map before
+                // physics reads the new one, and he comes out wherever that is, in a river even.
+                if let Some(position) = &mut player_position {
+                    position.0 = world_spawn_position;
+                }
             }
             PlacementKind::Enemy(enemy_kind) => {
                 enemies.push(EnemySpawn {
