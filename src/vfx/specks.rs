@@ -279,13 +279,14 @@ mod tests {
 
     #[test]
     fn a_streak_lies_along_its_flight() {
+        let level = Shape::Streak as usize;
         let pictures = [
-            (Vec2::X, 4),
-            (Vec2::NEG_X, 4),
-            (Vec2::ONE, 16),
-            (Vec2::NEG_ONE, 16),
-            (Vec2::Y, 15),
-            (Vec2::new(1.0, -1.0), 17),
+            (Vec2::X, level),
+            (Vec2::NEG_X, level),
+            (Vec2::ONE, UPRIGHT_STREAK + 1),
+            (Vec2::NEG_ONE, UPRIGHT_STREAK + 1),
+            (Vec2::Y, UPRIGHT_STREAK),
+            (Vec2::new(1.0, -1.0), UPRIGHT_STREAK + 2),
         ];
         for (velocity, picture) in pictures {
             assert_eq!(
@@ -294,7 +295,7 @@ mod tests {
                 "flying {velocity}"
             );
         }
-        assert_eq!(Shape::Flame3 as usize + 1, UPRIGHT_STREAK, "shapes match");
+        assert_eq!(Shape::Cloud3 as usize + 1, UPRIGHT_STREAK, "shapes match");
         for rows in PICTURES {
             assert!(
                 rows.iter().all(|row| row.len() == rows[0].len()),
