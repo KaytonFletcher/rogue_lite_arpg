@@ -80,7 +80,8 @@ pub(super) fn spawn_player(
                 --
                 @physical_collider()
                 --
-                @hurtbox(Vec2::new(24.0, 40.0), GameCollisionLayer::AllyHurtBox)
+                // His trunk and head, not his cloak or elbows: a blade that only grazes him misses.
+                @hurtbox(Vec2::new(16.0, 30.0), GameCollisionLayer::AllyHurtBox)
                 --
                 PlayerInteractionRadius
                 Transform::from_xyz(0.0, CHARACTER_FEET_POS_OFFSET, 0.0)

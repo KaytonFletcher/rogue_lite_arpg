@@ -76,15 +76,20 @@ def load_bodies(folder, spec):
     return frames
 
 
+def row_of(state, direction):
+    """Where a clip lies in a packed sheet."""
+    if state == "death":
+        return 12
+    first = 13 if state == "dodge" else STATES.index(state) * 4
+    return first + DIRECTIONS.index(direction)
+
+
 def pack(frames):
     """Idle, walk and attack in four rows each, one of death, then four of the dodge if there is one."""
     rows = 17 if any(state == "dodge" for state, _, _ in frames) else 13
     out = np.zeros((CELL * rows, CELL * COLUMNS, 4), np.uint8)
     for (state, direction, c), cell in frames.items():
-        first = {"death": 12, "dodge": 13}.get(state)
-        if first is None:
-            first = STATES.index(state) * 4
-        row = first if state == "death" else first + DIRECTIONS.index(direction)
+        row = row_of(state, direction)
         out[row * CELL:(row + 1) * CELL, c * CELL:(c + 1) * CELL] = cell
     return out
 

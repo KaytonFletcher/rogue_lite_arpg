@@ -10,7 +10,7 @@ use crate::prelude::*;
 /// Height of a 3/4 character's soles over its center.
 const SOLES: f32 = -27.0;
 /// Ground covered from one footfall to the next.
-const STRIDE: f32 = 21.0;
+const STRIDE: f32 = 24.0;
 /// Half the distance between a walker's feet.
 const HALF_STANCE: f32 = 3.0;
 /// Slower than this, feet stir nothing up.

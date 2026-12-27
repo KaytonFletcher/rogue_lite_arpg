@@ -189,7 +189,7 @@ struct Clip {
 }
 
 /// How far a walk may be slowed down or sped up to match the ground.
-const STRIDE_RATE: (f32, f32) = (0.6, 1.8);
+const STRIDE_RATE: (f32, f32) = (0.6, 2.0);
 
 impl Clip {
     const fn new(frame_count: usize, frame_seconds: f32) -> Self {
@@ -525,9 +525,9 @@ fn update_animation_state(
             (target.distance() <= faces.within).then_some(offset)
         });
         if let Some(offset) = to_target.filter(|offset| *offset != Vec2::ZERO) {
-            facing.set_if_neq(FacingDirection::from_nearest_axis(offset));
+            facing.set_if_neq(facing.settled_toward(offset));
         } else if is_walking {
-            facing.set_if_neq(facing.turned_toward(kinematics.direction));
+            facing.set_if_neq(facing.settled_toward(kinematics.direction));
         }
 
         state.set_if_neq(if is_walking {

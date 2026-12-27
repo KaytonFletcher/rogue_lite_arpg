@@ -229,12 +229,14 @@ impl FacingDirection {
         }
     }
 
-    pub fn turned_toward(self, vec: Vec2) -> Self {
-        match vec.try_normalize() {
-            Some(v) if v.y > 0.5 => Self::Up,
-            Some(v) if v.y < -0.5 => Self::Down,
-            Some(v) if v.x > 0.5 => Self::Right,
-            Some(v) if v.x < -0.5 => Self::Left,
+    /// Which way someone looking this way looks after turning toward `direction`: on as before
+    /// until it is clearly nearer another side. Going slantwise is nearest to two sides at once,
+    /// and the character would turn to and fro between them.
+    pub fn settled_toward(self, direction: Vec2) -> Self {
+        /// The cosine of 55 degrees, ten more than halfway to the next side.
+        const HOLDS: f32 = 0.574;
+        match direction.try_normalize() {
+            Some(way) if way.dot(self.to_vec2()) < HOLDS => Self::from_nearest_axis(way),
             _ => self,
         }
     }
@@ -313,4 +315,26 @@ pub(super) fn slipping_layers() -> CollisionLayers {
             GameCollisionLayer::LowObstacle,
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn going_slantwise_doesnt_turn_to_and_fro() {
+        let mut facing = FacingDirection::Right;
+        for degrees in [44.0f32, 46.0, 43.0, 50.0, 47.0] {
+            facing = facing.settled_toward(Vec2::from_angle(degrees.to_radians()));
+            assert_eq!(facing, FacingDirection::Right, "at {degrees}");
+        }
+        facing = facing.settled_toward(Vec2::from_angle(1.2));
+        assert_eq!(facing, FacingDirection::Up, "clearly up");
+        assert_eq!(facing.settled_toward(Vec2::ZERO), facing, "nowhere to turn");
+        assert_eq!(
+            FacingDirection::Left.settled_toward(Vec2::ONE),
+            FacingDirection::Up,
+            "behind it, either side will do"
+        );
+    }
 }

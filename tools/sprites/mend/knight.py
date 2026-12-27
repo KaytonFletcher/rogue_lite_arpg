@@ -7,11 +7,10 @@ far side, and the near arm is his left.
 import functools
 
 import numpy as np
-from scipy import ndimage
 
-from pixels import (CROSS, best_shift, box, colours, crumbs, flip, has, heal, joined, lifted,
-                    outline, over, shift, swap)
-from source import BREATH, FACINGS, STEP, Frame, drawn_frames
+import gait
+from pixels import box, colours, crumbs, flip, has, heal, lifted, outline, over, shift
+from source import BREATH, FACINGS, Frame, drawn_frames
 from sword import Sword
 
 INK = colours("160a05")[0]
@@ -19,9 +18,11 @@ INKS = colours("160a05 0c0a0e 141720 270d0a")
 OLD_STEEL = colours("141720 2f333b 555b64 6f747e 636872 808790 91969d 9ea1a9 aeb5bd d3d7dc dfe5eb "
                     "7c7a7c 1f2646 2b3054 383f67 0b1023")
 TROUSERS = colours("574b4e 726862 574b4e 3b3237")
-LEGS = colours("3b3237 574b4e 726862 4b4144 201a21 685c5a 7e654f 644b3a 493326 2f1d14 563e30 "
-               "664b46 67362b 472019 3c2826 8f7367 8f857d")
-CAPE = colours("2f1d14 493326 644b3a 563e30 160a05 270d0a 472019 67362b 664b46 3c2826 201a21")
+FAR = colours("574b4e 3b3237 201a21")
+BOOT = colours("7e654f 644b3a 2f1d14")
+FAR_BOOT = colours("644b3a 493326 270d0a")
+CLOTH = colours("644b3a 493326 2f1d14")
+SLEEVE = colours("aea39a 8f857d 726862")
 SWORD = Sword(length=18, rows=3, tones=tuple(colours("dfe5eb aeb5bd 808790")),
               line=colours("141720")[0], guard=tuple(colours("808790 555b64")),
               fist=tuple(colours("b79f8e 8f7367 664b46")), cuff=INK, start=2.6)
@@ -63,10 +64,6 @@ RESTS = {
     ("north", 3): ((28, 48, 39, 60), {(38, 55): RED, (38, 56): RED, (38, 57): RED,
                                       (39, 55): RED, (39, 56): RED, (39, 57): RED}),
 }
-# Thighs that the old sword hid facing east: hip and knee, trailing leg first.
-THIGHS = {0: [(46, 61, 44, 68), (48, 61, 50, 69)], 1: [(46, 61, 46, 68), (48, 61, 50, 69)],
-          6: [(46, 60, 47, 66), (48, 60, 51, 65)], 7: [(46, 60, 47, 67), (48, 60, 49, 67)]}
-
 HOLD = {"south": ((41, 59), 243), "east": ((50, 59), -34), "north": ((55, 59), -45),
         "west": ((41, 59), 214)}
 BELT = {"south": 60, "east": 61, "north": 66, "west": 61}
@@ -130,65 +127,58 @@ def idle(facing):
                   behind=facing == "west") for dy in BREATH]
 
 
-def legs(px, top):
-    """Only trousers and boots below row `top`."""
-    keep = has(px, LEGS)
-    keep[:top] = False
-    parts, count = ndimage.label(keep)
-    for part in range(1, count + 1):
-        if (parts == part).sum() < 7:
-            keep[parts == part] = False
-    closed = ndimage.binary_closing(np.pad(keep, 3), CROSS)[3:-3, 3:-3] | keep
-    closed[:top] = False
-    out = np.zeros_like(px)
-    out[closed] = (*TROUSERS[3], 255)
-    out[keep] = px[keep]
-    return outline(out, INK, INKS)
-
-
-def thigh(x0, y0, x1, y1):
-    out = np.zeros((96, 96, 4), np.uint8)
-    for y in range(y0, y1 + 1):
-        x = round(x0 + (x1 - x0) * (y - y0) / (y1 - y0))
-        for i, tone in enumerate(TROUSERS):
-            out[y, x - 1 + i] = (*tone, 255)
-    return outline(out, INK, INKS)
+def free_arm(i):
+    """His left arm on the far side, as much of it as shows in front of him when it swings."""
+    swing = gait.wave(i, -0.25)
+    elbow = (49 + 2 * swing, 55)
+    hand = (elbow[0] + 1 + 5 * swing, 57 - 4 * max(swing, 0))
+    px = gait.tube(gait.clear(), (48, 49), elbow, SLEEVE, 1.4)
+    px = gait.tube(px, elbow, hand, SLEEVE[1:] + [DARK], 1.0)
+    x, y = round(hand[0]), round(hand[1])
+    px[y - 1:y + 1, x:x + 2] = [[(*LIGHT, 255), (*MID, 255)], [(*MID, 255), (*DARK, 255)]]
+    return outline(px, INK, INKS)
 
 
 def walk(facing):
-    """His own legs, cape and free arm round one upper body."""
+    """A run: legs, cloak and free arm drawn from their joints round the upper body he stands
+    with."""
     if facing == "west":
         return [Frame(flip(f.body), (91 - f.at[0], f.at[1]), 180 - f.angle, behind=True)
                 for f in walk("east")]
-    still, ((x, y), angle), split = standing(facing), HOLD[facing], BELT[facing]
-    head = box(still, (40, 33, 58, 45))
-    out = []
-    for i, dy in enumerate(STEP):
-        own = body("walk", facing, i)
-        low, up, dx = legs(own, split), still.copy(), 0
-        up[split:] = 0
+    still, ((x, y), angle), belt = standing(facing), HOLD[facing], BELT[facing]
+    up, out = still.copy(), []
+    up[belt:] = 0
+    away = facing == "north"
+    if facing == "east":
+        up = box(still, (43, 30, 56, 61))
+        up[49:, :44] = 0
+        up = crumbs(up, 9)
+    for i, dy in enumerate(gait.BOB["run"]):
         if facing == "east":
-            dx = 1 if i in (0, 1, 4, 5) else 0
-            up = box(still, (43, 30, 56, 61))
-            up[49:, :44] = 0
-            cape = box(shift(own, 0, -dx), (28, 46, 46, 72))
-            cape[~has(cape, CAPE)] = 0
-            cape = outline(cape, INK, INKS)
-            if i in (0, 1):
-                cape = over(cape, box(shift(body("walk", "east", 0), 0, -1), (52, 48, 60, 56)))
-            up = over(cape, up)
-            for joint in THIGHS.get(i, []):
-                low = over(thigh(*joint), low)
-        if facing == "south":
-            low[:68, 55:] = 0
-            if i in (0, 1, 4, 5):
-                px = body("walk", "south", i // 4 * 4)
-                _, py, px_dx = best_shift(px, head)
-                up = swap(up, shift(px, -py, -px_dx), (54, 48, 62, 65))
+            near, far = [gait.leg_side(i + half, gait.RUN, (48 - half // 4, 60 + dy), 75, 6.6,
+                                       tones, boot, INK, INKS)
+                         for half, tones, boot in ((0, TROUSERS[1:], BOOT), (4, FAR, FAR_BOOT))]
+            cape = gait.cloak(i, (44, 48 + dy), CLOTH, 19, 46, INK, INKS, (1.6, 3.6))
+            px = gait.together(shift(free_arm(i), dy), far, cape, near, shift(up, dy, 1))
+            fist = (x + 1, y + dy)
+        else:
+            top = belt - 2 + dy
+            lefts = ((0, 50), (4, 43)) if away else ((0, 44), (4, 50))
+            sides = [gait.leg_front(i + half, gait.RUN, left, top, 75, TROUSERS[1:], BOOT, INK,
+                                    INKS, away) for half, left in lefts]
+            trunk = up
+            if facing == "south":
+                # The free arm swings to us and back, and the end of his cloak with it.
+                arm = box(still, (54, 50, 60, 66))
+                trunk = up.copy()
+                trunk[50:, 54:] = 0
+                trunk = over(outline(trunk, INK, INKS),
+                             shift(arm, round(1.4 * gait.wave(i, -0.25))))
             else:
-                up = over(up, box(still, (54, 60, 60, 67)))
-        out.append(Frame(crumbs(joined(shift(up, 0, dx), low, split, dy), 9),
-                         (x + dx, y + dy), angle))
+                trunk = gait.swayed(up, 52, belt - 1, 1.6, i)
+            px = gait.together(*sides, shift(trunk, dy))
+            fist = (x, y + dy)
+        out.append(Frame(crumbs(px, 9), fist, angle + round(4 * gait.wave(i, 0.1))))
     return out
 
 
@@ -335,8 +325,7 @@ TRAIL = 3
 OVER = 5
 SWING = {"south": (50, 50), "east": (51, 53), "north": (45, 52), "west": (44, 53)}
 UNSEEN = {}
-LEAD = 34
-SMEAR = [(205, 25), (165, 23), (125, 15), (85, 4)]
+SWEEP = dict.fromkeys(FACINGS, [(52, 190, 25), (72, 165, 23), (86, 125, 15), (98, 85, 4)])
 # On these the smear is the sword.
 SWALLOWED = [3, 4]
 SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,

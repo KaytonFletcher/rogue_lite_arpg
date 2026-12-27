@@ -7,7 +7,7 @@ python3 tools/sprites/draw_blood.py assets [--preview OUT.png]
   for each of KINDS.
 - vfx/pools.png: what runs out from under a body. 64x32 cells; across: 5 steps of spreading, then
   drying and dry. Down: VARIANTS shapes for each of KINDS.
-- vfx/impact.png: the sparks where a blade bites. 48px cells; across: 3 frames; down: the blow going
+- vfx/impact.png: the slash where a blade bites. 48px cells; across: 4 frames; down: the blow going
   right, up right, up, up left, then the same four for a heavy blow.
 """
 import argparse
@@ -164,45 +164,67 @@ def pool_sheet():
     return np.concatenate(rows)
 
 
-# --- the sparks of a blow ------------------------------------------------------------------------
+# --- the mark of a blow --------------------------------------------------------------------------
 
-STAR = 48
+STAR, STAR_FRAMES = 48, 4
+WHITE, RIM = c("steel", 5), c("earth", 1)
 HOT, WARM = c("gold", 5), c("gold", 4)
-# Degrees off the blow, how far it flies, how long it is.
-RAYS = [(0, 12, 5), (-34, 10, 4), (29, 11, 4), (-78, 7, 3), (71, 8, 3), (165, 6, 2)]
-HEAVY_RAYS = [*RAYS, (13, 15, 5), (-55, 12, 4), (52, 12, 4), (-150, 7, 3)]
+# Degrees the slash leans off straight across the blow, half its length and half its width.
+SLASH, HEAVY_SLASH = (-32, 12, 1.7), (-32, 17, 2.5)
+CROSSING = (40, 10, 1.5)
+# Which part of its length shows on each frame, from where it starts to where it ends, and how wide.
+SHOWN = [(-1.0, 0.35, 0.8), (-1.0, 1.0, 1.0), (-0.35, 1.0, 0.55), (0.35, 1.0, 0.3)]
+# Sparks: degrees off the blow, how far each flies, how long it is.
+RAYS = [(0, 15, 4), (-38, 13, 3), (31, 14, 3), (165, 9, 2)]
+HEAVY_RAYS = [*RAYS, (14, 19, 4), (-60, 15, 3), (56, 15, 3)]
+
+
+def slash(turn, frame, shape):
+    """A lens: a cut that runs along its length and thins away behind."""
+    lean, half, wide = shape
+    first, last, width = SHOWN[frame]
+    a = turn + math.pi / 2 + math.radians(lean)
+    ys, xs = np.mgrid[:STAR, :STAR]
+    x, y = xs - STAR / 2 + 0.5, STAR / 2 - ys - 0.5
+    along = (x * math.cos(a) + y * math.sin(a)) / half
+    across = np.abs(-x * math.sin(a) + y * math.cos(a))
+    middle, reach = (first + last) / 2, (last - first) / 2
+    at = np.clip(1 - np.abs(along - middle) / reach, 0, 1)
+    return (at > 0) & (across <= np.maximum(wide * width * np.sqrt(at) * 1.15, 0.5 * (at > 0.06)))
 
 
 def star(turn, frame, heavy):
-    """A few short pale sparks that fly off along the blow, and a glint where they start."""
+    """A small white slash across the blow with a dark rim, so that it shows on pale cloth and on
+    the smear, and a few short sparks flying off along the blow."""
     out = np.zeros((STAR, STAR, 4), np.uint8)
-    size = 1.3 if heavy else 1.0
-
-    def put(x, y, colour):
-        out[math.floor(STAR / 2 - y), math.floor(STAR / 2 + x)] = (*colour, 255)
-    rays = HEAVY_RAYS if heavy else RAYS
-    for off, far, long in rays[:7] if frame == 2 else rays:
-        a = turn + math.radians(off)
-        tip = far * size * (0.5, 0.85, 1.0)[frame]
-        tail = max(tip - long * size * (1.0, 0.9, 0.35)[frame], 1.5)
-        steps = max(round((tip - tail) * 2), 1)
-        for i in range(steps + 1):
-            r = tail + (tip - tail) * i / steps
-            tone = (HOT if i > steps * 0.45 else WARM, HOT if i > steps * 0.7 else WARM,
-                    WARM)[frame]
-            put(math.cos(a) * r, math.sin(a) * r, tone)
-    if frame == 0:
-        ring = 2 if heavy else 1
-        for y in range(-ring - 1, ring + 2):
-            for x in range(-ring - 1, ring + 2):
-                if abs(x) + abs(y) <= ring + 1:
-                    put(x, y, HOT if abs(x) + abs(y) <= ring else WARM)
+    size = 1.15 if heavy else 1.0
+    if frame < 3:
+        for off, far, long in HEAVY_RAYS if heavy else RAYS:
+            a = turn + math.radians(off)
+            tip = far * size * (0.55, 0.85, 1.0)[frame]
+            tail = max(tip - long * (1.0, 0.8, 0.3)[frame], 2)
+            for r in np.arange(tail, tip + 0.1, 0.5):
+                out[math.floor(STAR / 2 - math.sin(a) * r),
+                    math.floor(STAR / 2 + math.cos(a) * r)] = \
+                    (*(HOT if frame < 2 and r > tip - 2 else WARM), 255)
+    cut = slash(turn, frame, HEAVY_SLASH if heavy else SLASH)
+    if heavy and frame > 0:
+        cut |= slash(turn, frame - 1, CROSSING)
+    if frame < 3:
+        rim = cut.copy()
+        rim[1:] |= cut[:-1]
+        rim[:-1] |= cut[1:]
+        rim[:, 1:] |= cut[:, :-1]
+        rim[:, :-1] |= cut[:, 1:]
+        out[rim] = (*RIM, 255)
+    out[cut] = (*WHITE, 255)
     return out
 
 
 def star_sheet():
     return np.concatenate([
-        np.concatenate([star(turn * math.pi / 4, frame, heavy) for frame in range(3)], axis=1)
+        np.concatenate([star(turn * math.pi / 4, frame, heavy) for frame in range(STAR_FRAMES)],
+                       axis=1)
         for heavy in (False, True) for turn in range(4)])
 
 

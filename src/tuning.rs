@@ -25,7 +25,7 @@ use crate::prelude::*;
 /// The knight's run. A warrior giving chase is a little slower, so he can break away, but not far.
 pub const KNIGHT_SPEED: f32 = 115.0;
 /// Speed the knight's walk frames are drawn for.
-pub const KNIGHT_STRIDE: f32 = 68.0;
+pub const KNIGHT_STRIDE: f32 = 62.0;
 
 // The knight's dodge. A warrior's cut comes 0.38 s or more after its blade starts to rise and lasts
 // 0.06 s: time to see it, press, and be past it or out of reach.
@@ -49,7 +49,7 @@ pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
     strike: [(3, 4), (3, 4), (3, 4), (3, 4)],
     move_cancel: 6,
     chain: 7,
-    reach: 42.0,
+    reach: 44.0,
     half_angle: 70.0,
     engage_distance: 44.0,
     move_scale: 0.4,
@@ -199,7 +199,7 @@ pub const BLEEDS_BELOW: f32 = 0.55;
 /// Ground a bleeding fighter covers from one drop to the next, from its first drop to near death.
 pub const DRIP_SPACING: (f32, f32) = (26.0, 9.0);
 /// How badly the player shows his wounds and drips, against an enemy as hurt as he is.
-pub const PLAYER_GORE: f32 = 0.35;
+pub const PLAYER_GORE: f32 = 0.75;
 /// Most stains on the ground at once; the oldest make room.
 pub const MOST_STAINS: usize = 250;
 /// Seconds a projectile staggers for.
@@ -215,12 +215,12 @@ pub const PLAYER_INVULNERABLE_SECONDS: f32 = 0.5;
 pub const ATTACK_BUFFER_SECONDS: f32 = 0.22;
 
 pub const WARRIOR_HEALTH: f32 = 50.0;
-/// Chase speed. The walk cycle is drawn for 64; it plays faster to keep up.
+/// Chase speed. The walk cycle plays faster to keep up.
 pub const WARRIOR_SPEED: f32 = 95.0;
 /// Seconds a warrior holds back after its turn.
 pub const WARRIOR_REST: Interval = Interval::new(0.5, 1.1);
 /// Speed the warrior's walk frames are drawn for.
-pub const WARRIOR_STRIDE: f32 = 64.0;
+pub const WARRIOR_STRIDE: f32 = 50.0;
 
 // How each death plays: seconds of every frame before the one it ends and stays on. Hold the blow,
 // go down fast. The body lands with the last of them.

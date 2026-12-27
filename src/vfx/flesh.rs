@@ -34,6 +34,51 @@ struct Look {
     dark: Vec4,
     middle: Vec4,
     light: Vec4,
+    /// Where each cut is in the picture, and how far blood runs down from it; zero for a sheet
+    /// without a [`places_on`].
+    cuts: [Vec4; CUTS],
+}
+
+/// Most cuts open at once.
+const CUTS: usize = 7;
+/// Places on a body that a cut can be, on every frame of a marked sheet.
+const PLACES: usize = 10;
+/// Bytes for each: x, y and the length of its run.
+const PLACE_BYTES: usize = 3;
+
+/// Where the places are on each frame of the sheet `image`, which `tools/sprites/mend/wounds.py`
+/// worked out: always inside the outline, and on the same part of the body all through a move.
+fn places_on(image: &Handle<Image>, sprites: &SpriteAssets) -> Option<&'static [u8]> {
+    [
+        (
+            &sprites.knight_sword_sprite_sheet,
+            &include_bytes!("wounds/knight.bin")[..],
+        ),
+        (
+            &sprites.warrior_sprite_sheet,
+            &include_bytes!("wounds/warrior.bin")[..],
+        ),
+        (
+            &sprites.risen_sprite_sheet,
+            &include_bytes!("wounds/risen.bin")[..],
+        ),
+    ]
+    .into_iter()
+    .find_map(|(sheet, places)| (sheet == image).then_some(places))
+}
+
+/// The cuts on frame `index`. Which places they take, and in what order they open, is up to `seed`.
+fn cuts_on(places: &[u8], index: usize, seed: f32) -> [Vec4; CUTS] {
+    let start = index * PLACES * PLACE_BYTES;
+    let Some(frame) = places.get(start..start + PLACES * PLACE_BYTES) else {
+        return default();
+    };
+    std::array::from_fn(|cut| {
+        // Three steps on each time comes by all ten.
+        let place = (seed as usize + cut * 3) % PLACES * PLACE_BYTES;
+        let [x, y, run] = [0, 1, 2].map(|byte| f32::from(frame[place + byte]));
+        Vec4::new(x, y, run, 0.0)
+    })
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug, Default)]
@@ -161,6 +206,7 @@ fn show_wounds(
         &Sprite,
     )>,
     layouts: Res<Assets<TextureAtlasLayout>>,
+    sprites: Res<SpriteAssets>,
 ) {
     for (mut wounds, mut material, own, health, kind, corpse, sprite) in &mut fighters {
         // The dying keep the wounds they have; the player's health is gone by then.
@@ -199,6 +245,12 @@ fn show_wounds(
             trunk.unwrap_or_default(),
             Filling::of(kind),
         );
+        if next.look.wounds.x > 0.0
+            && let Some(atlas) = &sprite.texture_atlas
+            && let Some(places) = places_on(&sprite.image, &sprites)
+        {
+            next.look.cuts = cuts_on(places, atlas.index, wounds.seed);
+        }
         let has_changed = next.look != wounds.look;
         if next.shown.to_bits() != wounds.shown.to_bits() || next.recoil.is_some() || has_changed {
             *wounds = next;
@@ -233,6 +285,7 @@ impl Look {
             dark,
             middle,
             light,
+            cuts: default(),
         }
     }
 }
@@ -240,6 +293,31 @@ impl Look {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cuts_open_in_different_places_on_the_body() {
+        let sheets: [&[u8]; 3] = [
+            include_bytes!("wounds/knight.bin"),
+            include_bytes!("wounds/warrior.bin"),
+            include_bytes!("wounds/risen.bin"),
+        ];
+        for places in sheets {
+            // The first frame of standing, walking and attacking, looking down.
+            for index in [0, 40, 80] {
+                let cuts = cuts_on(places, index, 57.0);
+                for (nth, cut) in cuts.iter().enumerate() {
+                    assert!((30.0..66.0).contains(&cut.x), "near the middle, {cut}");
+                    assert!((24.0..78.0).contains(&cut.y), "head to boots, {cut}");
+                    assert!(!cuts[..nth].contains(cut), "each its own place");
+                }
+            }
+        }
+        assert_eq!(
+            cuts_on(&[], 3, 1.0),
+            [Vec4::ZERO; CUTS],
+            "an unmarked sheet"
+        );
+    }
 
     #[test]
     fn a_body_shudders_in_place_then_bends_back_up() {

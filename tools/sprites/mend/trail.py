@@ -3,7 +3,8 @@
 Each is the space between two circles. The outer one is the path of the sword's tip over the whole
 cut, the same for every frame. The inner one meets it in two points, the front one at the sword's
 tip and the other at the tail, and passes the fist on its way. From frame to frame the front goes on
-with the sword while the tail catches up and the crescent thins away.
+with the sword while the tail catches up and the crescent thins away. On the frames that hurt, its
+middle is straight ahead of the fighter.
 """
 import math
 
@@ -16,6 +17,8 @@ from sword import drawn, tip
 SIZE = 128
 INSET = 16           # of the 96px body cell in the smear's
 CELLS = 4
+# Degrees of straight ahead. Sweeps are counted from there, on past it.
+AHEAD = {"south": -90, "east": 0, "north": 90, "west": 180}
 
 
 def held(who, facing, frames, i):
@@ -93,25 +96,20 @@ def crescent(outer, front, span, thick, way, tone):
 
 
 def row(who, facing, frames, tone, bigger=0, shown=()):
-    """Four cells: the smear over three frames of the cut, and what hangs in the air after it.
+    """Four cells: the smear over three frames of the cut, and what hangs in the air after it. A
+    sweep is how far the front is past straight ahead, how long the crescent is and how thick.
     Where the sword is `shown`, it is cut out of the smear, which is drawn over it."""
     way = -1 if facing == "east" else 1
-    x, y, r = circle(who, facing, frames)
+    x, y, r = getattr(who, "CIRCLE", {}).get(facing) or circle(who, facing, frames)
     r += who.OVER + bigger
-
-    def turned(i):
-        tx, ty = tip(who.SWORD, *held(who, facing, frames, i))
-        return math.degrees(math.atan2(y - ty, tx - x))
-    wound = turned(who.TRAIL - 1)
-    steps, cells = [i for i in range(who.TRAIL, who.TRAIL + CELLS)], []
-    fronts = [(turned(min(i, who.TRAIL + 2)) - wound) * way % 360 for i in steps]
-    # With no sword to be seen it runs ahead, so that its middle is in front of the fist.
-    fronts = [f + (who.LEAD if shown else 6) for f, shown in
-              zip(fronts, (i not in shown or i == steps[3] for i in steps))]
-    for k in (2, 1, 0):
-        fronts[k] = min(fronts[k], fronts[k + 1])
-    for i, front, (span, thick) in zip(steps, fronts, who.SMEAR):
-        cell = crescent((x, y, r), wound + front * way, span, thick * (1 + bigger / 40), way, tone)
+    cells = []
+    for i, (front, span, thick) in enumerate(who.SWEEP[facing], who.TRAIL):
+        if i in shown:      # the smear ends at the sword or runs ahead of it
+            tx, ty = tip(who.SWORD, *held(who, facing, frames, i))
+            past = (math.degrees(math.atan2(y - ty, tx - x)) - AHEAD[facing]) * way
+            front = max(front, (past + 180) % 360 - 180 + 6)
+        cell = crescent((x, y, r), AHEAD[facing] + front * way, span, thick * (1 + bigger / 40), way,
+                        tone)
         if facing != "north" and i in shown:
             blade = drawn(who.SWORD, frames[i].at, frames[i].angle)[..., 3] > 0
             cell[INSET:-INSET, INSET:-INSET][blade] = 0

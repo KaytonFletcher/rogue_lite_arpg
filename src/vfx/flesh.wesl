@@ -16,6 +16,9 @@ struct Flesh {
     dark: vec4<f32>,
     middle: vec4<f32>,
     light: vec4<f32>,
+    // Each cut's place in the picture, and how far blood runs down from it before the body ends; all
+    // zero for a sheet nobody has marked.
+    cuts: array<vec4<f32>, 7>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(20) var<uniform> flesh: Flesh;
 
@@ -51,18 +54,25 @@ fn blood_at(pixel: vec2<f32>, cell: f32) -> i32 {
         if open <= 0.0 {
             continue;
         }
-        let gash = floor(trunk.xy + (place.xy * 2.0 - 1.0) * trunk.zw);
+        let cut = flesh.cuts[index];
+        let is_marked = cut.x > 0.0;
+        let gash = select(floor(trunk.xy + (place.xy * 2.0 - 1.0) * trunk.zw), cut.xy, is_marked);
+        let most = select(19.0, cut.z, is_marked);
         let away = pixel - gash;
         let ragged = scatter(pixel + flesh.wounds.y).x;
-        if length(away * vec2(0.8, 1.0)) < 0.6 + 1.7 * open + ragged * 0.9 - 0.5 {
+        // A cut, longer than wide, leaning one way or the other.
+        let lean = (place.z - 0.5) * 2.4;
+        let along = away.x * cos(lean) + away.y * sin(lean);
+        let across = away.y * cos(lean) - away.x * sin(lean);
+        if length(vec2(along / (1.0 + 2.1 * open), across / (0.6 + 0.6 * open))) < 0.8 + ragged * 0.4 {
             tone = max(tone, 2);
         }
         // On its feet it bleeds down: one long run, and a short one once wide open.
         if is_lying {
             continue;
         }
-        let long = floor(open * (6.0 + 13.0 * place.z));
-        let short = floor(max(open - 0.5, 0.0) * 14.0 * place.x);
+        let long = min(floor(open * (6.0 + 13.0 * place.z)), most);
+        let short = min(floor(max(open - 0.5, 0.0) * 14.0 * place.x), most - 2.0);
         let side = select(-1.0, 1.0, place.y > 0.5);
         let on_long = away.x == 0.0 && away.y >= 0.0 && away.y <= long;
         let on_short = away.x == side * 2.0 && away.y >= 0.0 && away.y <= short;

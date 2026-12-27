@@ -37,7 +37,7 @@ pub struct SpriteSheetLayouts {
     pub stains: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 32, columns = 7, rows = 12))]
     pub pools: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 48, columns = 3, rows = 8))]
+    #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 48, columns = 4, rows = 8))]
     pub impact: Handle<TextureAtlasLayout>,
     /// Copper, silver and gold, each with a glint of 4 frames.
     #[asset(texture_atlas_layout(tile_size_x = 10, tile_size_y = 10, columns = 4, rows = 3))]
