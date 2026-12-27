@@ -5,7 +5,7 @@ python3 tools/sprites/draw_fx.py assets [--preview OUT.png]
 - vfx/sword_swing.png: the smear a blade leaves. 128px cells centred on the body's cell of the 3/4
   sheets; 3 frames across, 4 directions (down, right, up, left) per fighter down: knight, warrior,
   Risen, and the knight's heavy blow. The knight's and the warrior's follow the path their blades
-  take on the skeleton (rig/smear.py); the Risen's arcs are laid by hand over its PixelLab frames.
+  take between the drawn frames (mend/trail.py); the Risen's arcs are laid by hand over its PixelLab frames.
 - items/coins.png: hammered coins, 4 frames of one glint across; copper, silver and gold down.
 - items/health_potion.png: a stoppered flask.
 - projectiles/fireball.png and ice_bolt.png: the bodies only; their trails are particles.
@@ -23,8 +23,8 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "art"))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "rig"))
-import build as rig  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
+import build as mend  # noqa: E402
 from palette import ALL, PAL, c, drawing, srgb_to_oklab  # noqa: E402
 
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + 1 / 32
@@ -100,9 +100,9 @@ def smear_sheet():
     risen = np.concatenate([
         np.concatenate([draw_arc(spec, TONES["risen"]) for spec in RISEN[direction]], axis=1)
         for direction in DIRECTIONS])
-    return np.concatenate([rig.trails("knight", TONES["knight"]),
-                           rig.trails("warrior", TONES["warrior"]), risen,
-                           rig.trails("knight", TONES["heavy"], bigger=4)])
+    return np.concatenate([mend.trails("knight", TONES["knight"]),
+                           mend.trails("warrior", TONES["warrior"]), risen,
+                           mend.trails("knight", TONES["heavy"], bigger=4)])
 
 
 # --- pictures drawn by hand --------------------------------------------------------------------

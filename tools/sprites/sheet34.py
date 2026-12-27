@@ -1,8 +1,8 @@
 """Packs the approved 3/4 characters (knight, Kingdom warrior, Risen) into the sheets the game
 reads. Their blade smears are drawn by draw_fx.py.
 
-The knight and the warrior stand, walk and fight on the skeleton in rig/ (see rig/README.md); only
-their deaths still come from PixelLab strips. The Risen is PixelLab's throughout.
+mend/ goes over the knight's and the warrior's idle, walk and attack first: one straight sword, one
+upper body per step (see mend/README.md). Their deaths and the Risen are packed as they came.
 
 python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
 
@@ -21,8 +21,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "rig"))
-import build as rig  # noqa: E402
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
 
 HEADER = 18
 SLATE = (31, 37, 44)
@@ -54,8 +53,6 @@ BODIES = {
                            + [("death", "east", 7)]),
     },
 }
-# Drawn on the rig, but for the death.
-RIGGED = ["knight", "warrior"]
 OUTPUTS = {"warrior": "enemies/warrior_34.png", "risen": "enemies/risen_34.png",
            "knight": "player/knight_sword_34.png"}
 
@@ -104,9 +101,9 @@ def main():
         for frame in RISEN_SMEARED:
             bodies["risen"]["attack", direction, frame] = bodies["risen"]["attack", direction,
                                                                           RISEN_BLOW]
-    for who in RIGGED:
-        dead = {key: cell for key, cell in bodies[who].items() if key[0] == "death"}
-        bodies[who] = dead | {key: image for key, (image, _) in rig.frames(who).items()}
+    import build as mend  # it reads the strips through this file
+    for who in ("knight", "warrior"):
+        bodies[who].update(mend.frames(who))
     for who, frames in bodies.items():
         save(pack(frames), os.path.join(args.assets, OUTPUTS[who]))
 
