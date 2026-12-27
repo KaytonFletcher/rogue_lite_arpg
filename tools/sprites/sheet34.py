@@ -1,6 +1,9 @@
 """Packs the approved 3/4 characters (knight, Kingdom warrior, Risen) into the sheets the game
 reads. Their blade smears are drawn by draw_fx.py.
 
+mend/ goes over the knight's and the warrior's idle, walk and attack first: one straight sword, one
+upper body per step (see mend/README.md). Their deaths and the Risen are packed as they came.
+
 python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
 
 pixellab34/ holds the PixelLab strips exactly as its read-only tools returned them: `join --as
@@ -13,9 +16,12 @@ up, left, then the one-direction death.
 """
 import argparse
 import os
+import sys
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
 
 HEADER = 18
 SLATE = (31, 37, 44)
@@ -95,6 +101,9 @@ def main():
         for frame in RISEN_SMEARED:
             bodies["risen"]["attack", direction, frame] = bodies["risen"]["attack", direction,
                                                                           RISEN_BLOW]
+    import build as mend  # it reads the strips through this file
+    for who in ("knight", "warrior"):
+        bodies[who].update(mend.frames(who))
     for who, frames in bodies.items():
         save(pack(frames), os.path.join(args.assets, OUTPUTS[who]))
 

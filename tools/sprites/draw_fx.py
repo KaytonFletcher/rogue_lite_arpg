@@ -4,7 +4,8 @@ python3 tools/sprites/draw_fx.py assets [--preview OUT.png]
 
 - vfx/sword_swing.png: the smear a blade leaves. 128px cells centred on the body's cell of the 3/4
   sheets; 3 frames across, 4 directions (down, right, up, left) per fighter down: knight, warrior,
-  Risen, and the knight's heavy blow. Every arc runs from the blade of the last wind-up frame to the blade of the strike.
+  Risen, and the knight's heavy blow. The warrior's are the approved PixelLab swings and the knight's
+  are made in their style (mend/trail.py); the Risen's arcs are laid by hand over its PixelLab frames.
 - items/coins.png: hammered coins, 4 frames of one glint across; copper, silver and gold down.
 - items/health_potion.png: a stoppered flask.
 - projectiles/fireball.png and ice_bolt.png: the bodies only; their trails are particles.
@@ -22,6 +23,8 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "art"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
+import build as mend  # noqa: E402
 from palette import ALL, PAL, c, drawing, srgb_to_oklab  # noqa: E402
 
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + 1 / 32
@@ -32,12 +35,13 @@ DIRECTIONS = ["down", "right", "up", "left"]
 
 # --- blade smears ------------------------------------------------------------------------------
 
-# Edge, middle and inner tone. The player's blade is the only one that catches the light.
+# A blade's smear is white, shaded along its inner edge; the player's heavy blow is edged with gold.
+# The Risen's rusted blade leaves only ash.
 TONES = {
-    "knight": [c("steel", 5), c("steel", 4), c("steel", 3)],
-    "warrior": [c("steel", 4), c("steel", 3), c("steel", 2)],
+    "knight": [c("steel", 5), c("steel", 4)],
+    "warrior": [c("steel", 5), c("steel", 4)],
     "risen": [c("ash", 6), c("ash", 4), c("ash", 3)],
-    "heavy": [c("gold", 5), c("steel", 4), c("steel", 3)],
+    "heavy": [c("steel", 5), c("gold", 4)],
 }
 
 
@@ -49,15 +53,8 @@ def arc(pivot, start, end, radii, width, squash=1.0, fade=0.45, thin=1.0):
                 fade=fade, thin=thin)
 
 
-def heavy(spec):
-    """The same sweep from a blade with more behind it: longer, thicker, and it stays."""
-    grown = tuple(radius + 5 for radius in spec["radii"])
-    return dict(spec, radii=grown, width=spec["width"] * 1.3, fade=spec["fade"] * 0.6,
-                thin=min(spec["thin"] * 1.3, 1.0))
-
-
 def swing(pivot, start, end, radii, width, squash=1.0):
-    """The usual three frames of a knight or Risen: the whole sweep, a thin rest, a last trace."""
+    """The three frames of the Risen: the whole sweep, a thin rest, a last trace."""
     at = lambda share: start + (end - start) * share  # noqa: E731
     radius = lambda share: radii[0] + (radii[1] - radii[0]) * share  # noqa: E731
     return [
@@ -67,34 +64,12 @@ def swing(pivot, start, end, radii, width, squash=1.0):
     ]
 
 
-SMEARS = {
-    "knight": {
-        "down": swing((65, 70), -100, -350, (35, 28), 8, 0.92),
-        "right": swing((64, 66), -178, 0, (30, 35), 8),
-        "up": swing((66, 68), -78, -192, (30, 22), 7),
-        "left": swing((63, 66), -2, -180, (30, 35), 8),
-    },
-    # Frames 2, 3 and 4 of the warrior: the blade comes over, lands, and leaves a trace.
-    "warrior": {
-        "down": [arc((62, 66), -112, -215, (43, 36), 5), arc((63, 68), -150, -300, (40, 44), 6),
-                 arc((63, 68), -230, -300, (42, 44), 3, 1.0, 1.0, 0.5)],
-        "right": [arc((68, 66), -140, -55, (39, 34), 5), arc((68, 68), -120, 0, (36, 34), 6),
-                  arc((68, 68), -40, 48, (36, 41), 5, 1.0, 0.6)],
-        "up": [arc((64, 66), -92, -160, (38, 30), 5), arc((64, 68), -100, -218, (36, 34), 6),
-               arc((64, 68), -170, -218, (32, 34), 3, 1.0, 1.0, 0.5)],
-        "left": [arc((59, 66), -40, -125, (39, 34), 5), arc((59, 68), -60, -180, (36, 34), 6),
-                 arc((59, 68), -140, -228, (36, 41), 5, 1.0, 0.6)],
-    },
-    "risen": {
-        "down": swing((66, 72), -120, -330, (36, 31), 6, 0.95),
-        "right": swing((66, 72), -132, 28, (34, 40), 6),
-        "up": swing((63, 70), -55, -200, (30, 32), 6),
-        "left": swing((62, 72), -48, -208, (34, 40), 6),
-    },
+RISEN = {
+    "down": swing((66, 72), -120, -330, (36, 31), 6, 0.95),
+    "right": swing((66, 72), -132, 28, (34, 40), 6),
+    "up": swing((63, 70), -55, -200, (30, 32), 6),
+    "left": swing((62, 72), -48, -208, (34, 40), 6),
 }
-
-SMEARS["heavy"] = {direction: [heavy(spec) for spec in specs]
-                   for direction, specs in SMEARS["knight"].items()}
 
 
 def draw_arc(spec, tones):
@@ -123,9 +98,12 @@ def draw_arc(spec, tones):
 
 
 def smear_sheet():
-    rows = [np.concatenate([draw_arc(spec, TONES[who]) for spec in SMEARS[who][direction]], axis=1)
-            for who in SMEARS for direction in DIRECTIONS]
-    return np.concatenate(rows)
+    risen = np.concatenate([
+        np.concatenate([draw_arc(spec, TONES["risen"]) for spec in RISEN[direction]], axis=1)
+        for direction in DIRECTIONS])
+    return np.concatenate([mend.trails("knight", TONES["knight"]),
+                           mend.trails("warrior", TONES["warrior"]), risen,
+                           mend.trails("knight", TONES["heavy"], bigger=5)])
 
 
 # --- pictures drawn by hand --------------------------------------------------------------------
