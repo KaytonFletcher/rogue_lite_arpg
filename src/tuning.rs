@@ -195,12 +195,12 @@ pub const PLAYER_INVULNERABLE_SECONDS: f32 = 0.5;
 pub const ATTACK_BUFFER_SECONDS: f32 = 0.22;
 
 pub const WARRIOR_HEALTH: f32 = 50.0;
-/// Chase speed. The walk cycle is drawn for 64; it plays faster to keep up.
+/// Chase speed. The walk cycle is drawn for 50; it plays faster to keep up.
 pub const WARRIOR_SPEED: f32 = 125.0;
 /// Seconds a warrior holds back after its turn.
 pub const WARRIOR_REST: Interval = Interval::new(0.5, 1.1);
 /// Speed the warrior's walk frames are drawn for.
-pub const WARRIOR_STRIDE: f32 = 64.0;
+pub const WARRIOR_STRIDE: f32 = 50.0;
 
 // How each death plays: seconds of every frame before the one it ends and stays on. Hold the blow,
 // go down fast. The body lands with the last of them.

@@ -382,8 +382,8 @@ impl AnimationSheet {
     /// The knight with his sword.
     pub(super) fn knight_sword() -> Self {
         let mut sheet = Self::three_quarter(
-            Clip::new(4, 0.3),
-            Clip::new(8, 0.1),
+            Clip::new(8, 0.15),
+            Clip::new(8, 0.07),
             8,
             &KNIGHT_FALL,
             Vec2::new(-5.0, -24.0),
@@ -400,7 +400,7 @@ impl AnimationSheet {
     pub(super) fn warrior() -> Self {
         let walk = Clip::new(8, 0.1).with_stride(WARRIOR_STRIDE);
         let mut sheet = Self::three_quarter(
-            Clip::new(4, 0.3),
+            Clip::new(8, 0.15),
             walk,
             10,
             &WARRIOR_FALL,
