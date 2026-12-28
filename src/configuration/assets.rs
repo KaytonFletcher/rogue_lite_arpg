@@ -26,11 +26,11 @@ pub struct SpriteSheetLayouts {
     /// Every character sheet `tools/sprites/sheet34.py` packs.
     #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 13))]
     pub three_quarter: Handle<TextureAtlasLayout>,
-    /// The same with the warrior's attacks in the other sword looks.
-    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 29))]
+    /// The same with the warrior's chop of the new sword looks.
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 17))]
     pub warrior: Handle<TextureAtlasLayout>,
-    /// The same with four more rows for his dodge, and his attacks in the other looks.
-    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 45))]
+    /// The same with four more rows for his dodge, and his three blows of the new looks.
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 29))]
     pub knight_sword: Handle<TextureAtlasLayout>,
     /// Blade smears: 3 frames by 4 directions for each of 3 fighters and the knight's heavy blow
     /// (`tools/sprites/draw_fx.py`).
@@ -38,11 +38,9 @@ pub struct SpriteSheetLayouts {
     pub sword_swing: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 48, columns = 4, rows = 8))]
     pub impact: Handle<TextureAtlasLayout>,
-    /// The smears and hit marks of one [`SwordLook`] (`tools/sprites/looks`).
+    /// The smears of one [`SwordLook`] (`tools/sprites/looks`).
     #[asset(texture_atlas_layout(tile_size_x = 160, tile_size_y = 160, columns = 10, rows = 16))]
     pub look_swing: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 6, rows = 16))]
-    pub look_impact: Handle<TextureAtlasLayout>,
     /// Copper, silver and gold, each with a glint of 4 frames.
     #[asset(texture_atlas_layout(tile_size_x = 10, tile_size_y = 10, columns = 4, rows = 3))]
     pub coins: Handle<TextureAtlasLayout>,
@@ -138,21 +136,10 @@ pub struct SpriteAssets {
     pub impact: Handle<Image>,
     /// By [`SwordLook::sheet`].
     #[asset(
-        paths(
-            "vfx/swing_drifter.png",
-            "vfx/swing_penitent.png",
-            "vfx/swing_ribbon.png",
-            "vfx/swing_headsman.png"
-        ),
+        paths("vfx/swing_crescent.png", "vfx/swing_drifter.png"),
         collection(typed)
     )]
     pub look_swings: Vec<Handle<Image>>,
-    #[asset(path = "vfx/impact_penitent.png")]
-    pub penitent_impact: Handle<Image>,
-    #[asset(path = "vfx/impact_ribbon.png")]
-    pub ribbon_impact: Handle<Image>,
-    #[asset(path = "vfx/impact_headsman.png")]
-    pub headsman_impact: Handle<Image>,
     #[asset(path = "player/knight_unarmed.png")]
     pub knight_unarmed_sprite_sheet: Handle<Image>,
     #[asset(path = "player/knight_sword_34.png")]

@@ -14,9 +14,9 @@ deployed. This is how a cloud session sees its own changes.
 One sword look of `src/combat/looks.rs`, from all four sides, at 60 frames a second (10 min each):
 
     tools/playtest/setup.sh 10
-    GFPS=60 python3 tools/playtest/looks.py 1 f1                          # look 1, into .playtest/f1_*
+    GFPS=60 python3 tools/playtest/looks.py 1 f1                          # Drifter, into .playtest/f1_*
     python3 tools/playtest/looks_cut.py one Drifter f1 drifter.mp4
-    python3 tools/playtest/looks_cut.py all all.mp4 Drifter=f1 Penitent=f2
+    python3 tools/playtest/looks_cut.py all all.mp4 Crescent=f0 Drifter=f1
 
 Without a build, in seconds:
 

@@ -8,10 +8,10 @@
 use bevy::prelude::*;
 
 use super::hitbox::HurtBox;
-use super::looks::SwordLook;
+use super::looks::{self, SwordLook};
 use crate::prelude::*;
 use crate::tuning::{
-    COMBO_GAP, FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE,
+    FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE,
     HIT_SHAKE_SECONDS, HURT_JOLT, KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT,
     MOST_KICK,
 };
@@ -52,13 +52,14 @@ pub struct Combo {
 }
 
 impl Combo {
-    /// Counts a swing of `spec` starting at `now`; true if it is a heavy one.
-    pub fn next_is_heavy(&mut self, spec: &SwingSpec, now: f32) -> bool {
+    /// Counts a swing of `spec` starting at `now`; true if it is a heavy one. The next counts as in
+    /// a row with it for `gap` seconds after it may start.
+    pub fn next_is_heavy(&mut self, spec: &SwingSpec, now: f32, gap: f32) -> bool {
         if now > self.open_until {
             self.swings = 0;
         }
         self.swings += 1;
-        self.open_until = now + spec.cooldown() + COMBO_GAP;
+        self.open_until = now + spec.cooldown() + gap;
         self.swings.is_multiple_of(HEAVY_EVERY)
     }
 
@@ -217,9 +218,9 @@ impl Swing {
         }
     }
 
-    /// Whether the sword crosses in front of him against the clock, as seen on screen.
-    pub fn goes_counterclockwise(&self) -> bool {
-        (self.facing != FacingDirection::Right) != self.is_backhand
+    /// Whether it comes straight down and ends in the ground.
+    pub fn is_chop(&self) -> bool {
+        looks::is_chop(self.spec)
     }
 
     /// Whether the blade starts to hurt this frame.
@@ -534,14 +535,14 @@ mod tests {
     fn every_third_swing_in_a_row_is_heavy() {
         let mut combo = Combo::default();
         let blows: Vec<_> = (0..6)
-            .map(|swing| combo.next_is_heavy(&KNIGHT_SWORD, swing as f32 * 0.45))
+            .map(|swing| combo.next_is_heavy(&KNIGHT_SWORD, swing as f32 * 0.45, COMBO_GAP))
             .collect();
         assert_eq!(blows, [false, false, true, false, false, true], "in a row");
         assert!(
-            !combo.next_is_heavy(&KNIGHT_SWORD, 9.0),
+            !combo.next_is_heavy(&KNIGHT_SWORD, 9.0, COMBO_GAP),
             "a pause breaks it"
         );
-        assert!(!combo.next_is_heavy(&KNIGHT_SWORD, 9.4), "second again");
+        assert!(!combo.next_is_heavy(&KNIGHT_SWORD, 9.4, COMBO_GAP), "second again");
     }
 
     #[test]

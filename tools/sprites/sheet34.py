@@ -86,8 +86,8 @@ def row_of(state, direction, who=None):
     elif state == "dodge":
         first = 13
     else:
-        looks = [name for name, _, _ in look_sheets().states(who)]
-        first = (17 if who == "knight" else 13) + looks.index(state) * 4
+        blows = look_sheets().BLOWS[who]
+        first = (17 if who == "knight" else 13) + blows.index(state) * 4
     return first + DIRECTIONS.index(direction)
 
 

@@ -277,16 +277,15 @@ struct SwingEffect {
     first_row: usize,
     /// The same for a heavy blow.
     heavy_row: usize,
-    /// Where it is in the sheets of the other looks, if it has them.
+    /// Where it is in the sheets of the new looks, if it has them.
     looks: Option<LookRows>,
 }
 
-/// Where a fighter's attacks in the other [`SwordLook`]s are.
+/// Where a fighter's attacks in the new [`SwordLook`]s are, each blow in four rows.
 #[derive(Clone, Copy, Debug)]
 struct LookRows {
-    /// First row in his own sheet, and how many there are for each look.
+    /// First row in his own sheet. His body is the same in all of them.
     first_body_row: usize,
-    body_rows: usize,
     /// First row in the sheet of smears of a look.
     first_row: usize,
 }
@@ -299,21 +298,25 @@ const BEHIND_THE_STRUCK: f32 = -0.07;
 const LOOK_COLUMNS: usize = 10;
 
 impl LookRows {
-    /// The row of his body for `swing`, or `None` for the plain look.
+    /// The row of his body for `swing`, or `None` for the look from before.
     fn body(self, swing: &Swing) -> Option<usize> {
-        let back = if swing.is_backhand { 4 } else { 0 };
-        let look = swing.look.sheet()?;
-        Some(self.first_body_row + look * self.body_rows + back + swing.facing.index())
+        swing.look.sheet()?;
+        Some(self.first_body_row + Self::blow(swing) * 4 + swing.facing.index())
+    }
+
+    /// Which blow in a row it is. Only the knight's are counted.
+    fn blow(swing: &Swing) -> usize {
+        if swing.is_heavy {
+            2
+        } else {
+            usize::from(swing.is_backhand)
+        }
     }
 
     /// The cell of the smear for `swing` as it is now.
     fn picture(self, swing: &Swing) -> usize {
-        let kind = match (swing.is_heavy, swing.is_backhand) {
-            (true, _) if self.first_row == 0 => 2,
-            (false, true) => 1,
-            _ => 0,
-        };
-        (self.first_row + kind * 4 + swing.facing.index()) * LOOK_COLUMNS + swing.frame()
+        (self.first_row + Self::blow(swing) * 4 + swing.facing.index()) * LOOK_COLUMNS
+            + swing.frame()
     }
 }
 
@@ -443,7 +446,6 @@ impl AnimationSheet {
             heavy_row: 12,
             looks: Some(LookRows {
                 first_body_row: 17,
-                body_rows: 8,
                 first_row: 0,
             }),
         });
@@ -466,7 +468,6 @@ impl AnimationSheet {
             heavy_row: 4,
             looks: Some(LookRows {
                 first_body_row: 13,
-                body_rows: 4,
                 first_row: 12,
             }),
         });
@@ -805,7 +806,7 @@ fn show_swing_effects(
             continue;
         };
         let picture = sheet.swing_effect.and_then(|effect| {
-            if swing.look != SwordLook::Crescent {
+            if swing.look != SwordLook::Before {
                 return Some(effect.looks?.picture(swing));
             }
             let first_row = if swing.is_heavy {
@@ -829,10 +830,10 @@ fn show_swing_effects(
                 ZLayer::AboveSprite
             }
         };
-        // In the other looks whoever is struck shows in front of the smear. Facing down he does
+        // In the new looks whoever is struck shows in front of the smear. Facing down he does
         // anyway.
         let depth = match (swing.look, swing.facing) {
-            (SwordLook::Crescent, _) | (_, FacingDirection::Down) => layer.z(),
+            (SwordLook::Before, _) | (_, FacingDirection::Down) => layer.z(),
             _ => BEHIND_THE_STRUCK,
         };
         transform.translation = swing.sprite_offset().extend(depth);

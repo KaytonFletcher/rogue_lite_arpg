@@ -1,4 +1,4 @@
-"""The smears of every sword look, one 160px cell for each attack frame, the fighter in the middle.
+"""The smears of both sword looks, one 160px cell for each attack frame, the fighter in the middle.
 
 A crescent is drawn on a circle round the chest, which is where src/combat/swing.rs measures a blow
 from, so what is covered is what gets hurt. Its angles are degrees past straight ahead along the
@@ -9,10 +9,10 @@ import math
 import numpy as np
 from scipy import ndimage
 
-import poses
+import arms
 from palette import c
 from pixels import AROUND
-from poses import AHEAD, FRAMES, hit_frame
+from arms import AHEAD, FACINGS, FRAMES, hit_frame
 from sword import tip
 
 SIZE = 160
@@ -66,15 +66,15 @@ def whole(mask):
     return mask
 
 
-def bar(cell, a, b, wide, tone, peak=0.5):
-    """A straight smear from `a` to `b`, a lens in shape."""
+def strip(a, b, wide, peak=0.5):
+    """Mask of a straight smear from `a` to `b`, a lens in shape."""
     ys, xs = np.mgrid[:SIZE, :SIZE] + 0.5 - INSET
     dx, dy = b[0] - a[0], b[1] - a[1]
     long = math.hypot(dx, dy)
     along = ((xs - a[0]) * dx + (ys - a[1]) * dy) / long ** 2
     off = np.abs(-(xs - a[0]) * dy + (ys - a[1]) * dx) / long
     half = wide / 2 * lens(along, peak)
-    return paint(cell, (along >= 0) & (along <= 1) & (off <= half) & (half > 0.3), tone)
+    return (along >= 0) & (along <= 1) & (off <= half) & (half > 0.3)
 
 
 def glint(cell, at, size, tone=WHITE):
@@ -87,13 +87,10 @@ def glint(cell, at, size, tone=WHITE):
     return cell
 
 
-# --- drifter: flat colour, whole at once, then broken into shards -------------------------------
-
-# The colour under the white: his is the river's, theirs the fire's, so that one look tells whose
-# blow it is.
+# The colour under the white of a drifter's: his is the river's, theirs the fire's, so that one look
+# tells whose blow it is.
 TINT = {"knight": [c("river", 6), c("river", 5), c("river", 4)],
         "warrior": [c("fire", 3), c("fire", 2), c("fire", 1)]}
-SQUASH = 0.88
 
 
 def shards(at, radius, tail, front, thick, count, gap):
@@ -107,160 +104,104 @@ def shards(at, radius, tail, front, thick, count, gap):
     return out
 
 
-def drifter(who, facing, back, heavy):
-    way = -1 if back else 1
-    at = polar(CHEST, facing, way, SQUASH)
-    big = 5 if heavy else 0
-    r, thick = (50 if who == "knight" else 46) + big, 23 + big
-    tint = TINT[who]
-    cells = [blank() for _ in range(FRAMES[who])]
-    hit = 3
-    if who == "warrior":        # the blade lights up before it falls, and the light runs ahead
-        cells[2] = paint(cells[2], crescent(at, r, -125, -35, 11, 0.7)[0], tint[1])
-    mask, deep, _ = crescent(at, r, -98, 98, thick)
+def last(kind, facing):
+    """How far past straight ahead the sword has gone when it shows again."""
+    angle = arms.knight_frames(kind, facing)[6][3]
+    turn = (-1 if facing == "east" else 1) * (-1 if kind == "second" else 1)
+    return ((angle - AHEAD[facing]) * turn + 180) % 360 - 180
+
+
+def swipe(look, kind, facing):
+    """Across in front of him: all of it there on the first frame that hurts, straight ahead, then
+    what is left of it runs on to where the sword shows again."""
+    cells = [blank() for _ in range(FRAMES["knight"])]
+    way = -1 if kind == "second" else 1
+    end, hit = last(kind, facing), hit_frame("knight")
+    # A swipe that can't reach far round starts that much earlier instead.
+    front = min(end + 8, 98)
+    if look == "crescent":
+        at = polar(CHEST, facing, way)
+        for i, (tail, to, thick) in enumerate(
+                [(-104, front - 14, 25), (-34, front, 18), (front - 84, front + 1, 9),
+                 (front - 44, front + 1, 3)]):
+            paint(cells[hit + i], crescent(at, 50, tail, to, thick)[0], WHITE)
+        return cells
+    at = polar(CHEST, facing, way, 0.88)
+    light, mid, dark = TINT["knight"]
+    mask, deep, _ = crescent(at, 50, -98, front, 23)
     paint(cells[hit], mask, WHITE)
-    paint(cells[hit], mask & (deep > 0.66), tint[0])
-    mask, deep, _ = crescent(at, r + 1, -46, 106, thick * 0.66, 0.55)
+    paint(cells[hit], mask & (deep > 0.66), light)
+    mask, deep, _ = crescent(at, 51, -40, front + 2, 15, 0.55)
     paint(cells[hit + 1], mask, WHITE)
-    paint(cells[hit + 1], mask & (deep > 0.45), tint[1])
-    paint(cells[hit + 2], shards(at, r + 2, -30, 108, thick * 0.36, 4, 0.22), tint[1])
-    paint(cells[hit + 3], shards(at, r + 3, 20, 110, 3, 3, 0.45), tint[2])
+    paint(cells[hit + 1], mask & (deep > 0.45), mid)
+    paint(cells[hit + 2], shards(at, 52, front - 120, front + 3, 8, 4, 0.22), mid)
+    paint(cells[hit + 3], shards(at, 53, front - 74, front + 3, 3, 3, 0.45), dark)
     return cells
 
 
-# --- penitent: a razor line at the tip of a sword that never goes away --------------------------
-
-def penitent(who, facing, back, heavy):
-    way = -1 if back else 1
-    at = polar(CHEST, facing, way)
-    big = 5 if heavy else 0
-    r = (47 if who == "knight" else 44) + big
+def chop(look, who, facing):
+    """Over the top and straight down, and it ends dead ahead."""
     cells = [blank() for _ in range(FRAMES[who])]
-    hit = 3
-    # Tail, front and thickness of the edge, then of the two lines that follow inside it.
-    plan = [(-120, 12, 8), (-62, 52, 6.5), (2, 78, 4), (48, 88, 2)]
-    if who == "warrior":
-        paint(cells[2], crescent(at, r, -135, -42, 5, 0.7)[0], WHITE)
-    for k, (tail, front, thick) in enumerate(plan):
-        if hit + k >= len(cells):
-            break
-        cell = cells[hit + k]
-        for inner, (late, short, wide, tone) in enumerate(
-                [(0, 0, thick + big / 3, WHITE), (16, 20, thick * 0.42, c("steel", 4)),
-                 (34, 44, thick * 0.3, c("steel", 4))]):
-            if front - short - tail - late < 24 or (inner and k == 3):
-                continue
-            mask = crescent(at, r - inner * 8 - (inner > 0) * 2, tail + late, front - short,
-                            max(wide, 1.6), 0.68)[0]
-            paint(cell, mask, tone)
-    return cells
-
-
-# --- ribbon: the sword is gone and its smear is the sword ---------------------------------------
-
-STEEL = [c("steel", 5), c("steel", 4), c("steel", 3)]
-INK = c("steel", 0)
-
-
-def ribbon_shape(facing, way, hand, radius, tail, front):
-    """A horn of steel: the sword in every place it has been, from the fist to its tip where it is
-    now and running out to a point along the tip's path. How far behind the front each pixel is, 0
-    to 1; over 1 outside."""
-    lag = np.full((SIZE, SIZE), 9.0)
-    turn = -way if facing == "east" else way
-    fist = np.array([hand[0] + 0.5, hand[1] + 0.5])
-    for behind in np.linspace(1, 0, 260):
-        a = math.radians(AHEAD[facing] + (front - behind * (front - tail)) * turn)
-        point = np.array([CHEST[0] + math.cos(a) * radius, CHEST[1] - math.sin(a) * radius])
-        # The older, the less of the blade is left, and what is left is its point.
-        inner = point + (fist - point) * 0.92 * (1 - behind) ** 1.15
-        for share in np.arange(0, 1.001, 0.3 / max(np.hypot(*(inner - point)), 0.3)):
-            x, y = np.floor(point + (inner - point) * share).astype(int) + INSET
-            lag[y, x] = behind
-    return lag
-
-
-def ribbon(who, facing, back, heavy):
-    way = -1 if back else 1
-    big = 5 if heavy else 0
-    r = (49 if who == "knight" else 46) + big
-    cells = [blank() for _ in range(FRAMES[who])]
-    held = poses.frames(who, "ribbon", facing, back)
-    # Where the raised hand is on the frame that hides it.
-    over = {"south": (40, 48), "north": (56, 48), "east": (65, 42), "west": (29, 40)}
-    plan = {2: (-165, -62, -3)} if who == "warrior" else {}
-    plan |= {3: (-122, 22, 0), 4: (-48, 50, 0), 5: (20, 70, -4)}
-    for i, (tail, front, longer) in plan.items():
-        hand = held[i][0].at if i != 2 else over[facing]
-        lag = ribbon_shape(facing, way, hand, r + longer, tail, front)
-        mask = lag <= 1
-        line = ndimage.binary_dilation(mask, [[0, 1, 0], [1, 1, 1], [0, 1, 0]]) & ~mask
-        # Outlined like the sword, but only where it is still sharp.
-        near = ndimage.minimum_filter(lag, 3)
-        paint(cells[i], line & (near < 0.5), INK)
-        for tone, least in zip(STEEL, (0, 0.24, 0.58)):
-            paint(cells[i], mask & (lag >= least), tone)
-    # What is left in the air when the sword is back.
-    at = polar(CHEST, facing, way)
-    paint(cells[6], crescent(at, r, 34, 80, 2.4)[0], STEEL[1])
-    return cells
-
-
-# --- headsman: straight down, dead ahead --------------------------------------------------------
-
-def headsman(who, facing, back, heavy):
-    big = 5 if heavy else 0
-    r = (52 if who == "knight" else 48) + big
-    cells = [blank() for _ in range(FRAMES[who])]
-    held = poses.frames(who, "headsman", facing)
-    sword = {"knight": poses.knight.SWORD, "warrior": poses.warrior.SWORD}[who]
+    held = arms.knight_frames("third", facing) if who == "knight" else arms.warrior_frames(facing)
+    sword = {"knight": arms.knight.SWORD, "warrior": arms.warrior.SWORD}[who]
+    r, wide = (57, 20) if who == "knight" else (48, 14)
+    hit = hit_frame(who)
+    raised = held[2]
+    point = tip(sword, raised[2], raised[3])
     # The point of the raised sword catches the light: this is the moment to move.
-    for i, size in ({2: 6} if who == "warrior" else {2: 3}).items():
-        frame = held[i][0]
-        glint(cells[i], tip(sword, frame.at, frame.angle), size)
-    hit = hit_frame(who, "headsman")
-    wide = (15 if who == "knight" else 13) + big
+    glint(cells[2], point, 6 if who == "warrior" else 4)
+    light, mid, _ = TINT[who]
+
+    def put(cell, mask, inside, tone):
+        paint(cell, mask, WHITE)
+        if look == "drifter":
+            paint(cell, mask & inside, tone)
     if facing in ("south", "north"):
-        # Seen from the front the arc is a line: from the raised sword over his right shoulder to the
-        # ground straight ahead of him.
+        # Seen from the front the arc is a line: from the raised sword to the ground straight ahead.
         s = 1 if facing == "south" else -1
-        up = (39, 8) if facing == "south" else (57, 62)
-        aim, far = CHEST[0], CHEST[1] + s * r
-        fist = held[hit + 1][0].at
+        aim = held[hit + 2][2][0]
+        far = CHEST[1] + s * r
+        if s < 0:       # he hides most of it
+            wide, far = wide + 4, far - 3
+        start = point if facing == "south" else (raised[2][0], raised[2][1] + 22)
+        for i, (a, b, thick, tone) in enumerate(
+                [(start, (aim, far), wide, light),
+                 ((aim, CHEST[1] + s * 6), (aim, far + s * 2), wide * 0.6, mid),
+                 ((aim, CHEST[1] + s * 32), (aim, far + s * 3), 2.2, mid)]):
+            mask = strip(a, b, thick, 0.72)
+            put(cells[hit + i], mask, ~strip(a, b, thick * 0.55, 0.72), tone)
         if who == "warrior":
-            if facing == "south":
-                bar(cells[hit - 1], (39, 4), (43, 62), wide * 0.7, WHITE, 0.6)
-            else:
-                bar(cells[hit - 1], (59, 34), (53, 2), wide * 0.7, WHITE, 0.6)
-        bar(cells[hit], up, (aim, far), wide, WHITE, 0.72)
-        bar(cells[hit + 1], ((fist[0] + aim) / 2, CHEST[1] + s * 8), (aim, far + s * 2), wide * 0.6,
-            WHITE, 0.72)
-        bar(cells[hit + 2], (aim, CHEST[1] + s * 30), (aim, far + s * 3), 2.2, WHITE, 0.7)
-    else:
-        at = polar((CHEST[0], CHEST[1] + 2), facing, 1)
-        if who == "warrior":
-            paint(cells[hit - 1], crescent(at, r, -150, -62, wide * 0.7, 0.65)[0], WHITE)
-        # Over the top, and it ends straight ahead instead of going through.
-        paint(cells[hit], crescent(at, r, -138, 10, wide * 1.35, 0.72)[0], WHITE)
-        paint(cells[hit + 1], crescent(at, r + 1, -62, 11, wide * 0.7, 0.72)[0], WHITE)
-        paint(cells[hit + 2], crescent(at, r + 2, -30, 11, 3, 0.7)[0], WHITE)
+            over = strip(point, ((point[0] + aim) / 2, point[1] + 48), wide * 0.7, 0.6) if s > 0 \
+                else strip(raised[2], (aim + 1, point[1] - 5), wide * 0.6, 0.6)
+            paint(cells[hit - 1], over, WHITE if look == "crescent" else mid)
+        return cells
+    at = polar((CHEST[0], CHEST[1] - 2), facing, 1)
+    if who == "warrior":
+        paint(cells[hit - 1], crescent(at, r, -140, -58, wide * 0.8, 0.65)[0],
+              WHITE if look == "crescent" else mid)
+    for i, (tail, front, thick, tone) in enumerate(
+            [(-134, 9, wide * 1.15, light), (-62, 10, wide * 0.7, mid), (-30, 10, 3, mid)]):
+        mask, deep, _ = crescent(at, r + i, tail, front, thick, 0.64)
+        put(cells[hit + i], mask, deep > 0.6, tone)
     return cells
 
 
-DRAW = {"drifter": drifter, "penitent": penitent, "ribbon": ribbon, "headsman": headsman}
-# Rows of a look's sheet: forehand, backhand and heavy forehand of the knight, then the warrior;
-# four directions each.
-KINDS = [("knight", False, False), ("knight", True, False), ("knight", False, True),
-         ("warrior", False, False)]
+LOOKS = ["crescent", "drifter"]
 COLUMNS = 10
 
 
-def sheet(look):
-    out = np.zeros((SIZE * 4 * len(KINDS), SIZE * COLUMNS, 4), np.uint8)
-    for k, (who, back, heavy) in enumerate(KINDS):
-        for d, facing in enumerate(poses.FACINGS):
-            row = (k * 4 + d) * SIZE
-            for i, cell in enumerate(DRAW[look](who, facing, back, heavy)):
-                out[row:row + SIZE, i * SIZE:(i + 1) * SIZE] = cell
-    return out
+def rows(look):
+    """Rows of a look's sheet: the knight's three blows, then the warrior's; four directions each."""
+    for kind in ("first", "second", "third"):
+        for facing in FACINGS:
+            yield chop(look, "knight", facing) if kind == "third" else swipe(look, kind, facing)
+    for facing in FACINGS:
+        yield chop(look, "warrior", facing)
 
+
+def sheet(look):
+    out = np.zeros((SIZE * 16, SIZE * COLUMNS, 4), np.uint8)
+    for row, cells in enumerate(rows(look)):
+        for i, cell in enumerate(cells):
+            out[row * SIZE:(row + 1) * SIZE, i * SIZE:(i + 1) * SIZE] = cell
+    return out

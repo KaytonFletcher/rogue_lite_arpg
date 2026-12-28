@@ -58,26 +58,6 @@ const FIRE_LIGHT: &[Color] = &[
     Color::srgb_u32(0xF8_B872),
     Color::srgb_u32(0xE3_7845),
 ];
-/// A few long sparks that keep to the line of the cut.
-static SLIVERS: Burst = Burst {
-    count: 4,
-    shapes: &[Shape::Streak, Shape::Streak, Shape::Dot],
-    seconds: Interval::new(0.12, 0.24),
-    speed: Interval::new(150.0, 290.0),
-    spread: 9.0,
-    ..SPARKS
-};
-/// Dust pressed out from under someone struck hard.
-static JOLTED: Burst = Burst {
-    count: 9,
-    shapes: &[Shape::Puff3, Shape::Puff2, Shape::Wisp1, Shape::Wisp2],
-    seconds: Interval::new(0.26, 0.42),
-    speed: Interval::new(45.0, 85.0),
-    rise: Interval::new(2.0, 8.0),
-    start: 9.0,
-    drag: 5.0,
-    ..Burst::NONE
-};
 /// The ground where a chop ends.
 static CHOPPED: Burst = Burst {
     count: 7,
@@ -154,8 +134,10 @@ pub(super) fn on_blow_landed(
     let bite = feet - direction * BITE_DEPTH - Vec2::new(0.0, IN_FRONT);
     let height = CHEST + IN_FRONT;
     let swing = hit.attacker.and_then(|attacker| swings.get(attacker).ok());
-    match swing.map(|swing| swing.look).unwrap_or_default() {
-        SwordLook::Crescent => particles.throw(&SPARKS, bite, height, direction),
+    match swing.map_or(SwordLook::Before, |swing| swing.look) {
+        SwordLook::Crescent | SwordLook::Before => {
+            particles.throw(&SPARKS, bite, height, direction);
+        }
         SwordLook::Drifter => {
             let light = if kind.is_some() {
                 RIVER_LIGHT
@@ -163,21 +145,6 @@ pub(super) fn on_blow_landed(
                 FIRE_LIGHT
             };
             particles.throw_colored(&PIXELS, light, bite, height, direction);
-        }
-        SwordLook::Penitent => {
-            let is_left = swing.is_some_and(Swing::goes_counterclockwise);
-            let across = if is_left {
-                direction.perp()
-            } else {
-                -direction.perp()
-            };
-            particles.throw(&SLIVERS, bite, height, across + direction * 0.35);
-        }
-        SwordLook::Ribbon => {
-            particles.throw_colored(&JOLTED, dust_colors(ground.at(feet)), feet, 0.0, Vec2::ZERO);
-        }
-        SwordLook::Headsman => {
-            particles.throw_colored(&CLODS, dust_colors(ground.at(feet)), feet, 6.0, direction);
         }
     }
 
@@ -202,7 +169,7 @@ pub(super) fn chop_the_ground(
     fighters: Query<(&Swing, &Transform, Has<Player>)>,
 ) {
     for (swing, transform, is_player) in &fighters {
-        if swing.look != SwordLook::Headsman || !swing.starts_striking() {
+        if !swing.is_chop() || !swing.starts_striking() {
             continue;
         }
         let ahead = swing.facing.to_vec2();

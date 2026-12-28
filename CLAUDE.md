@@ -8,11 +8,12 @@ short, lead with the result, and show it (a clip or an enlarged sheet).
 `git push origin HEAD:mvp/village-and-moor`. The design, rules and tracker are claude.ai artifacts,
 listed in `claude/README.md` of the project "Bevy Arpg Game".
 
-**This branch, `experiment/sword-looks` (draft PR #10), is a fork of that one** and adds four other ways
-to show a sword blow, to compare: L and K go through them while playing. Push there, not to #9. The
-switch, the timing and what each is after are in `src/combat/looks.rs`, the drawing in
-`tools/sprites/looks/`, the films in `tools/playtest/looks.py` and `looks_cut.py`. Once the owner has
-chosen, take the others out and bring the rest to #9.
+**This branch, `experiment/sword-looks` (draft PR #10), is a fork of that one** with another way to show
+sword blows: the knight swipes there and back and then chops, the warrior chops, and the sword arm is
+drawn from its joints. L and K go through the looks while playing: two sorts of smear (Crescent,
+Drifter) and how it was Before. Push there, not to #9. The switch and timing are in
+`src/combat/looks.rs`, the drawing in `tools/sprites/looks/`, the films in `tools/playtest/looks.py`
+and `looks_cut.py`. Once the owner has chosen, take the rest out and bring it to #9.
 
 ## The loop
 
@@ -55,6 +56,10 @@ Learned from his reviews. Don't undo these without asking.
 - Hand always on the hilt, sword in the right hand in all four directions, blade of one length.
 - Smears are big, plain white, true two-circle crescents. No silver or gold edge, no jagged inside.
   Covering the body is fine. The version that shows the sword too was chosen over smear only.
+- On PR #10 he then asked for (2026-12-28): no sword on the middle frames of a blow, only the smear;
+  before and after, sword and forearm in one line, at most a little lag, never a bent wrist; elbows
+  that bend as elbows do; nothing that wiggles between the blows of a string; the chop third. He
+  liked the chop's arm and warning best, the shapes of Crescent and Drifter, and least the red cuts.
 - Blows cross straight ahead of the fighter on the frame that hurts.
 - Sparks are few and pale yellow. A small white slash marks the contact.
 - Blood is a shader, never a sprite sheet, and sits on the body, never on air.

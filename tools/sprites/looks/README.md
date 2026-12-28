@@ -1,18 +1,20 @@
 # Sword looks
 
-Four other ways to show the blows of the knight and the warrior, next to the crescents of `../mend`.
-Nothing here is generated: the bodies are the mended ones, the rest is drawn by rule in the 81 colours.
+The knight's string of three (there, back, chop) and the warrior's chop, for the looks Crescent and
+Drifter of `src/combat/looks.rs`. Nothing here is generated: the bodies are the mended ones of `../mend`
+with their sword arm taken off, the rest is drawn by rule in the 81 colours.
 
 | File | What |
 |---|---|
-| `poses.py` | which body each attack frame uses, the fist, the sword's angle, and whether it shows |
-| `smears.py` | the smear for every attack frame, 160px cells |
-| `marks.py` | what is seen where a blow lands, 96px cells |
-| `sheets.py` | writes `assets/vfx/swing_*.png` and `impact_*.png`; `../sheet34.py` packs the bodies |
+| `arms.py` | the bodies without an arm, the arm from shoulder, elbow and fist, and the poses of every blow |
+| `smears.py` | both sorts of smear for every attack frame, 160px cells |
+| `check.py` | fails if an elbow, a wrist or the string breaks a rule |
+| `sheets.py` | writes `assets/vfx/swing_*.png`; `../sheet34.py` packs the bodies |
 
-Angles are degrees past straight ahead, so one line describes a cut in all four directions. On the
-first frame that hurts the smear's middle or the sword itself is at 0. That frame is `hit_frame` here
-and `strike` in `src/combat/looks.rs`.
+A pose is a body, the angle of the upper arm, that of the forearm, and how far the sword trails it.
+Degrees go counterclockwise on screen from the right. Each blow starts in the pose the last one ended
+in. On the first frame that hurts, `hit_frame` here and `strike` in `looks.rs`, the smear lies straight
+ahead.
 
 `../rebuild.sh` redraws everything. Columns and rows are also in `src/configuration/assets.rs` and
 `LookRows` in `src/character/animation.rs`.

@@ -1,105 +1,89 @@
-//! An experiment: the same sword blow shown in five ways, to compare while playing. L shows the
-//! next one, K the one before.
+//! An experiment: the knight's three blows in a row as two swipes, there and back, and a chop
+//! straight down, with the sword arm drawn from its joints (`tools/sprites/looks`). The warrior
+//! chops too. L shows the next look, K the one before.
 //!
 //! A [`SwordLook`] is picked up by a [`Swing`] as it starts and stays with it. It decides the
-//! frames of the body and of the smear (`tools/sprites/looks`), the timing here, and what a landed
-//! blow throws up (`vfx/blows.rs`, `vfx/star.rs`). Damage, stagger and the number of blows it
-//! takes are the same in all of them. Once one is chosen, the others go with this file.
+//! frames of the body and of the smear, the timing here, and what a landed blow throws up
+//! (`vfx/blows.rs`, `vfx/star.rs`). Damage, stagger and the number of blows it takes are the same
+//! in all of them. Once one is chosen, the others go with this file.
 
 use bevy::prelude::*;
 
 use super::swing::{Impact, Lunge, SwingSpec};
 use crate::prelude::*;
-use crate::tuning::{KNIGHT_SWORD, WARRIOR_SWORD};
+use crate::tuning::{COMBO_GAP, KNIGHT_SWORD, WARRIOR_SWORD};
 
 /// How sword blows look.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SwordLook {
-    /// White crescents and a small white slash: the way it was before the others.
+    /// White crescents, small white slashes and pale sparks.
     #[default]
     Crescent,
-    /// After Hyper Light Drifter: a flat crescent in the color of whose blow it is, there at once
-    /// and then in shards. No sword in it and no mark of the hit, only a white flash and pixels.
+    /// After Hyper Light Drifter: flatter crescents with the color of whose blow it is, that go in
+    /// shards. No mark of the hit, only a white flash and pixels.
     Drifter,
-    /// After Blasphemous: the sword is always seen, with a razor's edge at its tip, and leaves a
-    /// long thin cut that stands while time does.
-    Penitent,
-    /// The sword is gone in mid-swing and its smear takes its place: a horn of steel out of the
-    /// fist. Hits burst.
-    Ribbon,
-    /// A chop straight down that ends dead ahead: narrow, slow to rise, with a glint before it
-    /// falls.
-    Headsman,
+    /// The way it was before, with the drawn arms and every blow of the knight the same.
+    Before,
 }
 
 impl SwordLook {
-    const ALL: [Self; 5] = [
-        Self::Crescent,
-        Self::Drifter,
-        Self::Penitent,
-        Self::Ribbon,
-        Self::Headsman,
-    ];
+    const ALL: [Self; 3] = [Self::Crescent, Self::Drifter, Self::Before];
 
     /// Its place among the looks that have sheets of their own.
     pub fn sheet(self) -> Option<usize> {
-        (self as usize).checked_sub(1)
+        match self {
+            Self::Crescent => Some(0),
+            Self::Drifter => Some(1),
+            Self::Before => None,
+        }
     }
 
     const fn label(self) -> &'static str {
         match self {
-            Self::Crescent => "Crescent (now)",
+            Self::Crescent => "Crescent",
             Self::Drifter => "Drifter",
-            Self::Penitent => "Penitent",
-            Self::Ribbon => "Ribbon",
-            Self::Headsman => "Headsman",
+            Self::Before => "Before",
         }
     }
 
-    /// Whether every other blow in a row goes back the way the last one came.
-    pub fn swings_back(self) -> bool {
-        matches!(self, Self::Drifter | Self::Penitent | Self::Ribbon)
+    /// This look, or the one before for a swing it isn't drawn for.
+    pub fn for_swing(self, spec: &'static SwingSpec) -> Self {
+        let is_drawn = std::ptr::eq(spec, &KNIGHT_SWORD) || std::ptr::eq(spec, &WARRIOR_SWORD);
+        if is_drawn { self } else { Self::Before }
     }
 
-    /// This look and its timing for a swing of `spec`; the plain look for one it isn't drawn for.
-    pub fn of(self, spec: &'static SwingSpec) -> (Self, &'static SwingSpec) {
-        let is = |other: &'static SwingSpec| std::ptr::eq(spec, other);
-        let own = if is(&KNIGHT_SWORD) {
-            self.knight()
-        } else if is(&WARRIOR_SWORD) {
-            self.warrior()
+    /// The timing and reach of a swing of `spec` in this look.
+    pub fn timing(self, spec: &'static SwingSpec, is_heavy: bool) -> &'static SwingSpec {
+        if self.for_swing(spec) == Self::Before {
+            spec
+        } else if std::ptr::eq(spec, &WARRIOR_SWORD) {
+            &WARRIOR_CHOP
+        } else if is_heavy {
+            &KNIGHT_CHOP
         } else {
-            None
-        };
-        own.map_or((Self::Crescent, spec), |own| (self, own))
-    }
-
-    fn knight(self) -> Option<&'static SwingSpec> {
-        match self {
-            Self::Crescent => None,
-            Self::Drifter => Some(&KNIGHT_DRIFTER),
-            Self::Penitent => Some(&KNIGHT_PENITENT),
-            Self::Ribbon => Some(&KNIGHT_RIBBON),
-            Self::Headsman => Some(&KNIGHT_HEADSMAN),
+            &KNIGHT_SWIPE
         }
     }
 
-    fn warrior(self) -> Option<&'static SwingSpec> {
-        match self {
-            Self::Crescent => None,
-            Self::Drifter => Some(&WARRIOR_DRIFTER),
-            Self::Penitent => Some(&WARRIOR_PENITENT),
-            Self::Ribbon => Some(&WARRIOR_RIBBON),
-            Self::Headsman => Some(&WARRIOR_HEADSMAN),
+    /// Seconds after he may swing again in which that swing still counts as the next in a row. Here
+    /// it starts in the pose the last one ended in, so only while he is still in it.
+    pub fn combo_gap(self, spec: &SwingSpec) -> f32 {
+        if self == Self::Before {
+            COMBO_GAP
+        } else {
+            spec.start_of(spec.frames.len()) - spec.cooldown()
         }
     }
 }
 
-// Every one of the knight's lets him swing again after 0.39 s, as his sword does now, but for the
-// chop. A warrior's blade takes as long to come down as now, 0.38 s, and the chop longer.
+/// Whether a swing of `spec` comes straight down and ends in the ground.
+pub(super) fn is_chop(spec: &'static SwingSpec) -> bool {
+    std::ptr::eq(spec, &KNIGHT_CHOP) || std::ptr::eq(spec, &WARRIOR_CHOP)
+}
 
-static KNIGHT_DRIFTER: SwingSpec = SwingSpec {
-    frames: &[0.055, 0.055, 0.03, 0.055, 0.05, 0.06, 0.085, 0.11],
+/// There and back. He holds the end of it a while, from where the next goes on.
+static KNIGHT_SWIPE: SwingSpec = SwingSpec {
+    frames: &[0.05, 0.06, 0.035, 0.05, 0.045, 0.05, 0.10, 0.24],
     impact: Impact {
         hit_stop: 0.08,
         ..KNIGHT_SWORD.impact
@@ -107,72 +91,22 @@ static KNIGHT_DRIFTER: SwingSpec = SwingSpec {
     ..KNIGHT_SWORD
 };
 
-static KNIGHT_PENITENT: SwingSpec = SwingSpec {
-    frames: &[0.05, 0.055, 0.035, 0.05, 0.055, 0.06, 0.085, 0.11],
-    impact: Impact {
-        hit_stop: 0.11,
-        shake: 1.0,
-        ..KNIGHT_SWORD.impact
-    },
-    ..KNIGHT_SWORD
-};
-
-static KNIGHT_RIBBON: SwingSpec = SwingSpec {
-    frames: &[0.055, 0.055, 0.03, 0.05, 0.05, 0.055, 0.095, 0.11],
-    impact: Impact {
-        hit_stop: 0.09,
-        shake: 3.0,
-        ..KNIGHT_SWORD.impact
-    },
-    ..KNIGHT_SWORD
-};
-
-static KNIGHT_HEADSMAN: SwingSpec = SwingSpec {
-    frames: &[0.05, 0.06, 0.07, 0.045, 0.08, 0.09, 0.06, 0.11],
+/// Third in a row: longer in the air, and the sword stays where it struck.
+static KNIGHT_CHOP: SwingSpec = SwingSpec {
+    frames: &[0.055, 0.07, 0.08, 0.05, 0.05, 0.10, 0.08, 0.13],
     reach: 48.0,
-    half_angle: 46.0,
     impact: Impact {
         knockback: 24.0,
-        hit_stop: 0.12,
-        shake: 4.0,
+        hit_stop: 0.11,
+        shake: 3.5,
         ..KNIGHT_SWORD.impact
     },
     ..KNIGHT_SWORD
 };
 
-/// The blow falls on the frame that shows the smear straight ahead, in every direction.
-static WARRIOR_DRIFTER: SwingSpec = SwingSpec {
-    frames: &[0.15, 0.18, 0.045, 0.06, 0.06, 0.08, 0.10, 0.09, 0.09, 0.26],
-    strike: [(3, 3); 4],
-    impact: Impact {
-        hit_stop: 0.07,
-        ..WARRIOR_SWORD.impact
-    },
-    ..WARRIOR_SWORD
-};
-
-static WARRIOR_PENITENT: SwingSpec = SwingSpec {
-    frames: &[
-        0.15, 0.185, 0.04, 0.06, 0.065, 0.08, 0.10, 0.09, 0.09, 0.255,
-    ],
-    impact: Impact {
-        hit_stop: 0.1,
-        ..WARRIOR_SWORD.impact
-    },
-    ..WARRIOR_DRIFTER
-};
-
-static WARRIOR_RIBBON: SwingSpec = SwingSpec {
-    impact: Impact {
-        hit_stop: 0.08,
-        shake: 4.0,
-        ..WARRIOR_SWORD.impact
-    },
-    ..WARRIOR_DRIFTER
-};
-
-static WARRIOR_HEADSMAN: SwingSpec = SwingSpec {
-    frames: &[0.13, 0.16, 0.1, 0.04, 0.055, 0.12, 0.12, 0.09, 0.09, 0.24],
+/// Drawn back, up, and held there with a glint. A blade takes 0.44 s to come down, not 0.38.
+static WARRIOR_CHOP: SwingSpec = SwingSpec {
+    frames: &[0.14, 0.14, 0.12, 0.04, 0.05, 0.05, 0.18, 0.1, 0.1, 0.22],
     strike: [(4, 4); 4],
     reach: 40.0,
     half_angle: 46.0,
@@ -246,14 +180,13 @@ mod tests {
     use super::*;
     use crate::tuning::{KNIGHT_AXE, RISEN_SWORD};
 
-    fn specs() -> impl Iterator<Item = (&'static SwingSpec, &'static SwingSpec)> {
-        SwordLook::ALL.into_iter().skip(1).flat_map(|look| {
-            [&KNIGHT_SWORD, &WARRIOR_SWORD].map(|plain| {
-                let (own_look, own) = look.of(plain);
-                assert_eq!(own_look, look, "drawn for both");
-                (plain, own)
-            })
-        })
+    /// Every swing next to the one it stands for.
+    fn specs() -> [(&'static SwingSpec, &'static SwingSpec); 3] {
+        [
+            (&KNIGHT_SWORD, &KNIGHT_SWIPE),
+            (&KNIGHT_SWORD, &KNIGHT_CHOP),
+            (&WARRIOR_SWORD, &WARRIOR_CHOP),
+        ]
     }
 
     #[test]
@@ -279,9 +212,12 @@ mod tests {
     #[test]
     fn other_weapons_keep_the_plain_look() {
         for spec in [&KNIGHT_AXE, &RISEN_SWORD] {
-            let (look, own) = SwordLook::Ribbon.of(spec);
-            assert_eq!(look, SwordLook::Crescent, "not drawn for it");
-            assert!(std::ptr::eq(own, spec), "its own timing");
+            let look = SwordLook::Drifter.for_swing(spec);
+            assert_eq!(look, SwordLook::Before, "not drawn for it");
+            assert!(
+                std::ptr::eq(SwordLook::Drifter.timing(spec, true), spec),
+                "its own timing"
+            );
         }
     }
 
