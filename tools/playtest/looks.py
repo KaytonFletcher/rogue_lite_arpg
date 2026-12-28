@@ -17,12 +17,13 @@ import numpy as np
 from bot import keys, navy_at
 from game import FPS, REPO, Game, health, navy, reticle
 
-# The tile the warrior starts on, counted up from the lower edge, and which way that is on screen.
+# The tile the warrior starts on, counted up from the lower edge, and the side he fights from. He looks
+# down at first: for the two sides he starts where he sees the knight, who then draws him across.
 SIDES = {
     "south": ("(16,7)", (0, 60)),
-    "east": ("(20,11)", (60, 0)),
+    "east": ("(17,14)", (60, 0)),
     "north": ("(16,15)", (0, -60)),
-    "west": ("(12,11)", (-60, 0)),
+    "west": ("(15,14)", (-60, 0)),
 }
 
 
@@ -97,12 +98,12 @@ def is_standing(image, place):
     x, y = place.astype(int)
     left, top = max(x - 30, 0), max(y - 30, 0)
     ys, xs = np.nonzero(navy(image[top : y + 30, left : x + 30]))
-    return len(ys) > 0 and xs.std() < ys.std() * 1.25
+    return len(ys) > 0 and xs.std() < ys.std() * 1.6
 
 
 def fight(args, side):
-    """Walks up to the warrior and wakes him with a blow, steps back and stands still for one of his,
-    then cuts him down."""
+    """Wakes the warrior with a blow, or draws him to one side, stands still for one of his, then cuts
+    him down."""
     _, aim = SIDES[side]
     game = begin(f"arena_{side}", f"{args.out}_{side}", args.look)
     game.aim_at(aim)
@@ -111,17 +112,28 @@ def fight(args, side):
     marks = {"start": game.n}
     full = health(game.im)
     stage, wait, click, gone, away = "wake", 0, 0, 0, None
+    if side in ("east", "west"):
+        stage = "draw"
     while game.n < frames(14):
         seen = foe(game)
         gone = 0 if seen is not None else gone + 1
         # A flash or blood can hide him for a moment.
-        away = seen if seen is not None or gone > frames(0.35) else away
+        away = seen if seen is not None or gone > frames(0.6) else away
         far = np.hypot(*away) if away is not None else 999
         walk = ()
         if stage == "done":
             wait -= 1
             if wait <= 0:
                 break
+        elif stage == "draw":
+            # Away to the other side, level with him.
+            game.aim_at(aim)
+            level = away is not None and abs(away[1]) < 9
+            is_beside = away is not None and away[0] * aim[0] > 45 * 60
+            up = 0 if level or away is None else np.sign(away[1])
+            walk = keys(np.array([0 if is_beside and not level else -np.sign(aim[0]), up]))
+            if level and is_beside or game.n > frames(4):
+                stage, wait = "stand", frames(4)
         elif stage == "back":
             # Room for him to come at the knight and swing: pressed together he only shoves.
             game.aim_at(away / max(far, 1) * 60 if away is not None else aim)
@@ -130,7 +142,10 @@ def fight(args, side):
                 stage, wait = "stand", frames(4)
         elif far < 160:
             game.aim_at(away / max(far, 1) * 60)
-            if far > (44 if stage != "stand" else 90):
+            across = 1 if side in ("east", "west") else 0
+            if stage == "answer" and abs(away[across]) > 11 and click <= 0:
+                walk = keys(away * [1 - across, across])
+            elif far > (44 if stage != "stand" else 90):
                 walk = keys(away)
             elif stage == "wake" and click <= 0:
                 click, stage = frames(0.5), "back"
@@ -152,6 +167,7 @@ def fight(args, side):
             if wait <= 0:
                 stage = "answer"
                 marks["answer"] = game.n
+                marks.setdefault("first", game.n)
         click -= 1
         game.hold(walk)
         game.mouse(click > frames(0.4) - 4 and stage == "answer" or click > frames(0.5) - 4)
