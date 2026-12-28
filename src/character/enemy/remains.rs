@@ -64,8 +64,8 @@ const RATTLE: [Vec2; 6] = [
 ];
 const RATTLE_SECONDS: f32 = 0.04;
 /// Seconds from one mote to the next that rises off it.
-const STIRRING_MOTES: f32 = 0.17;
-const FRANTIC_MOTES: f32 = 0.04;
+const STIRRING_MOTES: f32 = 0.1;
+const FRANTIC_MOTES: f32 = 0.02;
 
 impl Remains {
     /// The share of its time that is over.
@@ -173,16 +173,23 @@ pub(super) fn stir_remains(
     }
 }
 
-/// Lets those go that are on their feet.
+/// Lets those go that are on their feet. They come up looking for the player, so that anyone still
+/// near is noticed at once.
 pub(super) fn finish_rising(
     time: Res<Time>,
     mut commands: Commands,
-    mut risers: Query<(Entity, &mut Rising)>,
+    player: Single<&Transform, With<Player>>,
+    mut risers: Query<(Entity, &mut Rising, &Transform, &mut FacingDirection)>,
 ) {
-    for (riser, mut rising) in &mut risers {
+    for (riser, mut rising, transform, mut facing) in &mut risers {
         rising.age += time.delta_secs();
-        if rising.age >= RISEN_RISE.iter().sum::<f32>() {
-            commands.entity(riser).try_remove::<Rising>();
+        if rising.age < RISEN_RISE.iter().sum::<f32>() {
+            continue;
+        }
+        commands.entity(riser).try_remove::<Rising>();
+        let to_player = (player.translation - transform.translation).xy();
+        if to_player != Vec2::ZERO {
+            *facing = FacingDirection::from_nearest_axis(to_player);
         }
     }
 }
