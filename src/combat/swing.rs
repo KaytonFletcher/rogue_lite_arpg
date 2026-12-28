@@ -63,7 +63,7 @@ impl Combo {
     }
 
     /// Whether the swing just counted is the one between the first and the heavy one.
-    pub fn is_second(&self) -> bool {
+    pub fn is_second(self) -> bool {
         self.swings % HEAVY_EVERY == 2
     }
 }
@@ -224,9 +224,7 @@ impl Swing {
 
     /// Whether the blade starts to hurt this frame.
     pub fn starts_striking(&self) -> bool {
-        let start = self
-            .spec
-            .start_of(self.spec.strike[self.facing.index()].0);
+        let start = self.spec.start_of(self.spec.strike[self.facing.index()].0);
         self.previous < start && start <= self.elapsed
     }
 

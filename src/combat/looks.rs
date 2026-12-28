@@ -27,7 +27,8 @@ pub enum SwordLook {
     /// The sword is gone in mid-swing and its smear takes its place: a horn of steel out of the
     /// fist. Hits burst.
     Ribbon,
-    /// A chop straight down that ends dead ahead: narrow, slow to rise, with a glint before it falls.
+    /// A chop straight down that ends dead ahead: narrow, slow to rise, with a glint before it
+    /// falls.
     Headsman,
 }
 
@@ -151,7 +152,9 @@ static WARRIOR_DRIFTER: SwingSpec = SwingSpec {
 };
 
 static WARRIOR_PENITENT: SwingSpec = SwingSpec {
-    frames: &[0.15, 0.185, 0.04, 0.06, 0.065, 0.08, 0.10, 0.09, 0.09, 0.255],
+    frames: &[
+        0.15, 0.185, 0.04, 0.06, 0.065, 0.08, 0.10, 0.09, 0.09, 0.255,
+    ],
     impact: Impact {
         hit_stop: 0.1,
         ..WARRIOR_SWORD.impact
