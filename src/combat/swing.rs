@@ -11,9 +11,8 @@ use super::hitbox::HurtBox;
 use super::looks::{self, SwordLook};
 use crate::prelude::*;
 use crate::tuning::{
-    FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE,
-    HIT_SHAKE_SECONDS, HURT_JOLT, KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT,
-    MOST_KICK,
+    FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE, HIT_SHAKE_SECONDS,
+    HURT_JOLT, KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT, MOST_KICK,
 };
 
 /// What a landed blow does besides damage.
@@ -440,7 +439,7 @@ pub(super) fn on_blow_landed_give_weight(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tuning::{KNIGHT_AXE, KNIGHT_SWORD, RISEN_SWORD, WARRIOR_SWORD};
+    use crate::tuning::{COMBO_GAP, KNIGHT_AXE, KNIGHT_SWORD, RISEN_SWORD, WARRIOR_SWORD};
 
     fn swing(spec: &'static SwingSpec, facing: FacingDirection) -> Swing {
         Swing::new(spec, Entity::PLACEHOLDER, facing, facing.to_vec2(), 1.0)
@@ -542,7 +541,10 @@ mod tests {
             !combo.next_is_heavy(&KNIGHT_SWORD, 9.0, COMBO_GAP),
             "a pause breaks it"
         );
-        assert!(!combo.next_is_heavy(&KNIGHT_SWORD, 9.4, COMBO_GAP), "second again");
+        assert!(
+            !combo.next_is_heavy(&KNIGHT_SWORD, 9.4, COMBO_GAP),
+            "second again"
+        );
     }
 
     #[test]

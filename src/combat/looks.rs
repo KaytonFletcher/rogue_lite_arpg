@@ -48,7 +48,7 @@ impl SwordLook {
 
     /// This look, or the one before for a swing it isn't drawn for.
     pub fn for_swing(self, spec: &'static SwingSpec) -> Self {
-        let is_drawn = std::ptr::eq(spec, &KNIGHT_SWORD) || std::ptr::eq(spec, &WARRIOR_SWORD);
+        let is_drawn = is_same(spec, &KNIGHT_SWORD) || is_same(spec, &WARRIOR_SWORD);
         if is_drawn { self } else { Self::Before }
     }
 
@@ -56,7 +56,7 @@ impl SwordLook {
     pub fn timing(self, spec: &'static SwingSpec, is_heavy: bool) -> &'static SwingSpec {
         if self.for_swing(spec) == Self::Before {
             spec
-        } else if std::ptr::eq(spec, &WARRIOR_SWORD) {
+        } else if is_same(spec, &WARRIOR_SWORD) {
             &WARRIOR_CHOP
         } else if is_heavy {
             &KNIGHT_CHOP
@@ -76,9 +76,14 @@ impl SwordLook {
     }
 }
 
+/// Whether they are one and the same, not only alike.
+fn is_same(spec: &'static SwingSpec, other: &'static SwingSpec) -> bool {
+    std::ptr::eq(spec, other)
+}
+
 /// Whether a swing of `spec` comes straight down and ends in the ground.
 pub(super) fn is_chop(spec: &'static SwingSpec) -> bool {
-    std::ptr::eq(spec, &KNIGHT_CHOP) || std::ptr::eq(spec, &WARRIOR_CHOP)
+    is_same(spec, &KNIGHT_CHOP) || is_same(spec, &WARRIOR_CHOP)
 }
 
 /// There and back. He holds the end of it a while, from where the next goes on.
