@@ -57,13 +57,15 @@ impl KnockedBack {
     }
 }
 
-/// Whether a character is interrupted: staggered by a hit, stunned or defeated. An interrupted
-/// character can't start using an item or ability, and loses any use or finite motion in progress.
+/// Whether a character is interrupted: staggered by a hit, stunned, defeated or still [`Rising`].
+/// An interrupted character can't start using an item or ability, and loses any use or finite
+/// motion in progress.
 #[derive(QueryData)]
 pub struct InterruptionState {
     health: &'static Health,
     stat_multipliers: &'static StatMultipliers,
     knocked_back: Option<&'static KnockedBack>,
+    is_rising: Has<Rising>,
 }
 
 impl InterruptionStateItem<'_, '_> {
@@ -72,16 +74,19 @@ impl InterruptionStateItem<'_, '_> {
         self.knocked_back.is_some_and(KnockedBack::is_staggered)
             || self.health.is_dead()
             || self.stat_multipliers.is_stunned()
+            || self.is_rising
     }
 }
 
 /// Whether a character is blocked: its physics velocity is well below the velocity its
-/// [`Kinematics`] intend. Never true while it stands still or is stunned.
+/// [`Kinematics`] intend. Never true while it stands still, is stunned or gets
+/// up.
 #[derive(QueryData)]
 pub(super) struct BlockedState {
     kinematics: &'static Kinematics,
     stat_multipliers: &'static StatMultipliers,
     linear_velocity: &'static LinearVelocity,
+    is_rising: Has<Rising>,
 }
 
 impl BlockedStateItem<'_, '_> {
@@ -89,7 +94,8 @@ impl BlockedStateItem<'_, '_> {
     pub fn is_blocked(&self) -> bool {
         let intended_velocity = self.kinematics.velocity(self.stat_multipliers.speed);
         let intended_speed_squared = intended_velocity.length_squared();
-        intended_speed_squared > 1.0
+        !self.is_rising
+            && intended_speed_squared > 1.0
             && self.linear_velocity.dot(intended_velocity)
                 < BLOCKED_SPEED_FRACTION * intended_speed_squared
     }
@@ -148,8 +154,8 @@ impl Default for Kinematics {
 }
 
 /// Converts [`Kinematics`] into avian's `LinearVelocity`, along with what a fight adds: no walking
-/// while staggered, slow footwork and a step forward during a [`Swing`], the dash of a [`Dodge`],
-/// and any [`KnockedBack`] shove. A dodge ends here too.
+/// while staggered or [`Rising`], slow footwork and a step forward during a [`Swing`], the dash of
+/// a [`Dodge`], and any [`KnockedBack`] shove. A dodge ends here too.
 pub(super) fn kinematics_to_velocity(
     time: Res<Time>,
     mut commands: Commands,
@@ -161,13 +167,26 @@ pub(super) fn kinematics_to_velocity(
         Option<&mut KnockedBack>,
         Option<&mut Swing>,
         Option<&mut Dodge>,
+        Has<Rising>,
     )>,
 ) {
     let delta_secs = time.delta_secs();
-    for (entity, kinematics, stat_multipliers, mut velocity, knocked_back, swing, dodge) in
-        &mut query
+    for (
+        entity,
+        kinematics,
+        stat_multipliers,
+        mut velocity,
+        knocked_back,
+        swing,
+        dodge,
+        is_rising,
+    ) in &mut query
     {
-        let mut walking_velocity = kinematics.velocity(stat_multipliers.speed);
+        let mut walking_velocity = if is_rising {
+            Vec2::ZERO
+        } else {
+            kinematics.velocity(stat_multipliers.speed)
+        };
         let mut step_velocity = Vec2::ZERO;
         if let Some(mut swing) = swing {
             if !swing.movement_may_cancel() {

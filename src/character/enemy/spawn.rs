@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use rand::{RngExt, rng};
 use serde::Deserialize;
 
+use super::remains::{Raised, Remains, Rising, StandUp};
 use super::{Enemy, bat, mage, risen, warrior};
 use crate::character::brain::{Brain, BrainDefinition, CAST_HYSTERESIS, CAST_MAX_RANGE};
 use crate::character::motion::{
@@ -103,6 +104,34 @@ pub(super) fn on_spawn_enemies(
     }
 }
 
+/// Puts whoever stands up where the body lay, on its way to its feet.
+pub(super) fn on_stand_up(
+    stand_up: On<StandUp>,
+    mut commands: Commands,
+    sprites: Res<SpriteAssets>,
+    sprite_layouts: Res<SpriteSheetLayouts>,
+    shadows: Res<Shadows>,
+    player: Single<Entity, With<Player>>,
+    mut map_rng: ResMut<MapRng>,
+) {
+    let riser = spawn_enemy(
+        &mut commands,
+        EnemySpawn {
+            position: stand_up.position,
+            kind: stand_up.kind,
+        },
+        stand_up.camp,
+        &sprites,
+        &sprite_layouts,
+        &shadows,
+        player.entity(),
+        &mut map_rng,
+    );
+    commands
+        .entity(riser)
+        .insert((Rising::default(), Raised, stand_up.facing));
+}
+
 fn spawn_enemy(
     commands: &mut Commands,
     spawn_data: EnemySpawn,
@@ -112,22 +141,20 @@ fn spawn_enemy(
     shadows: &Shadows,
     player: Entity,
     map_rng: &mut MapRng,
-) {
+) -> Entity {
     trace!("Spawning enemy at: {}", spawn_data.position);
 
     let base = base_enemy(spawn_data.kind, spawn_data.position, camp, player);
     match spawn_data.kind {
         EnemyKind::Warrior => {
-            warrior::spawn_warrior(commands, base, sprites, sprite_layouts, shadows);
+            warrior::spawn_warrior(commands, base, sprites, sprite_layouts, shadows)
         }
-        EnemyKind::Risen => {
-            risen::spawn_risen(commands, base, sprites, sprite_layouts, shadows);
-        }
+        EnemyKind::Risen => risen::spawn_risen(commands, base, sprites, sprite_layouts, shadows),
         EnemyKind::IceMage => {
-            mage::spawn_ice_mage(commands, base, sprites, sprite_layouts, shadows);
+            mage::spawn_ice_mage(commands, base, sprites, sprite_layouts, shadows)
         }
         EnemyKind::FireMage => {
-            mage::spawn_fire_mage(commands, base, sprites, sprite_layouts, shadows, map_rng);
+            mage::spawn_fire_mage(commands, base, sprites, sprite_layouts, shadows, map_rng)
         }
         EnemyKind::Bat => bat::spawn_bat(commands, base, sprites, sprite_layouts, shadows),
     }
@@ -220,6 +247,8 @@ fn on_enemy_defeated(
             &Transform,
             Option<&Items>,
             Option<&Purse>,
+            &EnemyKind,
+            Has<Raised>,
         ),
         With<Enemy>,
     >,
@@ -229,16 +258,18 @@ fn on_enemy_defeated(
 ) {
     let mut rng = rng();
 
-    if let Ok((experience_to_gain, transform, items, purse)) =
+    if let Ok((experience_to_gain, transform, items, purse, kind, was_raised)) =
         defeated_enemy_query.get_mut(defeated.entity)
     {
         let (player_attributes, mut player) = player_query.into_inner();
+        // One that stood up again was paid for the first time.
+        let is_worth_something = !was_raised;
 
-        if let Some(experience_to_gain) = experience_to_gain {
+        if let Some(experience_to_gain) = experience_to_gain.filter(|_| is_worth_something) {
             player.experience += **experience_to_gain;
         }
 
-        if let Some(items) = items {
+        if let Some(items) = items.filter(|_| is_worth_something) {
             for item_entity in items.iter() {
                 // Enemies drop their items based on drop rate
                 if let Ok(item_result) = item_query.get(item_entity)
@@ -249,7 +280,7 @@ fn on_enemy_defeated(
             }
         }
 
-        if let Some(purse) = purse {
+        if let Some(purse) = purse.filter(|_| is_worth_something) {
             // Enemies drop their gold based on player luck
             let gold_drop_chance = 0.1 + player_attributes.luck as f32 / 100.0;
             if rng.random::<f32>() < gold_drop_chance {
@@ -265,5 +296,8 @@ fn on_enemy_defeated(
         commands
             .entity(defeated.entity)
             .remove::<(Brain, Watching, CrowdSense)>();
+        if kind.rises_as().is_some() {
+            commands.entity(defeated.entity).insert(Remains::default());
+        }
     }
 }

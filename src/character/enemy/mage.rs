@@ -255,7 +255,7 @@ pub(super) fn spawn_ice_mage(
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
     shadows: &Shadows,
-) {
+) -> Entity {
     spawn_enemy_with_equipment(
         commands,
         bsn! {
@@ -264,7 +264,7 @@ pub(super) fn spawn_ice_mage(
             @enemy_children(shadows)
         },
         ice_staff(sprites, sprite_layouts),
-    );
+    )
 }
 
 /// Spawns a fire mage on top of the shared enemy `base` scene, carrying one of
@@ -276,7 +276,7 @@ pub(super) fn spawn_fire_mage(
     sprite_layouts: &SpriteSheetLayouts,
     shadows: &Shadows,
     map_rng: &mut MapRng,
-) {
+) -> Entity {
     let enemy = bsn! {
         @fire_mage(sprites, sprite_layouts)
         @{base}
@@ -288,13 +288,13 @@ pub(super) fn spawn_fire_mage(
             commands,
             enemy,
             mage_fire_staff_single_bolt(sprites, sprite_layouts),
-        );
+        )
     } else {
         spawn_enemy_with_equipment(
             commands,
             enemy,
             mage_fire_staff_fan(sprites, sprite_layouts),
-        );
+        )
     }
 }
 

@@ -12,8 +12,8 @@ Every body frame goes into a 96x96 cell, centred: PixelLab draws south on 96px a
 directions on 80px, and the feet only line up when the canvases share a centre (Game Bible, Art
 pipeline 8). A sheet is 10 columns wide. Its rows are the same for every fighter: idle and walk, four
 each in the order down, right, up, left, then the one-direction death, then four for each blow, and
-last what only some have, such as the knight's dodge. `AnimationSheet` in src/character/animation.rs
-counts them the same way.
+last what only some have: the knight's dodge, and the Risen standing up (rise.py) facing right and
+left. `AnimationSheet` in src/character/animation.rs counts them the same way.
 """
 import argparse
 import os
@@ -23,6 +23,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
+import rise  # noqa: E402
 
 HEADER = 18
 SLATE = (31, 37, 44)
@@ -57,10 +58,6 @@ BODIES = {
 OUTPUTS = {"warrior": "enemies/warrior_34.png", "risen": "enemies/risen_34.png",
            "knight": "player/knight_sword_34.png"}
 
-# The Risen's swing came with a pale smear painted over these attack frames. They hold the pose the
-# blow ends in instead, and draw_fx.py draws the smear, quieter than the knight's.
-RISEN_SMEARED, RISEN_BLOW = (4, 5), 6
-
 
 def load_bodies(folder, spec):
     frames = {}
@@ -82,6 +79,8 @@ def row_of(who, state, direction):
     names = blows(who)
     first = {"idle": 0, "walk": 4, "death": DEATH, "dodge": DEATH + 1 + 4 * len(names)}
     first |= {name: DEATH + 1 + 4 * i for i, name in enumerate(names)}
+    if state == "rise":
+        return first["dodge"] + rise.SIDES.index(direction)
     return first[state] + (0 if state == "death" else DIRECTIONS.index(direction))
 
 
@@ -93,16 +92,13 @@ def kit():
 
 
 def blows(who):
-    """The names of a fighter's blows in the order of their rows: as they came for one who has no file
-    in blows/fighters/ yet."""
-    return list(kit().fighter(who).blows) if who in kit().ROSTER else ["attack"]
+    """The names of a fighter's blows in the order of their rows."""
+    return list(kit().fighter(who).blows)
 
 
 def finished(who, frames, naked=False):
     """`frames` with what mend/ and blows/ make of them; `naked` for the bodies without a sword."""
     import build as mend  # it reads the strips through this file
-    if who not in kit().ROSTER:
-        return frames
     out = {key: px for key, px in frames.items() if key[0] != "attack"}
     if who not in mend.WHO:
         pass            # standing and walking as they came
@@ -125,12 +121,11 @@ def pack(frames, who):
 
 
 def approved(who, source):
-    """The strips of `who`, with the one repair the Risen's need."""
+    """The strips of `who`, and for the Risen what he takes from the warrior's."""
     frames = load_bodies(os.path.join(source, who), BODIES[who])
     if who == "risen":
-        for direction in DIRECTIONS:
-            for frame in RISEN_SMEARED:
-                frames["attack", direction, frame] = frames["attack", direction, RISEN_BLOW]
+        warrior = load_bodies(os.path.join(source, "warrior"), BODIES["warrior"])
+        frames |= rise.frames(warrior, frames)
     return frames
 
 

@@ -16,7 +16,6 @@ from PIL import Image
 from scipy import ndimage
 
 import kit  # first: it finds ../mend and ../../art
-import ash
 from kit import AHEAD, FACINGS, ROSTER
 from palette import c
 from pixels import AROUND
@@ -187,9 +186,6 @@ def rows():
         for blow in kit.fighter(name).blows:
             for facing in FACINGS:
                 yield name, blow, facing, cells(name, blow, facing)
-    if "risen" not in ROSTER:
-        for facing, row in ash.rows(SIZE, COLUMNS).items():
-            yield "risen", "attack", facing, row
 
 
 def sheet():

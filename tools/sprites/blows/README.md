@@ -12,7 +12,6 @@ rest is shared. No generations are needed for a new blow, nor for a new fighter 
 | `look.py` | look at all of it without the game: a sheet, a film, a grid to read places off |
 | `check.py` | fails if a rule breaks, also between the art and `src/` |
 | `rules.py` | reads `src/tuning.rs` and the sheet layouts for those two |
-| `ash.py` | the Risen's old smears, until his draft is in the game |
 
 A pose is `(body, upper arm, forearm[, lag])`. Angles are degrees on screen, counterclockwise from the
 right: 0 right, 90 up, 180 left, 270 down. Going west they are those going east, turned round by the kit.

@@ -106,9 +106,8 @@ def fallen(px, frame):
 
 def frames_of(who):
     """{(state, facing, index): the body without its sword}"""
-    source = os.path.join(HERE, "..", "pixellab34", who)
-    frames = {k: without_steel(v) for k, v in
-              sheet34.load_bodies(source, sheet34.BODIES[who]).items()}
+    source = os.path.join(HERE, "..", "pixellab34")
+    frames = {k: without_steel(v) for k, v in sheet34.approved(who, source).items()}
     return sheet34.finished(who, frames, naked=True)
 
 

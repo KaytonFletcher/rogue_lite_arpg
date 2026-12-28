@@ -3,11 +3,13 @@ use bevy::prelude::*;
 mod bat;
 mod mage;
 mod pack;
+mod remains;
 mod risen;
 mod spawn;
 mod warrior;
 
 pub(super) use self::pack::AttackTurn;
+pub use self::remains::{Remains, Rising};
 pub use self::spawn::{EnemyKind, EnemySpawn, SpawnEnemies};
 use self::spawn::{
     Experience, enemy_children, enemy_motion_sources, ground_sight_ray, spawn_enemy_with_equipment,
@@ -19,12 +21,18 @@ use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_observer(spawn::on_spawn_enemies)
+        .add_observer(spawn::on_stand_up)
         .add_observer(pack::on_swing_started_use_turn)
         .add_observer(pack::on_swing_finished_rest)
         .add_observer(pack::on_hurt_cut_rest_short)
         .add_systems(
             Update,
-            pack::hand_out_turns.in_set(SimulationSystems::Upkeep),
+            (
+                pack::hand_out_turns,
+                remains::finish_rising,
+                remains::stir_remains,
+            )
+                .in_set(SimulationSystems::Upkeep),
         );
 }
 

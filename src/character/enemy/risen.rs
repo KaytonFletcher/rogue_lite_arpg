@@ -69,7 +69,7 @@ pub(super) fn spawn_risen(
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
     shadows: &Shadows,
-) {
+) -> Entity {
     spawn_enemy_with_equipment(
         commands,
         bsn! {
@@ -78,13 +78,13 @@ pub(super) fn spawn_risen(
             @enemy_children(shadows)
         },
         sword(sprites),
-    );
+    )
 }
 
 fn risen(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
     let sheets = WeaponSheets::sword_only(CharacterSheet {
         image: sprites.risen_sprite_sheet.clone(),
-        layout: sprite_layouts.three_quarter.clone(),
+        layout: sprite_layouts.risen.clone(),
         clips: AnimationSheet::risen(),
     });
     bsn! {

@@ -12,8 +12,8 @@ use super::perception::KnownTargets;
 use crate::interval::Interval;
 use crate::prelude::*;
 use crate::tuning::{
-    BAT_FALL, DODGE_FRAMES, KNIGHT_FALL, KNIGHT_STRIDE, LPC_FALL, RISEN_FALL, RISEN_STRIDE,
-    WARRIOR_FALL, WARRIOR_STRIDE,
+    BAT_FALL, DODGE_FRAMES, KNIGHT_FALL, KNIGHT_STRIDE, LPC_FALL, RISEN_FALL, RISEN_RISE,
+    RISEN_STRIDE, WARRIOR_FALL, WARRIOR_STRIDE,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -147,6 +147,8 @@ pub(super) enum CharacterAnimationState {
     Attacking,
     Dying,
     Dodging,
+    /// Standing up from the dead.
+    Rising,
 }
 
 impl CharacterAnimationState {
@@ -158,13 +160,17 @@ impl CharacterAnimationState {
             Self::Attacking => 2,
             Self::Dying => 3,
             Self::Dodging => 4,
+            Self::Rising => 5,
         }
     }
 
-    /// Attacks, dodges and dying play once and hold their last frame. A looping death would flash
-    /// the character back to standing just as the despawn or game-over timer ends.
+    /// Attacks, dodges, dying and rising play once and hold their last frame. A looping death would
+    /// flash the character back to standing just as the despawn or game-over timer ends.
     const fn plays_once(self) -> bool {
-        matches!(self, Self::Attacking | Self::Dying | Self::Dodging)
+        matches!(
+            self,
+            Self::Attacking | Self::Dying | Self::Dodging | Self::Rising
+        )
     }
 }
 
@@ -289,7 +295,7 @@ pub(in crate::character) struct AnimationSheet {
     columns: usize,
     /// Width and height of a cell.
     cell: f32,
-    clips: [[Clip; 4]; 5],
+    clips: [[Clip; 4]; 6],
     /// Where the trunk lies on the last frame of the death, from the middle of the cell.
     trunk: Vec2,
     /// How far a flier drops as it dies.
@@ -313,6 +319,8 @@ impl Default for AnimationSheet {
                 Clip::paced(&LPC_FALL).in_rows([20; 4]),
                 // The longest stride of the walk.
                 Clip::new(1, 0.1).starting_at(2).in_rows([10, 11, 8, 9]),
+                // Only a Risen is drawn getting up.
+                Clip::new(1, 0.1).in_rows([10, 11, 8, 9]),
             ],
             trunk: Vec2::new(2.0, -14.0),
             drop: 0.0,
@@ -346,6 +354,7 @@ impl AnimationSheet {
                 flap,
                 Clip::paced(&BAT_FALL).backwards().in_rows([0, 1, 2, 3]),
                 flap,
+                flap,
             ],
             trunk: Vec2::new(0.0, -16.0),
             drop: 7.0,
@@ -373,6 +382,7 @@ impl AnimationSheet {
                 Clip::new(attack_frames, 0.1).in_rows([9, 10, 11, 12]),
                 Clip::paced(pace).in_rows([8; 4]),
                 Clip::new(1, 0.1).in_rows([4, 5, 6, 7]),
+                Clip::new(1, 0.1).in_rows([0, 1, 2, 3]),
             ],
             trunk,
             drop: 0.0,
@@ -411,11 +421,14 @@ impl AnimationSheet {
         sheet
     }
 
-    /// The Risen (Game Bible, Art experiments 8.4).
+    /// The Risen (Game Bible, Art experiments 8.4). The last two rows are of him standing up, to
+    /// the right and to the left.
     pub(super) fn risen() -> Self {
         let idle = Clip::new(8, 0.15).with_opening_hold(Interval::new(0.3, 1.5));
         let walk = Clip::new(8, 0.15).with_stride(RISEN_STRIDE);
         let mut sheet = Self::three_quarter(idle, walk, 8, &RISEN_FALL, Vec2::new(12.0, -23.0));
+        sheet.clips[CharacterAnimationState::Rising.index()] =
+            Clip::paced(&RISEN_RISE).in_rows([13, 13, 13, 14]);
         sheet.smears = Some(RISEN_SMEARS);
         sheet
     }
@@ -456,6 +469,7 @@ fn update_animation_state(
         &Vision,
         Option<&Health>,
         Option<&FacesTarget>,
+        Has<Rising>,
         &mut CharacterAnimationState,
         &mut FacingDirection,
     )>,
@@ -472,12 +486,18 @@ fn update_animation_state(
         vision,
         health,
         faces_target,
+        is_rising,
         mut state,
         mut facing,
     ) in &mut characters
     {
         if health.is_none_or(|h| h.hp <= 0.0) {
             state.set_if_neq(CharacterAnimationState::Dying);
+            continue;
+        }
+
+        if is_rising {
+            state.set_if_neq(CharacterAnimationState::Rising);
             continue;
         }
 
@@ -598,7 +618,7 @@ fn play_animations(
         &StatMultipliers,
         Option<&Swing>,
         Option<&Dodge>,
-        Option<&Corpse>,
+        Option<(&Corpse, Option<&Remains>)>,
         &mut FrameCursor,
         &mut Sprite,
         &mut Anchor,
@@ -627,7 +647,9 @@ fn play_animations(
         }
 
         cursor.select(*state, *facing, &clip, sheet.preserve_phase, roll);
-        let mut sprite_offset = corpse.map_or(Vec2::ZERO, Corpse::sprite_offset);
+        let mut sprite_offset = corpse.map_or(Vec2::ZERO, |(corpse, remains)| {
+            corpse.sprite_offset() + remains.map_or(Vec2::ZERO, Remains::jerk)
+        });
         if is_attacking && let Some(swing) = swing {
             cursor.frame = swing.frame().min(clip.frame_count - 1);
             if sheet.smears.is_some() {

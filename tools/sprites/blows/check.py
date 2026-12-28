@@ -96,11 +96,7 @@ def smeared(name, blow, facing, row, notes):
         notes["room"].append(room(px))
         if room(px) < 1:
             yield f"smear of {name} {blow} {facing} {i}: cut off by its cell"
-    if name not in (*ROSTER, *DRAFTS):
-        return
-    this = kit.fighter(name).blows.get(blow)
-    if this is None:        # still as it came
-        return
+    this = kit.fighter(name).blows[blow]
     ys, xs = np.nonzero(row[this.hit][..., 3])
     dx, dy = xs + 0.5 - CHEST[0], ys + 0.5 - CHEST[1]
     aside = turn(np.degrees(np.arctan2(-dy, dx)), AHEAD[facing])
@@ -144,9 +140,8 @@ def rows_agree():
             yield f"{name.upper()}_SMEARS in animation.rs is {rules.smear_row(name)}, not {row}"
     if rules.layout("swings") != (smears.SIZE, smears.COLUMNS, count):
         yield f"swings in assets.rs is {rules.layout('swings')}, the sheet has {count} rows"
-    for name, field in (("knight", "knight_sword"), ("warrior", "three_quarter"),
-                        ("risen", "three_quarter")):
-        last = "dodge" if name == "knight" else sheet34.blows(name)[-1]
+    for name, field, last in (("knight", "knight_sword", "dodge"), ("warrior", "three_quarter", "chop"),
+                              ("risen", "risen", "rise")):
         count = sheet34.row_of(name, last, "west") + 1
         if rules.layout(field) != (sheet34.CELL, sheet34.COLUMNS, count):
             yield f"{field} in assets.rs is {rules.layout(field)}, {name}'s sheet has {count} rows"

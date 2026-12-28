@@ -26,7 +26,7 @@ pub mod prelude {
     pub use super::brain::{BehaviorScoreExplanation, ClearBrain, FreezeBrain, StepBrain};
     pub use super::brain::{Brain, ScoreTrace};
     pub use super::corpse::Corpse;
-    pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, SpawnEnemies};
+    pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, Remains, Rising, SpawnEnemies};
     pub use super::kinematics::{
         FacingDirection, InterruptionState, Kinematics, KnockedBack, Vision,
     };

@@ -145,9 +145,9 @@ def frames(name, blow, facing):
 
 
 # In the order of their rows in assets/vfx/swings.png.
-ROSTER = ["knight", "warrior"]
+ROSTER = ["knight", "warrior", "risen"]
 # Checked and shown by look.py, but not in the game: that takes the owner's word.
-DRAFTS = ["risen"]
+DRAFTS = []
 
 
 @functools.cache

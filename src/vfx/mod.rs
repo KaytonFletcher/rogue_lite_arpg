@@ -3,6 +3,7 @@
 //! ```text
 //! DamageDealt ─▶ blows.rs (sparks, threads) ┐
 //! DamageDealt, Corpse ─▶ blood.rs ──────────┤   (where it lands: stains.rs)
+//! Remains, Rising ─▶ remains.rs ────────────┤
 //! steps, dodges, falls ─▶ dust.rs           ├─▶ Particles::throw ─▶ particles.rs ─┐
 //! spells ─▶ spells.rs (trail, impact)       │                                     ├─▶ specks.rs
 //! Emitter on any entity ────────────────────┘                                     │   (sprites)
@@ -20,6 +21,7 @@ mod flesh;
 mod numbers;
 mod particles;
 mod red_edge;
+mod remains;
 mod specks;
 mod spells;
 mod stains;
@@ -55,6 +57,7 @@ pub(super) fn plugin(app: &mut App) {
                 blows::chop_the_ground,
                 blood::spill_from_the_fallen,
                 blood::drip,
+                remains::stir,
                 spells::dress_spells,
                 particles::run_emitters,
                 numbers::show_numbers,
@@ -76,6 +79,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(blood::on_hurt_spray)
         .add_observer(star::on_blow_landed)
         .add_observer(red_edge::on_player_hurt)
+        .add_observer(remains::on_rising)
         .add_observer(numbers::on_damage_dealt)
         .add_observer(numbers::on_healed)
         .add_observer(spells::on_cast)

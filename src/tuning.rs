@@ -205,7 +205,7 @@ const RISEN_BLOW: SwingSpec = SwingSpec {
         hit_stop: 0.09,
         shake: 4.0,
         is_heavy: true,
-        mark: HitMark::Slash,
+        mark: HitMark::WhiteOut,
     },
     ends_in_ground: false,
 };
@@ -286,6 +286,11 @@ pub const RISEN_HEALTH: f32 = WARRIOR_HEALTH * 1.5;
 pub const RISEN_SPEED: f32 = 68.0;
 /// Speed the limp is drawn for.
 pub const RISEN_STRIDE: f32 = 44.0;
+/// Seconds a fallen warrior lies there before he stands up as a Risen.
+pub const REMAINS_RISE_SECONDS: f32 = 8.0;
+/// Seconds of each frame of that, before the one he stands on (`tools/sprites/rise.py`): flat on
+/// his back, bolt upright, a shiver, slumped forward, and up.
+pub static RISEN_RISE: [f32; 7] = [0.14, 0.16, 0.12, 0.2, 0.18, 0.14, 0.16];
 /// Fraction of a blow's knockback and stagger the Risen feels.
 pub const RISEN_FLINCH: f32 = 0.4;
 /// Seconds a Risen drags its blade before the next swing. Blows don't hurry it.

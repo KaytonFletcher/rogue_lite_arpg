@@ -221,12 +221,14 @@ pub(super) fn spawn_bat(
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
     shadows: &Shadows,
-) {
-    commands.spawn_scene(bsn! {
-        @bat(sprites, sprite_layouts)
-        @{base}
-        @bat_children(shadows)
-    });
+) -> Entity {
+    commands
+        .spawn_scene(bsn! {
+            @bat(sprites, sprite_layouts)
+            @{base}
+            @bat_children(shadows)
+        })
+        .id()
 }
 
 fn bat(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {

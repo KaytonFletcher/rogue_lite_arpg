@@ -241,7 +241,7 @@ pub(super) fn spawn_warrior(
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
     shadows: &Shadows,
-) {
+) -> Entity {
     spawn_enemy_with_equipment(
         commands,
         bsn! {
@@ -250,7 +250,7 @@ pub(super) fn spawn_warrior(
             @enemy_children(shadows)
         },
         sword(sprites),
-    );
+    )
 }
 
 fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {

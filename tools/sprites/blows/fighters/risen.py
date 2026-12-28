@@ -1,4 +1,4 @@
-"""The Risen: one slow, wide cut. A draft (kit.DRAFTS): the game still shows ../ash.py. His bodies are the generated ones, sword and all, so here the sword
+"""The Risen: one slow, wide cut. His bodies are the generated ones, sword and all, so here the sword
 goes with the arm that held it."""
 import functools
 
