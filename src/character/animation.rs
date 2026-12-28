@@ -277,6 +277,40 @@ struct SwingEffect {
     first_row: usize,
     /// The same for a heavy blow.
     heavy_row: usize,
+    /// Where it is in the sheets of the other looks, if it has them.
+    looks: Option<LookRows>,
+}
+
+/// Where a fighter's attacks in the other [`SwordLook`]s are.
+#[derive(Clone, Copy, Debug)]
+struct LookRows {
+    /// First row in his own sheet, and how many there are for each look.
+    first_body_row: usize,
+    body_rows: usize,
+    /// First row in the sheet of smears of a look.
+    first_row: usize,
+}
+
+/// Columns of a look's sheet of smears: one for every frame of the attack.
+const LOOK_COLUMNS: usize = 10;
+
+impl LookRows {
+    /// The row of his body for `swing`, or `None` for the plain look.
+    fn body(self, swing: &Swing) -> Option<usize> {
+        let back = if swing.is_backhand { 4 } else { 0 };
+        let look = swing.look.sheet()?;
+        Some(self.first_body_row + look * self.body_rows + back + swing.facing.index())
+    }
+
+    /// The cell of the smear for `swing` as it is now.
+    fn picture(self, swing: &Swing) -> usize {
+        let kind = match (swing.is_heavy, swing.is_backhand) {
+            (true, _) if self.first_row == 0 => 2,
+            (false, true) => 1,
+            _ => 0,
+        };
+        (self.first_row + kind * 4 + swing.facing.index()) * LOOK_COLUMNS + swing.frame()
+    }
 }
 
 /// Columns of the swing effect sheet.
@@ -403,6 +437,11 @@ impl AnimationSheet {
             first_frame: 3,
             first_row: 0,
             heavy_row: 12,
+            looks: Some(LookRows {
+                first_body_row: 17,
+                body_rows: 8,
+                first_row: 0,
+            }),
         });
         sheet
     }
@@ -421,6 +460,11 @@ impl AnimationSheet {
             first_frame: 2,
             first_row: 4,
             heavy_row: 4,
+            looks: Some(LookRows {
+                first_body_row: 13,
+                body_rows: 4,
+                first_row: 12,
+            }),
         });
         sheet
     }
@@ -434,6 +478,7 @@ impl AnimationSheet {
             first_frame: 4,
             first_row: 8,
             heavy_row: 8,
+            looks: None,
         });
         sheet
     }
@@ -648,6 +693,10 @@ fn play_animations(
         let mut sprite_offset = corpse.map_or(Vec2::ZERO, Corpse::sprite_offset);
         if is_attacking && let Some(swing) = swing {
             cursor.frame = swing.frame().min(clip.frame_count - 1);
+            let looks = sheet.swing_effect.and_then(|effect| effect.looks);
+            if let Some(row) = looks.and_then(|looks| looks.body(swing)) {
+                clip.row = row;
+            }
             sprite_offset = swing.sprite_offset();
         } else if *state == CharacterAnimationState::Dodging
             && let Some(dodge) = dodge
@@ -691,25 +740,33 @@ struct HasSwingEffect {
 fn on_swing_added(
     added: On<Add<Swing>>,
     mut commands: Commands,
-    fighters: Query<&AnimationSheet>,
+    fighters: Query<(&AnimationSheet, &Swing)>,
     sprites: Res<SpriteAssets>,
     sprite_layouts: Res<SpriteSheetLayouts>,
 ) {
     let fighter = added.entity;
-    let has_effect = fighters
-        .get(fighter)
-        .is_ok_and(|sheet| sheet.swing_effect.is_some());
-    if !has_effect {
+    let Ok((sheet, swing)) = fighters.get(fighter) else {
+        return;
+    };
+    if sheet.swing_effect.is_none() {
         return;
     }
+    let look_image = swing
+        .look
+        .sheet()
+        .and_then(|look| sprites.look_swings.get(look));
+    let (image, layout) = look_image.map_or(
+        (&sprites.sword_swing, &sprite_layouts.sword_swing),
+        |image| (image, &sprite_layouts.look_swing),
+    );
     let effect = commands
         .spawn((
             Name::new("Swing effect"),
             SwingEffectOf { fighter },
             Sprite::from_atlas_image(
-                sprites.sword_swing.clone(),
+                image.clone(),
                 TextureAtlas {
-                    layout: sprite_layouts.sword_swing.clone(),
+                    layout: layout.clone(),
                     index: 0,
                 },
             ),
@@ -744,6 +801,9 @@ fn show_swing_effects(
             continue;
         };
         let picture = sheet.swing_effect.and_then(|effect| {
+            if swing.look != SwordLook::Crescent {
+                return Some(effect.looks?.picture(swing));
+            }
             let first_row = if swing.is_heavy {
                 effect.heavy_row
             } else {

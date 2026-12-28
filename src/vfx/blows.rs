@@ -8,6 +8,7 @@ use super::particles::{Burst, Particles};
 use super::specks::Shape;
 use crate::interval::Interval;
 use crate::prelude::*;
+use crate::tuning::KICK_SECONDS;
 
 /// Height of a fighter's chest over its feet, and of its feet over its center.
 pub(super) const CHEST: f32 = 18.0;
@@ -35,6 +36,73 @@ static SPARKS: Burst = Burst {
     bounce: 0.4,
     ..Burst::NONE
 };
+
+/// Square bits of light that shoot off flat and stop short: what a drifter's blow leaves instead of
+/// a mark.
+static PIXELS: Burst = Burst {
+    count: 11,
+    shapes: &[Shape::Clod, Shape::Clod, Shape::Dot],
+    seconds: Interval::new(0.16, 0.36),
+    speed: Interval::new(70.0, 330.0),
+    spread: 46.0,
+    drag: 9.0,
+    ..Burst::NONE
+};
+const RIVER_LIGHT: &[Color] = &[
+    Color::srgb_u32(0xDF_E5EB),
+    Color::srgb_u32(0xB8_DACD),
+    Color::srgb_u32(0x69_908D),
+];
+const FIRE_LIGHT: &[Color] = &[
+    Color::srgb_u32(0xDF_E5EB),
+    Color::srgb_u32(0xF8_B872),
+    Color::srgb_u32(0xE3_7845),
+];
+/// A few long sparks that keep to the line of the cut.
+static SLIVERS: Burst = Burst {
+    count: 4,
+    shapes: &[Shape::Streak, Shape::Streak, Shape::Dot],
+    seconds: Interval::new(0.12, 0.24),
+    speed: Interval::new(150.0, 290.0),
+    spread: 9.0,
+    ..SPARKS
+};
+/// Dust pressed out from under someone struck hard.
+static JOLTED: Burst = Burst {
+    count: 9,
+    shapes: &[Shape::Puff3, Shape::Puff2, Shape::Wisp1, Shape::Wisp2],
+    seconds: Interval::new(0.26, 0.42),
+    speed: Interval::new(45.0, 85.0),
+    rise: Interval::new(2.0, 8.0),
+    start: 9.0,
+    drag: 5.0,
+    ..Burst::NONE
+};
+/// The ground where a chop ends.
+static CHOPPED: Burst = Burst {
+    count: 7,
+    shapes: &[Shape::Puff2, Shape::Puff2, Shape::Puff3, Shape::Wisp2],
+    seconds: Interval::new(0.28, 0.46),
+    speed: Interval::new(20.0, 90.0),
+    spread: 62.0,
+    rise: Interval::new(6.0, 26.0),
+    drag: 5.0,
+    ..Burst::NONE
+};
+static CLODS: Burst = Burst {
+    count: 6,
+    shapes: &[Shape::Chip, Shape::Clod, Shape::Dot],
+    seconds: Interval::new(0.35, 0.6),
+    speed: Interval::new(20.0, 95.0),
+    spread: 60.0,
+    rise: Interval::new(60.0, 135.0),
+    gravity: 420.0,
+    ..Burst::NONE
+};
+/// How far ahead of him a chop meets the ground.
+const CHOP_REACH: f32 = 38.0;
+/// How far it throws the camera along, in art pixels.
+const CHOP_KICK: f32 = 2.0;
 
 /// Falls in an arc and lies where it landed.
 const FLECKS: Burst = Burst {
@@ -74,6 +142,7 @@ pub(super) fn on_blow_landed(
     hit: On<DamageDealt>,
     mut particles: ResMut<Particles>,
     targets: Query<(&Transform, Option<&EnemyKind>)>,
+    swings: Query<&Swing>,
     ground: Ground,
 ) {
     let (Some(impact), Some(direction), Ok((transform, kind))) =
@@ -84,7 +153,33 @@ pub(super) fn on_blow_landed(
     let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
     let bite = feet - direction * BITE_DEPTH - Vec2::new(0.0, IN_FRONT);
     let height = CHEST + IN_FRONT;
-    particles.throw(&SPARKS, bite, height, direction);
+    let swing = hit.attacker.and_then(|attacker| swings.get(attacker).ok());
+    match swing.map(|swing| swing.look).unwrap_or_default() {
+        SwordLook::Crescent => particles.throw(&SPARKS, bite, height, direction),
+        SwordLook::Drifter => {
+            let light = if kind.is_some() {
+                RIVER_LIGHT
+            } else {
+                FIRE_LIGHT
+            };
+            particles.throw_colored(&PIXELS, light, bite, height, direction);
+        }
+        SwordLook::Penitent => {
+            let is_left = swing.is_some_and(Swing::goes_counterclockwise);
+            let across = if is_left {
+                direction.perp()
+            } else {
+                -direction.perp()
+            };
+            particles.throw(&SLIVERS, bite, height, across + direction * 0.35);
+        }
+        SwordLook::Ribbon => {
+            particles.throw_colored(&JOLTED, dust_colors(ground.at(feet)), feet, 0.0, Vec2::ZERO);
+        }
+        SwordLook::Headsman => {
+            particles.throw_colored(&CLODS, dust_colors(ground.at(feet)), feet, 6.0, direction);
+        }
+    }
 
     let cloth = match kind {
         Some(EnemyKind::Risen | EnemyKind::Warrior) => Some(&BLUE_THREADS),
@@ -96,5 +191,31 @@ pub(super) fn on_blow_landed(
     }
     if impact.knockback >= SCUFFING_KNOCKBACK {
         particles.throw_colored(&SCUFF, dust_colors(ground.at(feet)), feet, 0.0, direction);
+    }
+}
+
+/// A chop goes on into the ground, whether it hits anyone or not.
+pub(super) fn chop_the_ground(
+    mut particles: ResMut<Particles>,
+    mut shake: ResMut<CameraShake>,
+    ground: Ground,
+    fighters: Query<(&Swing, &Transform, Has<Player>)>,
+) {
+    for (swing, transform, is_player) in &fighters {
+        if swing.look != SwordLook::Headsman || !swing.starts_striking() {
+            continue;
+        }
+        let ahead = swing.facing.to_vec2();
+        let feet = transform.translation.xy()
+            + swing.sprite_offset()
+            + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+        // The ground is seen at a slant, so ahead is less far up and down the screen.
+        let place = feet + ahead * CHOP_REACH * Vec2::new(1.0, 0.7);
+        let colors = dust_colors(ground.at(place));
+        particles.throw_colored(&CHOPPED, colors, place, 0.0, ahead);
+        particles.throw_colored(&CLODS, colors, place, 0.0, ahead);
+        if is_player {
+            shake.kick(ahead * CHOP_KICK, KICK_SECONDS);
+        }
     }
 }

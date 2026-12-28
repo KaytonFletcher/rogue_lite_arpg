@@ -52,6 +52,7 @@ pub(super) fn plugin(app: &mut App) {
                 dust::dodge_in_dust,
                 dust::follow_steps,
                 dust::skid_from_blows,
+                blows::chop_the_ground,
                 blood::spill_from_the_fallen,
                 blood::drip,
                 spells::dress_spells,

@@ -9,6 +9,9 @@ use crate::prelude::*;
 /// Real seconds of each frame: a [`HitStop`] must not hold the light.
 const FRAME_SECONDS: f32 = 0.04;
 const FRAMES: usize = 4;
+/// The other [`SwordLook`]s' marks have more, and stay as long as the freeze.
+const LOOK_FRAMES: usize = 6;
+const LOOK_FRAME_SECONDS: f32 = 0.045;
 /// Rows of the sheet from a plain star to the same one for a heavy blow.
 const TURNS: usize = 4;
 /// Over fighters and haze, under the damage numbers.
@@ -23,12 +26,15 @@ pub(super) struct Star {
     victim: Entity,
     /// Its place on them.
     offset: Vec2,
+    frames: usize,
+    frame_seconds: f32,
 }
 
 pub(super) fn on_blow_landed(
     hit: On<DamageDealt>,
     mut commands: Commands,
     targets: Query<(&Transform, &Health)>,
+    swings: Query<&Swing>,
     sprites: Res<SpriteAssets>,
     sprite_layouts: Res<SpriteSheetLayouts>,
 ) {
@@ -42,11 +48,36 @@ pub(super) fn on_blow_landed(
     let row = (turn & 3) as usize;
     let is_upside_down = turn & 4 != 0;
     let is_big = impact.is_heavy || health.is_dead();
+    let swing = hit.attacker.and_then(|attacker| swings.get(attacker).ok());
+    let own_mark = match swing.map(|swing| swing.look).unwrap_or_default() {
+        SwordLook::Crescent => None,
+        // No mark at all.
+        SwordLook::Drifter => return,
+        SwordLook::Penitent => Some(&sprites.penitent_impact),
+        SwordLook::Ribbon => Some(&sprites.ribbon_impact),
+        SwordLook::Headsman => Some(&sprites.headsman_impact),
+    };
+    // Those have rows of their own for a sword that crosses the other way.
+    let is_across = swing.is_some_and(|swing| !swing.goes_counterclockwise());
+    let across = if is_across { TURNS } else { 0 };
+    let (image, layout, index, frames, frame_seconds) = own_mark.map_or_else(
+        || {
+            let row = row + if is_big { TURNS } else { 0 };
+            let layout = &sprite_layouts.impact;
+            (&sprites.impact, layout, row * FRAMES, FRAMES, FRAME_SECONDS)
+        },
+        |image| {
+            let row = row + across + if is_big { 2 * TURNS } else { 0 };
+            let layout = &sprite_layouts.look_impact;
+            let index = row * LOOK_FRAMES;
+            (image, layout, index, LOOK_FRAMES, LOOK_FRAME_SECONDS)
+        },
+    );
     let mut sprite = Sprite::from_atlas_image(
-        sprites.impact.clone(),
+        image.clone(),
         TextureAtlas {
-            layout: sprite_layouts.impact.clone(),
-            index: (row + if is_big { TURNS } else { 0 }) * FRAMES,
+            layout: layout.clone(),
+            index,
         },
     );
     sprite.flip_x = is_upside_down;
@@ -60,6 +91,8 @@ pub(super) fn on_blow_landed(
             age: 0.0,
             victim: hit.entity,
             offset,
+            frames,
+            frame_seconds,
         },
         sprite,
         Transform::from_translation((transform.translation.xy() + offset).round().extend(STAR_Z)),
@@ -79,10 +112,10 @@ pub(super) fn burn_out(
                 .round()
                 .extend(STAR_Z);
         }
-        let before = (star.age / FRAME_SECONDS) as usize;
+        let before = (star.age / star.frame_seconds) as usize;
         star.age += time.delta_secs();
-        let frame = (star.age / FRAME_SECONDS) as usize;
-        if frame >= FRAMES {
+        let frame = (star.age / star.frame_seconds) as usize;
+        if frame >= star.frames {
             commands.entity(entity).despawn();
         } else if frame > before
             && let Some(atlas) = &mut sprite.texture_atlas

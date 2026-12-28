@@ -8,6 +8,7 @@
 use bevy::prelude::*;
 
 use super::hitbox::HurtBox;
+use super::looks::SwordLook;
 use crate::prelude::*;
 use crate::tuning::{
     COMBO_GAP, FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE,
@@ -59,6 +60,11 @@ impl Combo {
         self.swings += 1;
         self.open_until = now + spec.cooldown() + COMBO_GAP;
         self.swings.is_multiple_of(HEAVY_EVERY)
+    }
+
+    /// Whether the swing just counted is the one between the first and the heavy one.
+    pub fn is_second(&self) -> bool {
+        self.swings % HEAVY_EVERY == 2
     }
 }
 
@@ -162,6 +168,9 @@ pub struct Swing {
     pub facing: FacingDirection,
     /// See [`Combo`].
     pub is_heavy: bool,
+    pub look: SwordLook,
+    /// Goes from low on the left to high on the right, back the way a forehand came.
+    pub is_backhand: bool,
     /// The attacker's damage multiplier when the swing started.
     damage_scale: f32,
     /// Hurtboxes already hit; one swing hurts each once.
@@ -185,6 +194,8 @@ impl Swing {
             item,
             facing,
             is_heavy: false,
+            look: SwordLook::default(),
+            is_backhand: false,
             damage_scale,
             damaged: Vec::new(),
             aim: aim.normalize_or(facing.to_vec2()),
@@ -196,6 +207,27 @@ impl Swing {
 
     pub fn heavy(self, is_heavy: bool) -> Self {
         Self { is_heavy, ..self }
+    }
+
+    pub fn shown_as(self, look: SwordLook, is_backhand: bool) -> Self {
+        Self {
+            look,
+            is_backhand,
+            ..self
+        }
+    }
+
+    /// Whether the sword crosses in front of him against the clock, as seen on screen.
+    pub fn goes_counterclockwise(&self) -> bool {
+        (self.facing != FacingDirection::Right) != self.is_backhand
+    }
+
+    /// Whether the blade starts to hurt this frame.
+    pub fn starts_striking(&self) -> bool {
+        let start = self
+            .spec
+            .start_of(self.spec.strike[self.facing.index()].0);
+        self.previous < start && start <= self.elapsed
     }
 
     fn tick(&mut self, delta_secs: f32) {

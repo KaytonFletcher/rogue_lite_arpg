@@ -12,7 +12,8 @@ rows` sheets for the bodies (an 18px label header, frames on flat slate). Nothin
 Every body frame goes into a 96x96 cell, centred: PixelLab draws south on 96px and the other
 directions on 80px, and the feet only line up when the canvases share a centre (Game Bible, Art
 pipeline 8). One sheet is 10 columns by 13 rows: idle, walk and attack in the order down, right,
-up, left, then the one-direction death. The knight has four more rows for his dodge.
+up, left, then the one-direction death. The knight has four more rows for his dodge. After those come
+the attacks of the sword looks (looks/), four rows each.
 """
 import argparse
 import os
@@ -76,20 +77,33 @@ def load_bodies(folder, spec):
     return frames
 
 
-def row_of(state, direction):
-    """Where a clip lies in a packed sheet."""
+def row_of(state, direction, who=None):
+    """Where a clip lies in the packed sheet of `who`."""
     if state == "death":
         return 12
-    first = 13 if state == "dodge" else STATES.index(state) * 4
+    if state in STATES:
+        first = STATES.index(state) * 4
+    elif state == "dodge":
+        first = 13
+    else:
+        looks = [name for name, _, _ in look_sheets().states(who)]
+        first = (17 if who == "knight" else 13) + looks.index(state) * 4
     return first + DIRECTIONS.index(direction)
 
 
-def pack(frames):
-    """Idle, walk and attack in four rows each, one of death, then four of the dodge if there is one."""
-    rows = 17 if any(state == "dodge" for state, _, _ in frames) else 13
+def look_sheets():
+    """looks/sheets.py, which reads the strips through this file."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "looks"))
+    import sheets
+    return sheets
+
+
+def pack(frames, who=None):
+    """Idle, walk and attack in four rows each, one of death, then what else there is."""
+    rows = 1 + max(row_of(state, direction, who) for state, direction, _ in frames)
     out = np.zeros((CELL * rows, CELL * COLUMNS, 4), np.uint8)
     for (state, direction, c), cell in frames.items():
-        row = row_of(state, direction)
+        row = row_of(state, direction, who)
         out[row * CELL:(row + 1) * CELL, c * CELL:(c + 1) * CELL] = cell
     return out
 
@@ -116,8 +130,9 @@ def main():
     import build as mend  # it reads the strips through this file
     for who in ("knight", "warrior"):
         bodies[who].update(mend.frames(who, whole=args.smear_only))
+        bodies[who].update(look_sheets().bodies(who))
     for who, frames in bodies.items():
-        save(pack(frames), os.path.join(args.assets, OUTPUTS[who]))
+        save(pack(frames, who), os.path.join(args.assets, OUTPUTS[who]))
 
 
 if __name__ == "__main__":

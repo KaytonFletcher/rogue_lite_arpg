@@ -88,6 +88,11 @@ const DAMAGE_FLASH_COLOR: Color = Color::linear_rgb(9.0, 6.8, 3.6);
 /// Seconds a hit flashes for, in real time: a [`HitStop`] must not hold the flash.
 const DAMAGE_FLASH_SECONDS: f32 = 0.05;
 
+/// The flash of [`SwordLook::Drifter`], who has no other mark of a hit: all of the body goes white,
+/// its outline too, and for longer.
+const WHITE_OUT_COLOR: Color = Color::linear_rgb(260.0, 260.0, 260.0);
+const WHITE_OUT_SECONDS: f32 = 0.075;
+
 /// Credits the hits of this hitbox or projectile to `attacker`, for aggro and life steal. Without
 /// it, as for environmental damage, hits name no attacker.
 #[derive(Component, Clone, Copy, Debug)]
@@ -237,22 +242,23 @@ pub(super) fn on_attempt_damage(
 #[derive(Component, Deref, DerefMut)]
 pub(super) struct DamageFlash(Timer);
 
-impl Default for DamageFlash {
-    fn default() -> Self {
-        Self(Timer::from_seconds(DAMAGE_FLASH_SECONDS, TimerMode::Once))
-    }
-}
-
 pub(super) fn on_damage_dealt_flash(
     damage_dealt: On<DamageDealt>,
     mut commands: Commands,
     mut sprite_query: Query<&mut Sprite>,
+    swings: Query<&Swing>,
 ) {
+    let swing = damage_dealt.attacker.and_then(|by| swings.get(by).ok());
+    let (color, seconds) = if swing.is_some_and(|swing| swing.look == SwordLook::Drifter) {
+        (WHITE_OUT_COLOR, WHITE_OUT_SECONDS)
+    } else {
+        (DAMAGE_FLASH_COLOR, DAMAGE_FLASH_SECONDS)
+    };
     if let Ok(mut sprite) = sprite_query.get_mut(damage_dealt.entity) {
         commands
             .entity(damage_dealt.entity)
-            .insert(DamageFlash::default());
-        sprite.color = DAMAGE_FLASH_COLOR;
+            .insert(DamageFlash(Timer::from_seconds(seconds, TimerMode::Once)));
+        sprite.color = color;
     }
 }
 

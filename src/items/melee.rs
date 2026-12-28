@@ -84,6 +84,7 @@ fn on_melee_took_effect(
         Option<&mut Combo>,
     )>,
     time: Res<Time>,
+    look: Res<SwordLook>,
 ) -> Result {
     let weapon = weapons.get(took_effect.source)?;
     let Ok((vision, mut facing, stat_multipliers, style, combo)) =
@@ -92,21 +93,24 @@ fn on_melee_took_effect(
         return Ok(());
     };
 
-    let spec = style.map_or(weapon.0, |style| style.0);
+    let (look, spec) = look.of(style.map_or(weapon.0, |style| style.0));
     if vision.aim_direction != Vec2::ZERO {
         facing.set_if_neq(FacingDirection::from_nearest_axis(vision.aim_direction));
     }
-    let is_heavy = combo.is_some_and(|mut combo| combo.next_is_heavy(spec, time.elapsed_secs()));
+    let (is_heavy, is_second) = combo.map_or((false, false), |mut combo| {
+        let is_heavy = combo.next_is_heavy(spec, time.elapsed_secs());
+        (is_heavy, combo.is_second())
+    });
     let swing = Swing::new(
         spec,
         took_effect.source,
         *facing,
         vision.aim_direction,
         stat_multipliers.damage,
-    );
-    commands
-        .entity(took_effect.holder)
-        .insert(swing.heavy(is_heavy));
+    )
+    .heavy(is_heavy)
+    .shown_as(look, is_second && look.swings_back());
+    commands.entity(took_effect.holder).insert(swing);
     Ok(())
 }
 
