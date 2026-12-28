@@ -86,7 +86,8 @@ def one(args):
             start = marks["first"]
             shots.append((film, start - 12, start + 40, 1, f"Knight strikes, {side}"))
         if "taken" in marks:
-            shots.append((film, marks["taken"] - 40, marks["answer"], 1, f"Warrior strikes from the {side}"))
+            words = f"Warrior strikes from the {side}"
+            shots.append((film, marks["taken"] - 40, marks["answer"], 1, words))
         last = min(marks["end"], marks["answer"] + 190)
         shots.append((film, marks["answer"], last, 1, f"Knight strikes back, {side}"))
     for side in ("east", "south"):
@@ -124,7 +125,8 @@ def all_of_them(args):
                     write(board, name, x + 12, y + 8, 33)
                 x, y = 2 + len(films) % 3 * 426, len(films) // 3 * 360
                 write(board, whose, x + 30, y + 120, 33)
-                write(board, f"{where} {side}, 3x slower", x + 30, y + 170, 33, (205, 194, 184))
+                write(board, f"{where} {side}", x + 30, y + 164, 33, (205, 194, 184))
+                write(board, "3x slower", x + 30, y + 208, 33, (143, 133, 125))
                 pipe.stdin.write(board.tobytes() * 3)
     pipe.stdin.close()
     pipe.wait()
