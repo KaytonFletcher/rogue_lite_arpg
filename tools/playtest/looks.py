@@ -128,7 +128,7 @@ def fight(args, side):
         elif stage == "draw":
             # Away to the other side, level with him.
             game.aim_at(aim)
-            level = away is not None and abs(away[1]) < 9
+            level = away is not None and abs(away[1] + 4) < 7
             is_beside = away is not None and away[0] * aim[0] > 45 * 60
             up = 0 if level or away is None else np.sign(away[1])
             walk = keys(np.array([0 if is_beside and not level else -np.sign(aim[0]), up]))
@@ -143,7 +143,9 @@ def fight(args, side):
         elif far < 160:
             game.aim_at(away / max(far, 1) * 60)
             across = 1 if side in ("east", "west") else 0
-            if stage == "answer" and abs(away[across]) > 11 and click <= 0:
+            is_level = abs(away[across] + (4 if across else 0)) < 8
+            waited = game.n - marks.get("answer", game.n)
+            if stage == "answer" and not is_level and "first_answer" not in marks and waited < FPS:
                 walk = keys(away * [1 - across, across])
             elif far > (44 if stage != "stand" else 90):
                 walk = keys(away)
@@ -152,11 +154,12 @@ def fight(args, side):
                 marks["first"] = game.n
             elif stage == "answer" and click <= 0:
                 click = frames(0.4)
+                marks.setdefault("first_answer", game.n)
         elif stage == "wake":
             walk = keys(np.array(aim))
         elif stage == "answer":
             stage, wait = "done", frames(0.4)
-        if "answer" in marks and game.n > marks["answer"] + frames(6):
+        if "answer" in marks and game.n > marks["answer"] + frames(4.5):
             break
         if stage == "stand":
             wait -= 1
@@ -167,11 +170,11 @@ def fight(args, side):
             if wait <= 0:
                 stage = "answer"
                 marks["answer"] = game.n
-                marks.setdefault("first", game.n)
         click -= 1
         game.hold(walk)
         game.mouse(click > frames(0.4) - 4 and stage == "answer" or click > frames(0.5) - 4)
         game.step()
+    marks.setdefault("first", marks.get("first_answer", game.n))
     marks["end"] = game.n
     finish(game, marks)
 

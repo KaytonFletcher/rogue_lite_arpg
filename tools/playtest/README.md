@@ -11,6 +11,13 @@ deployed. This is how a cloud session sees its own changes.
     python3 tools/playtest/film.py sheet look.png run1 40 42 44 46       # look at frames, enlarged
     python3 tools/playtest/film.py cut clip.mp4 run1:40-300 run1:90-110x5 # a clip, then slow motion
 
+One sword look of `src/combat/looks.rs`, from all four sides, at 60 frames a second (10 min each):
+
+    tools/playtest/setup.sh 10
+    GFPS=60 python3 tools/playtest/looks.py 1 f1                          # look 1, into .playtest/f1_*
+    python3 tools/playtest/looks_cut.py one Drifter f1 drifter.mp4
+    python3 tools/playtest/looks_cut.py all all.mp4 Drifter=f1 Penitent=f2
+
 Without a build, in seconds:
 
     python3 tools/playtest/hits.py .                    # do blows hurt where the smear is?

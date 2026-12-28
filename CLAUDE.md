@@ -8,6 +8,12 @@ short, lead with the result, and show it (a clip or an enlarged sheet).
 `git push origin HEAD:mvp/village-and-moor`. The design, rules and tracker are claude.ai artifacts,
 listed in `claude/README.md` of the project "Bevy Arpg Game".
 
+**This branch, `experiment/sword-looks` (draft PR #10), is a fork of that one** and adds four other ways
+to show a sword blow, to compare: L and K go through them while playing. Push there, not to #9. The
+switch, the timing and what each is after are in `src/combat/looks.rs`, the drawing in
+`tools/sprites/looks/`, the films in `tools/playtest/looks.py` and `looks_cut.py`. Once the owner has
+chosen, take the others out and bring the rest to #9.
+
 ## The loop
 
 `cargo` can't run in a cloud session (crates.io is blocked). CI is the compiler, the web build is the
@@ -67,6 +73,8 @@ Learned from his reviews. Don't undo these without asking.
   shows a walking frame.
 - The knight's crescent hides an enemy for a moment as it is hit. Drawing enemies over it was offered,
   not decided.
+- A warrior woken by a blow from his side often walks into the knight and shoves for seconds without
+  swinging (seen in films, not looked into). One who has seen him first attacks as he should.
 - The inventory says "Press ESC to unpause", which does nothing on the web (there it is I).
 - A careful bot without healing dies about two thirds across the Moor: check the camps for difficulty.
 - How the web build runs on real phones and laptops is unmeasured.
