@@ -3,7 +3,7 @@ goes with the arm that held it."""
 import functools
 
 from kit import Blow, Drawn, Fighter, clear, empty, fill, tube
-from palette import INFECTION
+from palette import c
 from pixels import colours, crumbs, outline
 from source import drawn_frames
 from sword import Sword
@@ -85,6 +85,6 @@ LONG = (1.0, 1.15, 1.35, 1.2, 1.35, 1.3, 1.5, 1.4, 1.2, 1.0)
 
 FIGHTER = Fighter(
     name="risen", string="RISEN_SWORD", sword=SWORD, torso=torso, arm=arm, stand=stand,
-    tint=(INFECTION[0], INFECTION[1], INFECTION[0]), glint=0,
+    tint=(c("steel", 4), c("steel", 3), c("steel", 3)), glint=0,
     blows={"cut": Blow("across", "RISEN_BLOW", 6, (6, 7), CUT, reach=46, width=23, lean=LEAN,
                        long=LONG)})

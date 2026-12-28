@@ -67,8 +67,8 @@ const RATTLE_SECONDS: f32 = 0.04;
 const SHOWS_FROM: f32 = 0.08;
 const SPREAD_BY: f32 = 0.85;
 /// Seconds from one mote to the next that rises off it.
-const STIRRING_MOTES: f32 = 0.1;
-const FRANTIC_MOTES: f32 = 0.02;
+const STIRRING_MOTES: f32 = 0.35;
+const FRANTIC_MOTES: f32 = 0.09;
 
 impl Remains {
     /// The share of its time that is over.
@@ -107,7 +107,7 @@ impl Remains {
         ((self.fraction() - SHOWS_FROM) / (SPREAD_BY - SHOWS_FROM)).clamp(0.0, 1.0)
     }
 
-    /// How broken it looks, from 0 to 1. In the last quiet moment only the veins are left.
+    /// How broken it looks, from 0 to 1. In the last quiet moment only the specks are left.
     pub fn distortion(&self) -> f32 {
         match self.unrest() {
             Unrest::Twitching if self.is_twitching() => 0.6,

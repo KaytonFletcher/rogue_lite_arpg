@@ -7,7 +7,6 @@ use bevy::prelude::*;
 
 use super::blows::CHEST;
 use super::dust::{LANDING, dust_colors};
-use super::infection::PURPLE;
 use super::particles::{Burst, Particles, Throw};
 use super::specks::Shape;
 use super::stains::Stains;
@@ -45,8 +44,7 @@ impl Filling {
             Color::srgb_u32(0x6C_000D),
         ];
         const ICHOR: &[Color] = &[
-            // It only glows while it flies.
-            PURPLE,
+            Color::srgb_u32(0x57_4B4E),
             Color::srgb_u32(0x20_1A21),
             Color::srgb_u32(0x20_1A21),
         ];

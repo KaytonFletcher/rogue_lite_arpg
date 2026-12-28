@@ -3,7 +3,8 @@
 
 use bevy::prelude::*;
 
-use super::infection::{ACID, DEEP_PURPLE, GREEN, PURPLE};
+use super::dust::dust_colors;
+use super::infection::{GREEN, PURPLE};
 use super::particles::{Burst, Particles};
 use super::specks::Shape;
 use crate::interval::Interval;
@@ -12,39 +13,38 @@ use crate::prelude::*;
 /// Jumps up off the body, hangs flickering and goes out.
 static MOTE: Burst = Burst {
     count: 1,
-    shapes: &[Shape::Chip, Shape::Clod, Shape::Clod, Shape::Dot],
-    colors: &[GREEN, PURPLE, PURPLE, GREEN, PURPLE, DEEP_PURPLE],
-    seconds: Interval::new(0.6, 1.3),
+    shapes: &[Shape::Dot],
+    colors: &[GREEN, PURPLE, PURPLE, GREEN, PURPLE],
+    seconds: Interval::new(0.3, 0.8),
     speed: Interval::new(0.0, 9.0),
-    rise: Interval::new(22.0, 48.0),
+    rise: Interval::new(18.0, 44.0),
     height: Interval::new(3.0, 11.0),
     scatter: 21.0,
     gravity: -10.0,
     ..Burst::NONE
 };
-/// The burst he stands up in: a ring of bits along the ground, and what shoots up.
+/// What he stands up out of: dust thrown out along the ground, and a few specks.
 static POP: Burst = Burst {
-    count: 44,
+    count: 22,
     shapes: &[
-        Shape::Chip,
-        Shape::Streak,
-        Shape::Clod,
-        Shape::Clod,
-        Shape::Dot,
+        Shape::Cloud2,
+        Shape::Puff1,
+        Shape::Puff2,
+        Shape::Wisp1,
+        Shape::Wisp2,
     ],
-    colors: &[ACID, GREEN, PURPLE, PURPLE, DEEP_PURPLE],
-    seconds: Interval::new(0.3, 0.75),
-    speed: Interval::new(90.0, 300.0),
-    rise: Interval::new(0.0, 30.0),
-    start: 8.0,
-    drag: 6.0,
+    seconds: Interval::new(0.35, 0.65),
+    speed: Interval::new(70.0, 150.0),
+    rise: Interval::new(4.0, 18.0),
+    start: 9.0,
+    drag: 4.5,
     ..Burst::NONE
 };
 static SHOWER: Burst = Burst {
-    count: 40,
-    seconds: Interval::new(0.5, 1.2),
-    speed: Interval::new(8.0, 70.0),
-    rise: Interval::new(60.0, 190.0),
+    count: 14,
+    seconds: Interval::new(0.3, 0.8),
+    speed: Interval::new(8.0, 80.0),
+    rise: Interval::new(50.0, 170.0),
     scatter: 14.0,
     gravity: 130.0,
     ..MOTE
@@ -70,12 +70,13 @@ pub(super) fn on_rising(
     added: On<Add<Rising>>,
     mut particles: ResMut<Particles>,
     mut shake: ResMut<CameraShake>,
+    ground: Ground,
     risers: Query<&Transform>,
     player: Single<&Transform, With<Player>>,
 ) {
     if let Ok(transform) = risers.get(added.entity) {
         let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
-        particles.throw(&POP, feet, 0.0, Vec2::ZERO);
+        particles.throw_colored(&POP, dust_colors(ground.at(feet)), feet, 0.0, Vec2::ZERO);
         particles.throw(&SHOWER, feet, 4.0, Vec2::ZERO);
         let away = player.translation.xy().distance(transform.translation.xy());
         if away < FELT_WITHIN {

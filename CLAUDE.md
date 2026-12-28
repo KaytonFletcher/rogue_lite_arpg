@@ -21,6 +21,9 @@ test.
 5. Look at the frames yourself before saying that it works. For blows also `frames.py`, which finds
    single frames that are wrong.
 
+CI doesn't run shaders. After a change to a `.wesl`, run `tools/playtest/flesh.py` or `stains.py`: a
+shader that a browser refuses makes the game quit when a map loads, with every check green.
+
 When you clean up or move art code, keep the pixels of every frame and compare them after. When you
 write a check, break something on purpose to see it fail.
 
@@ -56,7 +59,7 @@ Learned from his reviews. Don't undo these without asking.
 - Hand always on the hilt, sword in the right hand in all four directions, blade of one length.
 - Sword blows look like Drifter, which he chose of five on 2026-12-28 ("so good"): big crescents of two
   true circles, white with a second tone inside (river green for the knight, ember for the warrior,
-  the infection's colors for the Risen), which go in shards. No other mark of the hit than the victim white for a moment
+  gray for the Risen), which go in shards. No other mark of the hit than the victim white for a moment
   and square bits of light. Red cuts and ribbons he liked least.
 - No sword on the middle frames of a blow, only the smear. Before and after, sword and forearm in one
   line, at most a little lag, never a bent wrist; elbows that bend as elbows do.
@@ -70,10 +73,12 @@ Learned from his reviews. Don't undo these without asking.
 - The healing tome looks ugly in hand: leave it out of films.
 - No PixelLab generations unless he says so: he had none left. Fix pixels with code. Of what was tried,
   posing from a 3D rig was rejected as wobbly, and walks stitched from generated frames stuttered.
-- The infection (2026-12-28, his idea): bright purple and green that belong to nothing else, and the
-  picture itself breaking up like a damaged file. On a body that will rise and on every Risen, always.
-  The Risen writhes, with movements too big and an arm too long, and winds up for almost a second.
-  Before he strikes, and before a body stands up, all of it stops dead: that is the warning.
+- The infection (2026-12-28, his idea) looks like a damaged file: rows of the sprite's own pixels slip
+  out of place, other ones every frame. Bright purple and green, which belong to nothing else, only as
+  sparse specks that flicker in random places. He turned down colored outlines, veins and smears. It is
+  on a body that will rise and on every Risen, always. The Risen writhes, moves too big, with an arm too
+  long, and winds up for almost a second. Before he strikes, and before a body stands up, all of it
+  stops dead: that is the warning.
 - All other art keeps to the 81 colors of `tools/art/palette.py`.
 
 ## Not done yet

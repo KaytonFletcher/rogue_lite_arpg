@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use super::dust::dust_colors;
-use super::infection::{ACID, GREEN, PURPLE};
+use super::infection::PURPLE;
 use super::particles::{Burst, Particles};
 use super::specks::Shape;
 use crate::interval::Interval;
@@ -58,7 +58,11 @@ const FIRE_LIGHT: &[Color] = &[
     Color::srgb_u32(0xF8_B872),
     Color::srgb_u32(0xE3_7845),
 ];
-const INFECTED_LIGHT: &[Color] = &[ACID, GREEN, PURPLE];
+const INFECTED_LIGHT: &[Color] = &[
+    Color::srgb_u32(0xDF_E5EB),
+    Color::srgb_u32(0xAE_B5BD),
+    PURPLE,
+];
 /// The ground where a chop ends.
 static CHOPPED: Burst = Burst {
     count: 7,

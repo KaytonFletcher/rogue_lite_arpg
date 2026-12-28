@@ -40,7 +40,7 @@ window.__f=0;window.__allow=1e9;Performance.prototype.now=()=>now();const q=[];l
 window.requestAnimationFrame=c=>{q.push([++id,c]);return id};window.cancelAnimationFrame=i=>{const k=q.findIndex(e=>e[0]===i);if(k>=0)q.splice(k,1)};
 const tick=()=>{if(window.__allow>0&&q.length){window.__allow--;window.__f++;base+=step;t0=rn();const l=q.splice(0);l.forEach(e=>e[1](base));
  if(window.__want){const w=window.__want;window.__want=null;w()}}r(tick)};r(tick);
-window.__step=()=>new Promise(d=>{window.__want=d;window.__allow=1});}"""
+window.__step=()=>new Promise((d,no)=>{window.__want=d;window.__allow=1;setTimeout(()=>no(Error('the game has stopped')),90000)});}"""
 AIM = """()=>{for(const t of ['pointermove','pointerrawupdate'])window.addEventListener(t,e=>{if(e.isTrusted)e.stopImmediatePropagation()},true);
 window.__aim=(dx,dy)=>{const c=document.querySelector('canvas');for(const t of ['pointerrawupdate','pointermove']){const e=new PointerEvent(t,{bubbles:true,movementX:dx,movementY:dy,pointerId:1,pointerType:'mouse',clientX:320,clientY:180,button:-1,buttons:0});e.getCoalescedEvents=()=>[e];c.dispatchEvent(e)}}}"""
 
@@ -66,7 +66,8 @@ class Game:
         s.pw = sync_playwright().start()
         s.b = s.pw.chromium.launch(executable_path=str(BROWSER), args=FLAGS)
         s.p = s.b.new_page(viewport={"width": 640, "height": 360}, device_scale_factor=0.5)
-        s.p.on("pageerror", lambda e: print("ERR", str(e)[:200]))
+        s.p.on("pageerror", lambda e: print("ERR", str(e)[:200], flush=True))
+        s.p.on("console", lambda m: "ERROR" in m.text and print("ERR", m.text[:600], flush=True))
         s.p.add_init_script("(" + CLOCK.replace("FPS_", str(FPS)) + ")()")
         s.p.goto(serve(WORK / build))
         s.out = WORK / out

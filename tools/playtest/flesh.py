@@ -5,6 +5,9 @@ python3 tools/playtest/flesh.py OUT.mp4 [--sheet enemies/risen_34.png] [--row 0]
 Columns are how broken the picture is, 0 to 1; the first row stands still, the second writhes. The
 infection spreads from left to right. Prints what the shader compiler has to say. `render` draws any
 other list of frames.
+
+It samples the sheet the way the game does, on purpose: a shader that does so inside a branch is refused
+by the browser, and the game then quits as soon as a map loads. CI doesn't see that.
 """
 
 import argparse
@@ -26,9 +29,10 @@ struct Sprite{vertex_scale:vec2<f32>}
 @group(0) @binding(2) var<uniform> sprite:Sprite;
 @group(0) @binding(3) var<uniform> cut:vec4<f32>;
 @group(0) @binding(4) var sheet:texture_2d<f32>;
+@group(0) @binding(5) var nearest:sampler;
 struct VertexOutput{@builtin(position) position:vec4<f32>,@location(0) uv:vec2<f32>,@location(1) @interpolate(flat) instance_index:u32}
 @vertex fn vs(@builtin(vertex_index) i:u32)->VertexOutput{let p=vec2(f32((i<<1u)&2u),f32(i&2u));return VertexOutput(vec4(p.x*2.-1.,1.-p.y*2.,0.,1.),p,0u);}
-fn sample_sprite_texture(uv:vec2<f32>,i:u32)->vec4<f32>{let at=vec2<i32>(floor(uv*96.));return textureLoad(sheet,vec2<i32>(cut.xy)+clamp(at,vec2(0),vec2(95)),0);}
+fn sample_sprite_texture(uv:vec2<f32>,i:u32)->vec4<f32>{return textureSample(sheet,nearest,(cut.xy+clamp(uv*96.,vec2(.5),vec2(95.5)))/vec2<f32>(textureDimensions(sheet)));}
 fn get_final_color(c:vec4<f32>,i:u32)->vec4<f32>{return vec4(select(GROUND,c.rgb,c.a>.5),1.);}
 """
 DRAW = """async([src,sheets,draws,W,H,cols])=>{const ad=await navigator.gpu.requestAdapter();const d=await ad.requestDevice();const errs=[];d.addEventListener('uncapturederror',e=>errs.push(e.error.message));
@@ -37,9 +41,9 @@ const tex=[];for(const [w,h,b] of sheets){const a=Uint8Array.from(atob(b),c=>c.c
 const out=d.createTexture({size:[W,H],format:'rgba8unorm-srgb',usage:17});
 const pl=await d.createRenderPipelineAsync({layout:'auto',vertex:{module:m,entryPoint:'vs'},fragment:{module:m,entryPoint:'fragment',targets:[{format:'rgba8unorm-srgb'}]}});
 const buf=(a,n)=>{const b=d.createBuffer({size:n||a.length*4,usage:72});d.queue.writeBuffer(b,0,new Float32Array(a));return b};
-const sp=buf([96,96,0,0]);const bpr=Math.ceil(W*4/256)*256;const res=[];
+const sp=buf([96,96,0,0]);const near=d.createSampler();const bpr=Math.ceil(W*4/256)*256;const res=[];
 for(const frame of draws){const rb=d.createBuffer({size:bpr*H,usage:9});const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:out.createView(),loadOp:'clear',storeOp:'store',clearValue:[GR]}]});p.setPipeline(pl);
-frame.forEach(([s,x,y,time,look],k)=>{const bg=d.createBindGroup({layout:pl.getBindGroupLayout(0),entries:[{binding:20,resource:{buffer:buf(look)}},{binding:1,resource:{buffer:buf([time,0,0,0])}},{binding:2,resource:{buffer:sp}},{binding:3,resource:{buffer:buf([x,y,0,0])}},{binding:4,resource:tex[s]}]});
+frame.forEach(([s,x,y,time,look],k)=>{const bg=d.createBindGroup({layout:pl.getBindGroupLayout(0),entries:[{binding:20,resource:{buffer:buf(look)}},{binding:1,resource:{buffer:buf([time,0,0,0])}},{binding:2,resource:{buffer:sp}},{binding:3,resource:{buffer:buf([x,y,0,0])}},{binding:4,resource:tex[s]},{binding:5,resource:near}]});
 p.setViewport((k%cols)*96,Math.floor(k/cols)*96,96,96,0,1);p.setBindGroup(0,bg);p.draw(3)});
 p.end();e.copyTextureToBuffer({texture:out},{buffer:rb,bytesPerRow:bpr},[W,H]);d.queue.submit([e.finish()]);await rb.mapAsync(1);const a=new Uint8Array(rb.getMappedRange());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));res.push(btoa(s));rb.destroy()}
 return [errs,res,bpr]}""".replace("GR", ",".join(map(str, GROUND)) + ",1")

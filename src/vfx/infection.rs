@@ -1,8 +1,10 @@
-//! What the infection does to the picture of a body: it writhes, bright veins spread in it, and it
-//! breaks up like a damaged file. `flesh.wesl` draws it, `flesh.rs` hands it over; how bad it is at
-//! any moment is decided here. It also sheds bits of itself.
+//! What the infection does to the picture of a body: it writhes, rows of its pixels slip out of
+//! place like in a damaged file, and a few bright specks flicker on it. `flesh.wesl` draws it,
+//! `flesh.rs` hands it over; how bad it is at any moment is decided here. It also sheds bits of
+//! itself.
 //!
 //! Its purple and green are the only colors outside the 81, so that nothing else looks like it.
+//! They are for single specks, never for lines, areas or smears.
 
 use bevy::prelude::*;
 
@@ -13,8 +15,6 @@ use crate::prelude::*;
 
 pub(super) const PURPLE: Color = Color::srgb_u32(0xB6_24FF);
 pub(super) const GREEN: Color = Color::srgb_u32(0x3C_FF5C);
-pub(super) const DEEP_PURPLE: Color = Color::srgb_u32(0x6A_0FB4);
-pub(super) const ACID: Color = Color::srgb_u32(0xB6_FF3C);
 
 /// How it shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -23,7 +23,7 @@ pub(super) struct Symptoms {
     pub broken: f32,
     /// How far the body winds, in pixels.
     pub writhing: f32,
-    /// How far the veins have spread, from 0 to 1.
+    /// How many specks there are, from 0 to 1.
     pub spread: f32,
 }
 
@@ -86,7 +86,7 @@ impl Symptoms {
                     spread: 1.0,
                 };
             } else if wound_up < 1.0 {
-                symptoms.broken = symptoms.broken.max(0.2 + 0.4 * wound_up);
+                symptoms.broken = symptoms.broken.max(0.3 + 0.45 * wound_up);
                 symptoms.writhing = 2.0 + 2.5 * wound_up;
             }
         }
@@ -112,9 +112,9 @@ impl Symptoms {
 /// Bits that come off a Risen: they hang, flicker and are gone.
 static BIT: Burst = Burst {
     count: 1,
-    shapes: &[Shape::Chip, Shape::Clod, Shape::Dot],
-    colors: &[PURPLE, GREEN, PURPLE, DEEP_PURPLE],
-    seconds: Interval::new(0.25, 0.7),
+    shapes: &[Shape::Dot],
+    colors: &[PURPLE, GREEN, PURPLE],
+    seconds: Interval::new(0.15, 0.45),
     speed: Interval::new(0.0, 14.0),
     rise: Interval::new(0.0, 26.0),
     height: Interval::new(4.0, 40.0),
@@ -122,7 +122,7 @@ static BIT: Burst = Burst {
     ..Burst::NONE
 };
 /// How many of them a second.
-const BITS: f32 = 7.0;
+const BITS: f32 = 2.5;
 
 pub(super) fn shed(
     time: Res<Time>,
