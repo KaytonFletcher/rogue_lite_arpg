@@ -30,8 +30,26 @@ def frames(seconds):
     return round(seconds * FPS)
 
 
+class Watched(Game):
+    """Notes where the knight is on every frame, for the camera of the finished clip."""
+
+    def __init__(self, build, out):
+        super().__init__(build, out)
+        self.path = []
+
+    def step(self, save=True):
+        image = super().step(save)
+        if save:
+            place, score = reticle(image)
+            last = self.path[-1] if self.path else [320, 180]
+            here = (place - self.aim).round(1).tolist()
+            is_near = np.hypot(*np.subtract(here, last)) < 40 or not self.path
+            self.path.append(here if score < 1500 and is_near else last)
+        return image
+
+
 def begin(build, out, look):
-    game = Game(build, out)
+    game = Watched(build, out)
     game.play()
     for _ in range(look):
         game.p.keyboard.down("l")
@@ -143,8 +161,9 @@ def fight(args, side):
 
 
 def finish(game, marks):
+    marks["path"] = game.path
     (game.out / "marks.json").write_text(json.dumps(marks))
-    print(game.out.name, marks, flush=True)
+    print(game.out.name, {k: v for k, v in marks.items() if k != "path"}, flush=True)
     game.b.close()
     game.pw.stop()
 
