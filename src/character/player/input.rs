@@ -4,7 +4,7 @@ use bevy_enhanced_input::prelude::*;
 
 use super::dodge::DodgeInput;
 use super::interact::PlayerInteractionInput;
-use crate::prelude::{Cooldown, *};
+use crate::prelude::*;
 use crate::tuning::ATTACK_BUFFER_SECONDS;
 
 pub(super) fn plugin(app: &mut App) {
@@ -201,7 +201,8 @@ pub(super) fn end_swing_for_the_next(
     time: Res<Time<Virtual>>,
     mut commands: Commands,
     players: Query<&Swing, (With<BufferedAttack>, Without<Dodge>)>,
-    weapons: Query<&Cooldown>,
+    // The input crate has a cooldown of its own.
+    weapons: Query<&crate::prelude::Cooldown>,
 ) {
     let now = time.elapsed_secs();
     for swing in &players {
