@@ -14,6 +14,7 @@ from palette import c
 SIZE, FRAMES = 96, 6
 WHITE, INK = c("steel", 5), c("steel", 0)
 RED, DEEP = c("blood", 3), c("blood", 1)
+PALE, GOLD = c("gold", 5), c("gold", 4)
 LOOKS = ["penitent", "ribbon", "headsman"]
 
 
@@ -56,24 +57,24 @@ SPIKES = [(0, 1.0), (52, 0.62), (100, 0.8), (150, 0.5), (196, 0.62), (247, 0.8),
 
 
 def ribbon(turn, other_way, heavy, frame):
-    """A burst with a dark outline: struck, not cut."""
-    reach = (30 if heavy else 23) * (0.62, 1.0, 1.08, 1.16, 1.2, 0)[frame]
+    """A burst with a dark outline: struck, not cut. Pale yellow, or it would be lost on the steel."""
+    reach = (27 if heavy else 20) * (0.62, 1.0, 1.08, 1.16, 1.2, 0)[frame]
     if frame == 5:
         return np.zeros((SIZE, SIZE, 4), np.uint8)
     out = np.zeros((SIZE, SIZE), bool)
     for off, long in SPIKES:
         a = turn + math.radians(-off if other_way else off)
         far = reach * long
-        inner = (0, 0, 0.42, 0.68, 0.84)[frame] * far
+        inner = (0, 0, 0.5, 0.7, 0.84)[frame] * far
         middle = (far + inner) / 2
-        wide = (4.2, 4.6, 2.6, 1.6, 0.9)[frame]
+        wide = (3.8, 4.0, 2.4, 1.5, 0.9)[frame]
         if frame < 2:
             # Widest at the heart.
             out |= lens(a, far, wide, -0.25, 1.0)
         else:
             out |= lens(a, (far - inner) / 2, wide, middle=(math.cos(a) * middle,
                                                             math.sin(a) * middle))
-    return rimmed(out, WHITE, INK if frame < 3 else None)
+    return rimmed(out, PALE if frame < 3 else GOLD, INK if frame < 3 else None)
 
 
 def headsman(turn, other_way, heavy, frame):

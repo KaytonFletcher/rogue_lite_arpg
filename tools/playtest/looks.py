@@ -12,13 +12,16 @@ import json
 import subprocess
 import sys
 
-from game import FPS, REPO, Game, health
+import numpy as np
 
-# Where the warrior comes from, and which way that is on screen.
+from bot import keys, navy_at
+from game import FPS, REPO, Game, health, navy, reticle
+
+# The tile the warrior starts on, counted up from the lower edge, and which way that is on screen.
 SIDES = {
-    "south": ("(16,15)", (0, 60)),
+    "south": ("(16,7)", (0, 60)),
     "east": ("(20,11)", (60, 0)),
-    "north": ("(16,7)", (0, -60)),
+    "north": ("(16,15)", (0, -60)),
     "west": ("(12,11)", (-60, 0)),
 }
 
@@ -61,21 +64,80 @@ def air(args):
     finish(game, marks)
 
 
+def foe(game):
+    """Where the nearest warrior is, from the knight, who stands in the middle of the picture."""
+    place, score = reticle(game.im)
+    me = place - game.aim if score < 1500 else np.array([320.0, 180.0])
+    for place in navy_at(game.im, me):
+        if np.hypot(*(place - me)) < 170 and is_standing(game.im, place):
+            return place - me
+    return None
+
+
+def is_standing(image, place):
+    """Whether the blue at `place` is taller than wide, as on anyone alive."""
+    x, y = place.astype(int)
+    left, top = max(x - 30, 0), max(y - 30, 0)
+    ys, xs = np.nonzero(navy(image[top : y + 30, left : x + 30]))
+    return len(ys) > 0 and xs.std() < ys.std() * 1.25
+
+
 def fight(args, side):
+    """Walks up to the warrior and wakes him with a blow, steps back and stands still for one of his,
+    then cuts him down."""
     _, aim = SIDES[side]
     game = begin(f"arena_{side}", f"{args.out}_{side}", args.look)
     game.aim_at(aim)
+    for _ in range(3):
+        game.step()
     marks = {"start": game.n}
     full = health(game.im)
-    for _ in range(frames(5)):
-        game.step()
-        if health(game.im) < full - 3:
-            marks["taken"] = game.n
+    stage, wait, click, gone, away = "wake", 0, 0, 0, None
+    while game.n < frames(14):
+        seen = foe(game)
+        gone = 0 if seen is not None else gone + 1
+        # A flash or blood can hide him for a moment.
+        away = seen if seen is not None or gone > frames(0.35) else away
+        far = np.hypot(*away) if away is not None else 999
+        walk = ()
+        if stage == "done":
+            wait -= 1
+            if wait <= 0:
+                break
+        elif stage == "back":
+            # Room for him to come at the knight and swing: pressed together he only shoves.
+            game.aim_at(away / max(far, 1) * 60 if away is not None else aim)
+            walk = keys(-np.array(aim)) if game.n > marks["first"] + frames(0.5) else ()
+            if far > 66 or game.n > marks["first"] + frames(1.6):
+                stage, wait = "stand", frames(4)
+        elif far < 160:
+            game.aim_at(away / max(far, 1) * 60)
+            if far > (44 if stage != "stand" else 90):
+                walk = keys(away)
+            elif stage == "wake" and click <= 0:
+                click, stage = frames(0.5), "back"
+                marks["first"] = game.n
+            elif stage == "answer" and click <= 0:
+                click = frames(0.4)
+        elif stage == "wake":
+            walk = keys(np.array(aim))
+        elif stage == "answer":
+            stage, wait = "done", frames(0.4)
+        if "answer" in marks and game.n > marks["answer"] + frames(6):
             break
-    for _ in range(frames(0.45)):
+        if stage == "stand":
+            wait -= 1
+            if health(game.im) < full - 3:
+                marks.setdefault("taken", game.n)
+                wait = min(wait, frames(0.45))
+                full = 0
+            if wait <= 0:
+                stage = "answer"
+                marks["answer"] = game.n
+        click -= 1
+        game.hold(walk)
+        game.mouse(click > frames(0.4) - 4 and stage == "answer" or click > frames(0.5) - 4)
         game.step()
-    marks["answer"] = game.n
-    combo(game, 6, 0.8)
     marks["end"] = game.n
     finish(game, marks)
 

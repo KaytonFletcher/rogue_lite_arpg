@@ -291,6 +291,10 @@ struct LookRows {
     first_row: usize,
 }
 
+/// Depth behind the swinger that is also behind anyone in his reach: they sort by their height on the
+/// map, all of which is one deep.
+const BEHIND_THE_STRUCK: f32 = -0.07;
+
 /// Columns of a look's sheet of smears: one for every frame of the attack.
 const LOOK_COLUMNS: usize = 10;
 
@@ -825,7 +829,12 @@ fn show_swing_effects(
                 ZLayer::AboveSprite
             }
         };
-        transform.translation = swing.sprite_offset().extend(layer.z());
+        // In the other looks whoever is struck shows in front of the smear. Facing down he does anyway.
+        let depth = match (swing.look, swing.facing) {
+            (SwordLook::Crescent, _) | (_, FacingDirection::Down) => layer.z(),
+            _ => BEHIND_THE_STRUCK,
+        };
+        transform.translation = swing.sprite_offset().extend(depth);
         visibility.set_if_neq(Visibility::Inherited);
     }
 }
