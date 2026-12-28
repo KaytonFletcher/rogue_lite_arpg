@@ -24,6 +24,12 @@ PAL = {name: [rgb(h) for h in ramp.split()] for name, ramp in RAMPS.items()}
 ALL = [c for ramp in PAL.values() for c in ramp]
 assert len(ALL) == 81, "style guide palette has 81 colours"
 
+# The infection's: purple and green, bright and deep. Loud on purpose, so that it looks like nothing
+# else in the world. Only what is infected may use them, and they are not among the 81. The shader
+# src/vfx/flesh.wesl has the same.
+INFECTION = [rgb(h) for h in "b624ff 3cff5c 6a0fb4 b6ff3c".split()]
+
+
 def c(name, step):
     """Colour `step` of ramp `name`."""
     return PAL[name][step]

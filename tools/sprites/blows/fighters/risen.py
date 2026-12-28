@@ -3,7 +3,7 @@ goes with the arm that held it."""
 import functools
 
 from kit import Blow, Drawn, Fighter, clear, empty, fill, tube
-from palette import c
+from palette import INFECTION
 from pixels import colours, crumbs, outline
 from source import drawn_frames
 from sword import Sword
@@ -65,18 +65,26 @@ def stand(facing):
     return Drawn(px, px, None, 0)
 
 
-# Up at once, then it shakes there, and he follows it through to the end.
+# He hunches, throws himself back, is wrenched forward and back again, and hangs there with an arm that
+# has grown too long, before all of him goes into the cut. Between frames src/vfx/flesh.wesl makes him
+# writhe.
 CUT = {
-    "east": [("rest", 238, 250, -8), ("up", 118, 142), ("up", 112, 134), ("up", 120, 148),
+    "east": [("low", 226, 242), ("up", 112, 140), ("rest", 62, 92), ("up", 118, 150),
+             ("up", 84, 112), ("up", 106, 136),
              ("lunge", 0, 4), ("lunge", -40, -34), ("lunge", -66, -58), ("low", -72, -62)],
-    "south": [("rest", 222, 212, 8), ("up", 150, 128), ("up", 146, 120), ("up", 154, 134),
+    "south": [("low", 236, 222), ("up", 140, 112), ("rest", 206, 178), ("up", 122, 94),
+              ("up", 168, 142), ("up", 140, 112),
               ("lunge", 292, 290), ("lunge", 306, 330), ("lunge", 318, 350), ("low", 312, 338)],
-    "north": [("rest", -42, -32, -8), ("up", 30, 54), ("up", 34, 62), ("up", 26, 48),
+    "north": [("low", -56, -42), ("up", 40, 68), ("rest", -26, 2), ("up", 58, 86),
+              ("up", 12, 38), ("up", 40, 68),
               ("lunge", 78, 90), ("lunge", 150, 160), ("lunge", 196, 186), ("low", 204, 196)],
 }
-CUT["west"] = [*CUT["east"][:6], ("lunge", -60, -52), ("low", -52, -44)]
+CUT["west"] = [*CUT["east"][:8], ("lunge", -60, -52), ("low", -52, -44)]
+LEAN = (7, -8, 9, -7, 4, -9, 8, 9, 5, 0)
+LONG = (1.0, 1.15, 1.35, 1.2, 1.35, 1.3, 1.5, 1.4, 1.2, 1.0)
 
 FIGHTER = Fighter(
     name="risen", string="RISEN_SWORD", sword=SWORD, torso=torso, arm=arm, stand=stand,
-    tint=(c("rust", 5), c("rust", 4), c("rust", 3)), glint=0,
-    blows={"cut": Blow("across", "RISEN_BLOW", 4, (4, 5), CUT, reach=44, width=21)})
+    tint=(INFECTION[0], INFECTION[1], INFECTION[0]), glint=0,
+    blows={"cut": Blow("across", "RISEN_BLOW", 6, (6, 7), CUT, reach=46, width=23, lean=LEAN,
+                       long=LONG)})

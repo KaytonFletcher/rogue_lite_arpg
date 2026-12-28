@@ -27,7 +27,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
-from palette import ALL, SETS, set_colours  # noqa: E402
+from palette import ALL, INFECTION, SETS, set_colours  # noqa: E402
 
 PALETTE = {tuple(colour) for colour in ALL}
 
@@ -37,6 +37,8 @@ def palette_for(path):
     folder, parent = os.path.split(os.path.dirname(os.path.abspath(path)))[::-1]
     if os.path.basename(parent) == "ground" and folder in SETS:
         return {tuple(colour) for colour in set_colours(folder)}
+    if os.path.basename(path) == "swings.png":      # the Risen's blows
+        return PALETTE | {tuple(colour) for colour in INFECTION}
     return PALETTE
 
 

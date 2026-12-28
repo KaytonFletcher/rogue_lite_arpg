@@ -50,19 +50,22 @@ const FRANTIC_FROM: f32 = 0.8;
 const HELD_FROM: f32 = 0.97;
 /// Shares at which it twitches before that, and seconds that takes.
 const TWITCHES: [f32; 3] = [0.2, 0.31, 0.42];
-const TWITCH_SECONDS: f32 = 0.1;
+const TWITCH_SECONDS: f32 = 0.16;
 /// Where the picture jumps to, in art pixels, and seconds for each.
 const SWAY: [Vec2; 4] = [Vec2::ZERO, Vec2::X, Vec2::ZERO, Vec2::NEG_X];
 const SWAY_SECONDS: f32 = 0.13;
 const RATTLE: [Vec2; 6] = [
-    Vec2::new(1.0, 0.0),
-    Vec2::new(-1.0, 1.0),
     Vec2::new(2.0, 0.0),
+    Vec2::new(-2.0, 3.0),
+    Vec2::new(3.0, 1.0),
     Vec2::new(-1.0, 0.0),
-    Vec2::new(1.0, 1.0),
-    Vec2::new(-2.0, 0.0),
+    Vec2::new(1.0, 4.0),
+    Vec2::new(-3.0, 0.0),
 ];
 const RATTLE_SECONDS: f32 = 0.04;
+/// Shares of its time at which the infection starts to show, and has spread all over.
+const SHOWS_FROM: f32 = 0.08;
+const SPREAD_BY: f32 = 0.85;
 /// Seconds from one mote to the next that rises off it.
 const STIRRING_MOTES: f32 = 0.1;
 const FRANTIC_MOTES: f32 = 0.02;
@@ -91,24 +94,47 @@ impl Remains {
         self.age += delta_secs;
     }
 
+    fn is_twitching(&self) -> bool {
+        self.unrest() == Unrest::Twitching
+            && TWITCHES.iter().any(|share| {
+                let since = self.age - share * REMAINS_RISE_SECONDS;
+                (0.0..TWITCH_SECONDS).contains(&since)
+            })
+    }
+
+    /// How far the infection has spread in it, from 0 to 1.
+    pub fn infection(&self) -> f32 {
+        ((self.fraction() - SHOWS_FROM) / (SPREAD_BY - SHOWS_FROM)).clamp(0.0, 1.0)
+    }
+
+    /// How broken it looks, from 0 to 1. In the last quiet moment only the veins are left.
+    pub fn distortion(&self) -> f32 {
+        match self.unrest() {
+            Unrest::Twitching if self.is_twitching() => 0.6,
+            Unrest::Twitching | Unrest::Held => 0.0,
+            Unrest::Stirring => 0.2,
+            Unrest::Frantic => 0.65,
+        }
+    }
+
+    /// How far it winds where it lies, in pixels.
+    pub fn writhing(&self) -> f32 {
+        match self.unrest() {
+            Unrest::Twitching if self.is_twitching() => 3.0,
+            Unrest::Twitching | Unrest::Held => 0.0,
+            Unrest::Stirring => 1.6,
+            Unrest::Frantic => 3.6,
+        }
+    }
+
     /// How far its picture is off where it lies, in whole pixels.
     pub(in crate::character) fn jerk(&self) -> Vec2 {
         let step = |seconds: f32| (self.age / seconds) as usize;
         match self.unrest() {
-            Unrest::Twitching => {
-                let is_twitching = TWITCHES.iter().any(|share| {
-                    let since = self.age - share * REMAINS_RISE_SECONDS;
-                    (0.0..TWITCH_SECONDS).contains(&since)
-                });
-                if is_twitching {
-                    Vec2::new(1.0, 1.0)
-                } else {
-                    Vec2::ZERO
-                }
-            }
+            Unrest::Twitching if self.is_twitching() => Vec2::new(1.0, 2.0),
             Unrest::Stirring => SWAY[step(SWAY_SECONDS) % SWAY.len()],
             Unrest::Frantic => RATTLE[step(RATTLE_SECONDS) % RATTLE.len()],
-            Unrest::Held => Vec2::ZERO,
+            Unrest::Twitching | Unrest::Held => Vec2::ZERO,
         }
     }
 

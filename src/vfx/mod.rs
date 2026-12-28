@@ -10,6 +10,7 @@
 //! water, ash, petals, smoke, critters (world/map) ─▶ Specks::draw ────────────────┘
 //! DamageDealt, Healed ─▶ numbers.rs    drops ─▶ toss.rs
 //! DamageDealt, Health ─▶ flesh.rs (wounds and recoil on the sprite), star.rs, red_edge.rs
+//! Remains, Rising, Swing of a Risen ─▶ infection.rs ─▶ flesh.rs (glitches)
 //! ```
 //!
 //! Nothing here changes what the rules do. Colors come from the 81 of `tools/art/palette.py`.
@@ -18,6 +19,7 @@ mod blood;
 mod blows;
 mod dust;
 mod flesh;
+mod infection;
 mod numbers;
 mod particles;
 mod red_edge;
@@ -58,6 +60,7 @@ pub(super) fn plugin(app: &mut App) {
                 blood::spill_from_the_fallen,
                 blood::drip,
                 remains::stir,
+                infection::shed,
                 spells::dress_spells,
                 particles::run_emitters,
                 numbers::show_numbers,

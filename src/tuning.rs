@@ -180,22 +180,28 @@ const WARRIOR_CHOP: SwingSpec = SwingSpec {
     ends_in_ground: true,
 };
 
-/// The Risen's heavy swing: 0.44 s of shaking wind-up, one damaging slot, then 0.33 s in which it
-/// can only drag the blade back. It never cancels.
+/// The Risen's heavy swing. For 0.95 s he writhes and is flung about, his sword up from the second
+/// frame on, and hangs there for the last of them; then all of him goes into one cut that carries
+/// him forward, and for half a second he can only drag the blade back. Nothing stops it.
 pub static RISEN_SWORD: [SwingSpec; 1] = [RISEN_BLOW];
 
 const RISEN_BLOW: SwingSpec = SwingSpec {
-    frames: &[0.11; 8],
+    frames: &[0.16, 0.14, 0.13, 0.15, 0.11, 0.26, 0.07, 0.07, 0.2, 0.24],
     commit: 0,
-    strike: [(4, 4); 4],
-    move_cancel: 8,
-    chain: 8,
+    strike: [(6, 6); 4],
+    move_cancel: 10,
+    chain: 10,
     row_grace: 0.0,
-    reach: 38.0,
+    reach: 40.0,
     half_angle: 65.0,
-    engage_distance: 40.0,
+    engage_distance: 44.0,
     move_scale: 0.0,
-    lunge: Lunge::NONE,
+    lunge: Lunge {
+        distance: [14.0; 4],
+        frames: (6, 7),
+        along_aim: false,
+        held_back_until: None,
+    },
     damage: Damage::Range {
         amount: Interval::new(16.0, 22.0),
     },

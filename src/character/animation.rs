@@ -426,7 +426,7 @@ impl AnimationSheet {
     pub(super) fn risen() -> Self {
         let idle = Clip::new(8, 0.15).with_opening_hold(Interval::new(0.3, 1.5));
         let walk = Clip::new(8, 0.15).with_stride(RISEN_STRIDE);
-        let mut sheet = Self::three_quarter(idle, walk, 8, &RISEN_FALL, Vec2::new(12.0, -23.0));
+        let mut sheet = Self::three_quarter(idle, walk, 10, &RISEN_FALL, Vec2::new(12.0, -23.0));
         sheet.clips[CharacterAnimationState::Rising.index()] =
             Clip::paced(&RISEN_RISE).in_rows([13, 13, 13, 14]);
         sheet.smears = Some(RISEN_SMEARS);

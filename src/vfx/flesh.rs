@@ -11,6 +11,7 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
 use super::blood::{Dripping, Filling, bleeding};
+use super::infection::{Condition, Symptoms};
 use crate::prelude::*;
 use crate::tuning::PLAYER_GORE;
 
@@ -37,6 +38,11 @@ struct Look {
     /// Where each cut is in the picture, and how far blood runs down from it; zero for a sheet
     /// without a [`places_on`].
     cuts: [Vec4; CUTS],
+    /// How broken the picture is, how many pixels the body writhes, a number that sets it apart
+    /// from others, and seconds. All zero without the infection, so that nothing changes.
+    glitch: Vec4,
+    /// How far the infection has spread.
+    infection: Vec4,
 }
 
 /// Most cuts open at once.
@@ -139,6 +145,8 @@ const OPENS: f32 = 0.55;
 const OPENS_DYING: f32 = 4.0;
 /// Steps in which it does.
 const STEPS: f32 = 40.0;
+/// How often a second a glitching body is drawn anew.
+const GLITCH_FPS: f32 = 30.0;
 
 impl Recoil {
     /// Lean, press and shudder in whole pixels; `None` once it is over.
@@ -203,12 +211,14 @@ fn show_wounds(
         Option<&Health>,
         Option<&EnemyKind>,
         Option<&Corpse>,
+        (Option<&Remains>, Option<&Swing>, Has<Rising>),
         &Sprite,
     )>,
     layouts: Res<Assets<TextureAtlasLayout>>,
     sprites: Res<SpriteAssets>,
 ) {
-    for (mut wounds, mut material, own, health, kind, corpse, sprite) in &mut fighters {
+    let clock = (time.elapsed_secs_wrapped() * GLITCH_FPS).floor() / GLITCH_FPS;
+    for (mut wounds, mut material, own, health, kind, corpse, doing, sprite) in &mut fighters {
         // The dying keep the wounds they have; the player's health is gone by then.
         let worst = if kind.is_some() { 1.0 } else { PLAYER_GORE };
         let fraction = health.map_or(0.0, |health| health.fraction().unwrap_or(1.0));
@@ -251,6 +261,25 @@ fn show_wounds(
         {
             next.look.cuts = cuts_on(places, atlas.index, wounds.seed);
         }
+        let (remains, swing, is_rising) = doing;
+        let condition = Condition {
+            kind,
+            corpse,
+            remains,
+            swing,
+            is_rising,
+            is_hurt: next.recoil.is_some(),
+        };
+        next.look.infect(
+            Symptoms::of(condition, clock, wounds.seed),
+            wounds.seed,
+            clock,
+        );
+        // The ground is where one on it writhes.
+        if let Some(trunk) = trunk {
+            next.look.wounds.z = trunk.x;
+            next.look.wounds.w = trunk.y;
+        }
         let has_changed = next.look != wounds.look;
         if next.shown.to_bits() != wounds.shown.to_bits() || next.recoil.is_some() || has_changed {
             *wounds = next;
@@ -285,7 +314,14 @@ impl Look {
             dark,
             middle,
             light,
-            cuts: default(),
+            ..default()
+        }
+    }
+
+    fn infect(&mut self, symptoms: Symptoms, seed: f32, clock: f32) {
+        if symptoms != Symptoms::default() {
+            self.glitch = Vec4::new(symptoms.broken, symptoms.writhing, seed, clock);
+            self.infection.x = symptoms.spread;
         }
     }
 }

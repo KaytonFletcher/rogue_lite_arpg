@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use super::dust::dust_colors;
+use super::infection::{ACID, GREEN, PURPLE};
 use super::particles::{Burst, Particles};
 use super::specks::Shape;
 use crate::interval::Interval;
@@ -57,6 +58,7 @@ const FIRE_LIGHT: &[Color] = &[
     Color::srgb_u32(0xF8_B872),
     Color::srgb_u32(0xE3_7845),
 ];
+const INFECTED_LIGHT: &[Color] = &[ACID, GREEN, PURPLE];
 /// The ground where a chop ends.
 static CHOPPED: Burst = Burst {
     count: 7,
@@ -121,6 +123,7 @@ pub(super) fn on_blow_landed(
     hit: On<DamageDealt>,
     mut particles: ResMut<Particles>,
     targets: Query<(&Transform, Option<&EnemyKind>)>,
+    attackers: Query<&EnemyKind>,
     ground: Ground,
 ) {
     let (Some(impact), Some(direction), Ok((transform, kind))) =
@@ -134,10 +137,11 @@ pub(super) fn on_blow_landed(
     match impact.mark {
         HitMark::Slash => particles.throw(&SPARKS, bite, height, direction),
         HitMark::WhiteOut => {
-            let light = if kind.is_some() {
-                RIVER_LIGHT
-            } else {
-                FIRE_LIGHT
+            let attacker = hit.attacker.and_then(|by| attackers.get(by).ok());
+            let light = match attacker {
+                None => RIVER_LIGHT,
+                Some(EnemyKind::Risen) => INFECTED_LIGHT,
+                Some(_) => FIRE_LIGHT,
             };
             particles.throw_colored(&PIXELS, light, bite, height, direction);
         }

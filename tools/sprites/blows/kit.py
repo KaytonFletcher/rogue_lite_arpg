@@ -42,6 +42,10 @@ class Blow:
     poses: dict
     reach: int            # radius of its smear, from the chest
     width: int            # and its thickness
+    # By frame, for a body that throws itself about: pixels its head leans the way the cut goes, and how
+    # many times as long as it should be the arm is.
+    lean: tuple = ()
+    long: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -89,14 +93,14 @@ def along(angle, length):
     return math.cos(a) * length, -math.sin(a) * length
 
 
-def joints(shoulder, upper, fore):
-    dx, dy = along(upper, BONE)
+def joints(shoulder, upper, fore, long=1.0):
+    dx, dy = along(upper, BONE * long)
     elbow = shoulder[0] + dx, shoulder[1] + dy
-    dx, dy = along(fore, BONE)
+    dx, dy = along(fore, BONE * long)
     return elbow, (round(elbow[0] + dx), round(elbow[1] + dy))
 
 
-def limbs(fighter, facing, pose):
+def limbs(fighter, facing, pose, long=1.0):
     """Shoulder, elbow, hand, and the angles of forearm and sword on screen."""
     body, upper, fore, *lag = pose
     lag = lag[0] if lag else 0
@@ -105,7 +109,7 @@ def limbs(fighter, facing, pose):
         shoulder = shoulder[0] + TURNED_IN[0], shoulder[1] + TURNED_IN[1]
     if facing == "west":
         upper, fore, lag = 180 - upper, 180 - fore, -lag
-    return (shoulder, *joints(shoulder, upper, fore), fore, fore + lag)
+    return (shoulder, *joints(shoulder, upper, fore, long), fore, fore + lag)
 
 
 def in_hand(sword):
@@ -118,11 +122,33 @@ def standing(sword, body, at, angle):
     return Drawn(held(body, sword, at, angle), body, at, angle)
 
 
-def frame(fighter, facing, pose, shown=True, sink=0):
+def leant(y, lean):
+    """How far a row of a leaning body is off its place."""
+    return round(lean * min(max((76 - y) / 42, 0), 1.4))
+
+
+def leaning(px, lean):
+    """Every row of the picture moved over, more the higher it is. The feet stay."""
+    out = np.zeros_like(px)
+    for y in range(CELL):
+        by = leant(y, lean)
+        if by >= 0:
+            out[y, by:] = px[y, :CELL - by]
+        else:
+            out[y, :by] = px[y, -by:]
+    return out
+
+
+# Which way on screen a cut goes.
+ONWARD = {"south": 1, "east": 1, "north": -1, "west": -1}
+
+
+def frame(fighter, facing, pose, shown=True, sink=0, lean=0, long=1.0):
     if pose == STAND:
         return fighter.stand(facing)
     torso = fighter.torso(facing, pose[0])[0]
-    shoulder, elbow, hand, fore, angle = limbs(fighter, facing, pose)
+    shoulder, elbow, hand, fore, angle = limbs(fighter, facing, pose, long)
+    lean *= ONWARD[facing]
     # Facing away and going left his sword arm is the far one.
     is_far = facing in ("north", "west")
     arm = fighter.arm(shoulder, elbow, hand, fore, is_far)
@@ -131,8 +157,8 @@ def frame(fighter, facing, pose, shown=True, sink=0):
     for blade in (shown, False):
         layer, at = hold(arm, hand, angle, blade)
         whole = fighter.finish(over(layer, torso) if is_far else over(torso, layer))
-        out.append(np.roll(whole, sink, 0))
-    return Drawn(*out, (at[0], at[1] + sink), angle)
+        out.append(np.roll(leaning(whole, lean) if lean else whole, sink, 0))
+    return Drawn(*out, (at[0] + leant(at[1], lean), at[1] + sink), angle)
 
 
 @functools.cache
@@ -140,7 +166,8 @@ def frames(name, blow, facing):
     """Every frame of a blow."""
     who = fighter(name)
     this = who.blows[blow]
-    return [frame(who, facing, pose, i not in this.hidden, SINK if i == this.hit else 0)
+    return [frame(who, facing, pose, i not in this.hidden, SINK if i == this.hit else 0,
+                  this.lean[i] if this.lean else 0, this.long[i] if this.long else 1.0)
             for i, pose in enumerate(this.poses[facing])]
 
 

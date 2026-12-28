@@ -1,69 +1,56 @@
-//! The dead coming back: dark motes rise off a body that stirs, and it stands up out of a burst of
-//! them.
+//! The dead coming back: bits of the infection rise off a body that stirs, and it stands up out of
+//! a burst of them.
 
 use bevy::prelude::*;
 
+use super::infection::{ACID, DEEP_PURPLE, GREEN, PURPLE};
 use super::particles::{Burst, Particles};
 use super::specks::Shape;
 use crate::interval::Interval;
 use crate::prelude::*;
 
-const GRAVE: &[Color] = &[
-    Color::srgb_u32(0x79_5E7F),
-    Color::srgb_u32(0x79_5E7F),
-    Color::srgb_u32(0x57_3D5D),
-    Color::srgb_u32(0x33_223E),
-];
-
-/// Drifts up off the body and goes out.
+/// Jumps up off the body, hangs flickering and goes out.
 static MOTE: Burst = Burst {
     count: 1,
     shapes: &[Shape::Chip, Shape::Clod, Shape::Clod, Shape::Dot],
-    colors: GRAVE,
-    seconds: Interval::new(0.7, 1.4),
+    colors: &[GREEN, PURPLE, PURPLE, GREEN, PURPLE, DEEP_PURPLE],
+    seconds: Interval::new(0.6, 1.3),
     speed: Interval::new(0.0, 9.0),
-    rise: Interval::new(22.0, 44.0),
+    rise: Interval::new(22.0, 48.0),
     height: Interval::new(3.0, 11.0),
     scatter: 21.0,
     gravity: -10.0,
     ..Burst::NONE
 };
-/// The burst he stands up in: a ring along the ground, and what shoots up.
+/// The burst he stands up in: a ring of bits along the ground, and what shoots up.
 static POP: Burst = Burst {
-    count: 30,
+    count: 44,
     shapes: &[
-        Shape::Cloud1,
-        Shape::Cloud1,
-        Shape::Cloud2,
-        Shape::Puff1,
-        Shape::Puff2,
-        Shape::Wisp1,
-        Shape::Wisp2,
+        Shape::Chip,
+        Shape::Streak,
+        Shape::Clod,
+        Shape::Clod,
+        Shape::Dot,
     ],
-    colors: &[
-        Color::srgb_u32(0x79_5E7F),
-        Color::srgb_u32(0x57_3D5D),
-        Color::srgb_u32(0x33_223E),
-        Color::srgb_u32(0x20_1A21),
-    ],
-    seconds: Interval::new(0.45, 0.8),
-    speed: Interval::new(70.0, 170.0),
-    rise: Interval::new(6.0, 26.0),
-    start: 9.0,
-    drag: 4.5,
+    colors: &[ACID, GREEN, PURPLE, PURPLE, DEEP_PURPLE],
+    seconds: Interval::new(0.3, 0.75),
+    speed: Interval::new(90.0, 300.0),
+    rise: Interval::new(0.0, 30.0),
+    start: 8.0,
+    drag: 6.0,
     ..Burst::NONE
 };
 static SHOWER: Burst = Burst {
-    count: 34,
-    seconds: Interval::new(0.5, 1.1),
+    count: 40,
+    seconds: Interval::new(0.5, 1.2),
     speed: Interval::new(8.0, 70.0),
-    rise: Interval::new(60.0, 170.0),
+    rise: Interval::new(60.0, 190.0),
     scatter: 14.0,
     gravity: 130.0,
     ..MOTE
 };
 /// The jolt of it, in art pixels, for a player nearer than this.
-const SHAKE: f32 = 2.5;
+const SHAKE: f32 = 3.5;
 const SHAKE_SECONDS: f32 = 0.2;
 const FELT_WITHIN: f32 = 180.0;
 

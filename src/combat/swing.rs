@@ -252,6 +252,12 @@ impl Swing {
         (self.spec.start_of(first)..self.spec.start_of(last + 1)).contains(&self.elapsed)
     }
 
+    /// The share of the wind-up that is over; 1 from the first frame that hurts on.
+    pub fn wound_up(&self) -> f32 {
+        let start = self.spec.start_of(self.spec.strike[self.facing.index()].0);
+        (self.elapsed / start).min(1.0)
+    }
+
     pub fn movement_may_cancel(&self) -> bool {
         self.elapsed >= self.spec.start_of(self.spec.move_cancel)
     }
@@ -466,9 +472,9 @@ mod tests {
     #[test]
     fn risen_has_a_long_tell_one_damaging_slot_and_a_punish_window() {
         let window = strike_window(&RISEN_SWORD[0], FacingDirection::Down);
-        assert_near(window.0, 0.44, "tell");
-        assert_near(window.1 - window.0, 0.11, "damaging slot");
-        assert_near(RISEN_SWORD[0].seconds() - window.1, 0.33, "punish window");
+        assert_near(window.0, 0.95, "tell");
+        assert_near(window.1 - window.0, 0.07, "damaging slot");
+        assert_near(RISEN_SWORD[0].seconds() - window.1, 0.51, "punish window");
         let mut swing = swing(&RISEN_SWORD[0], FacingDirection::Down);
         while !swing.is_over() {
             assert!(!swing.movement_may_cancel(), "a Risen drags its swing out");

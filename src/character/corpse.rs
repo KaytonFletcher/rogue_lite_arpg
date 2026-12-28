@@ -46,6 +46,11 @@ impl Corpse {
         }
     }
 
+    /// Seconds since the last blow.
+    pub fn age(&self) -> f32 {
+        self.age
+    }
+
     /// Whether the fall reaches `seconds` in this frame.
     pub fn passes(&self, seconds: f32) -> bool {
         self.previous < seconds && seconds <= self.age

@@ -56,9 +56,10 @@ def marked(image, zoom, who, blow, facing, i):
     if pose == STAND:
         return
     drop = kit.SINK if i == this.hit else 0
-    shoulder, elbow, _, _, _ = kit.limbs(who, facing, pose)
+    lean = (this.lean[i] if this.lean else 0) * kit.ONWARD[facing]
+    shoulder, elbow, *_ = kit.limbs(who, facing, pose, this.long[i] if this.long else 1.0)
     drawn = kit.frames(who.name, blow, facing)[i]
-    points = [on((x, y + drop)) for x, y in (shoulder, elbow)] + [on(drawn.at)]
+    points = [on((x + kit.leant(y, lean), y + drop)) for x, y in (shoulder, elbow)] + [on(drawn.at)]
     if i not in this.hidden:
         end = tip(who.sword, drawn.at, drawn.angle)
         points.append(tuple((v + INSET) * zoom for v in end))
