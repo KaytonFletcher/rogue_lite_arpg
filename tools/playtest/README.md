@@ -18,6 +18,10 @@ Sword blows from all four sides, at 60 frames a second (10 min), as clips that f
     python3 tools/playtest/swings_cut.py one Now now clip.mp4
     python3 tools/playtest/swings_cut.py all both.mp4 Before=old Now=now  # two builds side by side
 
+A warrior who is cut down, stands up as a Risen and fights again (10 min):
+
+    GFPS=60 python3 tools/playtest/rising.py rise
+
 Without a build, in seconds:
 
     python3 tools/sprites/blows/look.py sheet look.png knight            # every frame, and what it hits

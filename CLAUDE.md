@@ -38,10 +38,11 @@ Bevy's own source helps with shaders and rendering:
 | Which frame shows, facing | `src/character/animation.rs`, `kinematics.rs` |
 | Who attacks when, circling | `src/character/enemy/pack.rs`, `warrior.rs`, `risen.rs` |
 | Dust, sparks, the slash of a hit | `src/vfx/dust.rs`, `blows.rs`, `star.rs` |
+| A body that stirs and stands up as a Risen | `src/character/enemy/remains.rs`, `src/vfx/remains.rs`, `tools/sprites/rise.py` |
 | Blood on bodies, blood on the ground (both shaders) | `src/vfx/flesh.*`, `src/vfx/stains.*` |
 | Attacks of the fighters: poses, arm, smears; a new blow or fighter | `tools/sprites/blows/` and its README |
 | Standing, walks, the dodge | `tools/sprites/mend/` and its README |
-| The slash of a hit by an axe or a Risen | `tools/sprites/draw_impact.py` |
+| The slash of a hit by an axe | `tools/sprites/draw_impact.py` |
 | Maps | `assets/config/map_recipes.ron`, `props.ron` |
 
 Numbers and drawings must agree. `tools/sprites/blows/check.py` says where they don't, and CI runs it
@@ -53,15 +54,15 @@ Learned from his reviews. Don't undo these without asking.
 
 - Hand always on the hilt, sword in the right hand in all four directions, blade of one length.
 - Sword blows look like Drifter, which he chose of five on 2026-12-28 ("so good"): big crescents of two
-  true circles, white with a second tone inside (river green for the knight, ember for the warrior),
-  which go in shards. No other mark of the hit than the victim white for a moment and square bits of
-  light. Red cuts and ribbons he liked least.
+  true circles, white with a second tone inside (river green for the knight, ember for the warrior,
+  rust for the Risen), which go in shards. No other mark of the hit than the victim white for a moment
+  and square bits of light. Red cuts and ribbons he liked least.
 - No sword on the middle frames of a blow, only the smear. Before and after, sword and forearm in one
   line, at most a little lag, never a bent wrist; elbows that bend as elbows do.
 - The knight's row is swipe, swipe back, chop. Nothing wiggles between them. The warrior chops: that
   raised sword was the warning he read best.
 - Blows cross straight ahead of the fighter on the frame that hurts.
-- Where there are sparks (axe, Risen) they are few and pale yellow, with a small white slash.
+- Where there are sparks (axe) they are few and pale yellow, with a small white slash.
 - Blood is a shader, never a sprite sheet, and sits on the body, never on air.
 - The pace is slow for the scale of the world. The dodge makes up for it, and kicks up the ground.
 - Hitboxes forgive the player.
@@ -72,9 +73,11 @@ Learned from his reviews. Don't undo these without asking.
 
 ## Not done yet
 
-- The Risen still has his generated attack and walk in the game. A new attack for him is drafted in
-  `tools/sprites/blows/fighters/risen.py`; the owner has not said yes yet. His walk could be a
-  `gait.py` cycle with a limp.
+- Every warrior stands up again as a Risen after 8 s (`REMAINS_RISE_SECONDS`), and nothing the player
+  can do stops it. The Bible has him hold interact on the body for that ("tending", Mechanics 3).
+  Until it is in, each warrior is two fights. A Risen pays nothing the second time and stays down.
+- The Risen still has his generated walk and idle. The walk could be a `gait.py` cycle with a limp.
+- The Bible wants a rising drone while a body stirs. The game has no sound.
 - The axe, staves, shields and bare hands use an older character sheet: no 3/4 art, and the dodge
   shows a walking frame.
 - A chop still hurts as wide an arc as a swipe, though its smear is narrow. The owner knows.

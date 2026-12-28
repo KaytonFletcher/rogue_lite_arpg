@@ -47,13 +47,13 @@ def main():
                 waited = 0
             elif back > 0:
                 walk = keys(-away)
-            elif is_there and far > (30 if stage == "cut" else 42):
+            elif is_there and far > (30 if stage == "cut" else 34):
                 walk = keys(away)
             if back <= 0 and is_there and far < 46 and click <= 0:
                 clicks, click, strikes = True, frames(0.4), strikes + 1
                 # Out of his reach again after every third.
                 if stage == "fight" and strikes % 3 == 0:
-                    back, click = frames(1.5), frames(1.9)
+                    back, click = frames(1.0), frames(1.2)
         elif stage == "watch":
             walk = keys(-away) if waited < frames(0.55) else ()
             game.aim_at(away / far * 60)
