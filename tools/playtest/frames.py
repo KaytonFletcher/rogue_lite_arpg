@@ -39,7 +39,7 @@ def pictures():
     sheet = cv2.imread(str(REPO / "assets" / sheet34.OUTPUTS["knight"]), cv2.IMREAD_UNCHANGED)
     smears = cv2.imread(str(REPO / "assets/vfx/swings.png"), cv2.IMREAD_UNCHANGED)
     size, wide, blows = sheet34.CELL, smears.shape[1] // sheet34.COLUMNS, sheet34.blows("knight")
-    for state in ("idle", "walk", *blows, "dodge"):
+    for state in ("idle", "walk", *blows):
         for facing in sheet34.DIRECTIONS:
             row = sheet34.row_of("knight", state, facing)
             for i in range(sheet34.COLUMNS):
