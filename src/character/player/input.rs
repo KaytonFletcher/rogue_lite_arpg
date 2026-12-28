@@ -4,8 +4,7 @@ use bevy_enhanced_input::prelude::*;
 
 use super::dodge::DodgeInput;
 use super::interact::PlayerInteractionInput;
-use crate::prelude::*;
-use crate::source::Cooldown;
+use crate::prelude::{Cooldown, *};
 use crate::tuning::ATTACK_BUFFER_SECONDS;
 
 pub(super) fn plugin(app: &mut App) {
