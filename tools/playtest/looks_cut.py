@@ -82,22 +82,24 @@ def one(args):
         shots.append((films["air"], air[side] - 6, end - 16, 1, f"Three in a row, {side}"))
     for side in SIDES:
         film, marks = films[side], films[side].marks
-        shots.append((film, marks["first"] - 12, marks["first"] + 40, 1, f"His blow, {side}"))
+        if marks["first"] != marks.get("first_answer"):
+            start = marks["first"]
+            shots.append((film, start - 12, start + 40, 1, f"Knight strikes, {side}"))
         if "taken" in marks:
-            shots.append((film, marks["taken"] - 40, marks["answer"], 1, "The warrior's blow"))
+            shots.append((film, marks["taken"] - 40, marks["answer"], 1, f"Warrior strikes from the {side}"))
         last = min(marks["end"], marks["answer"] + 190)
-        shots.append((film, marks["answer"], last, 1, f"His answer, {side}"))
+        shots.append((film, marks["answer"], last, 1, f"Knight strikes back, {side}"))
     for side in ("east", "south"):
         film, marks = films[side], films[side].marks
-        shots.append((film, marks["first"] + 2, marks["first"] + 36, 5, "His blow, slowed 5x"))
+        shots.append((film, marks["first"] + 2, marks["first"] + 36, 5, "Knight strikes, 5x slower"))
         if "taken" in marks:
-            shots.append((film, marks["taken"] - 28, marks["taken"] + 26, 5, "Theirs, slowed 5x"))
+            shots.append((film, marks["taken"] - 28, marks["taken"] + 26, 5, "Warrior strikes, 5x slower"))
     pipe = encoder(args.out)
     for film, first, end, hold, words in shots:
         for number in range(first, end):
             image = film.view(number, 320, 180, 4)
             write(image, args.name, 28, 20, 44)
-            write(image, words, 28, 76, 22, (205, 194, 184))
+            write(image, words, 28, 76, 33, (205, 194, 184))
             pipe.stdin.write(image.tobytes() * hold)
     pipe.stdin.close()
     pipe.wait()
@@ -106,9 +108,9 @@ def one(args):
 def all_of_them(args):
     runs = [entry.split("=") for entry in args.runs]
     pipe = encoder(args.out)
-    for mark, before, after, whose in (
-        ("first", 4, 44, "The knight's blow"),
-        ("taken", 32, 30, "The warrior's blow"),
+    for mark, before, after, whose, where in (
+        ("first", 4, 44, "The knight's blow", "to the"),
+        ("taken", 32, 30, "The warrior's blow", "from the"),
     ):
         for side in SIDES:
             films = [(name, Film(f"{run}_{side}")) for name, run in runs]
@@ -122,7 +124,7 @@ def all_of_them(args):
                     write(board, name, x + 12, y + 8, 33)
                 x, y = 2 + len(films) % 3 * 426, len(films) // 3 * 360
                 write(board, whose, x + 30, y + 120, 33)
-                write(board, f"{side}, slowed 3x", x + 30, y + 170, 33, (205, 194, 184))
+                write(board, f"{where} {side}, 3x slower", x + 30, y + 170, 33, (205, 194, 184))
                 pipe.stdin.write(board.tobytes() * 3)
     pipe.stdin.close()
     pipe.wait()
