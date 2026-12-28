@@ -16,6 +16,8 @@ rest is shared. No generations are needed for a new blow, nor for a new fighter 
 A pose is `(body, upper arm, forearm[, lag])`. Angles are degrees on screen, counterclockwise from the
 right: 0 right, 90 up, 180 left, 270 down. Going west they are those going east, turned round by the kit.
 
+A blow can also `lean` the whole body, by frame, and draw the arm `long`er than it is: the Risen does.
+
 ## Change a blow
 
 Edit its poses, then `python3 tools/sprites/blows/check.py` and `look.py sheet`. When it is right,

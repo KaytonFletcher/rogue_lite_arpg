@@ -44,6 +44,9 @@ const LEAVES_SECONDS: f32 = 1.4;
 /// Every so many seconds a Risen may have a fit, and how often he does.
 const FIT_SECONDS: f32 = 0.31;
 const FIT_CHANCE: f32 = 0.3;
+/// Share of the wind-up after which all of it stops at once: he hangs there sharp and still, only
+/// the veins glowing, and then it comes.
+const GOES_STILL: f32 = 0.72;
 
 impl Symptoms {
     /// Those of a body in `condition` at `clock` seconds. `seed` sets one apart from the next.
@@ -75,6 +78,13 @@ impl Symptoms {
             if swing.is_cutting() {
                 symptoms.broken = 0.9;
                 symptoms.writhing = 0.0;
+            } else if (GOES_STILL..1.0).contains(&wound_up) {
+                // The same warning as that of a body about to stand up.
+                symptoms = Self {
+                    broken: 0.0,
+                    writhing: 0.0,
+                    spread: 1.0,
+                };
             } else if wound_up < 1.0 {
                 symptoms.broken = symptoms.broken.max(0.2 + 0.4 * wound_up);
                 symptoms.writhing = 2.0 + 2.5 * wound_up;
@@ -130,6 +140,15 @@ pub(super) fn shed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tuning::RISEN_SWORD;
+
+    #[test]
+    fn he_goes_still_on_the_last_frame_before_the_blow() {
+        let [blow] = &RISEN_SWORD;
+        let (hits, _) = blow.strike[0];
+        let last = blow.start_of(hits - 1) / blow.start_of(hits);
+        assert!((GOES_STILL - last).abs() < 0.03, "{last}");
+    }
 
     #[test]
     fn only_the_dead_are_infected() {

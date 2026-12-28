@@ -27,6 +27,7 @@ Without a build, in seconds:
     python3 tools/sprites/blows/look.py sheet look.png knight            # every frame, and what it hits
     python3 tools/sprites/blows/look.py film look.mp4 knight             # the same in motion
     python3 tools/playtest/stains.py stains.png         # compiles and shows the blood shader
+    python3 tools/playtest/flesh.py flesh.mp4           # the shader on bodies: the infection's glitches
 
 `game.py` drives the browser, `bot.py` sees and fights. Everything lands in `.playtest/`, which git
 ignores.

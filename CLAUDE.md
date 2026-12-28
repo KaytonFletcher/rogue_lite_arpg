@@ -39,6 +39,7 @@ Bevy's own source helps with shaders and rendering:
 | Who attacks when, circling | `src/character/enemy/pack.rs`, `warrior.rs`, `risen.rs` |
 | Dust, sparks, the slash of a hit | `src/vfx/dust.rs`, `blows.rs`, `star.rs` |
 | A body that stirs and stands up as a Risen | `src/character/enemy/remains.rs`, `src/vfx/remains.rs`, `tools/sprites/rise.py` |
+| The infection: how bad it looks when, and the glitch itself | `src/vfx/infection.rs`, `src/vfx/flesh.wesl` |
 | Blood on bodies, blood on the ground (both shaders) | `src/vfx/flesh.*`, `src/vfx/stains.*` |
 | Attacks of the fighters: poses, arm, smears; a new blow or fighter | `tools/sprites/blows/` and its README |
 | Standing, walks, the dodge | `tools/sprites/mend/` and its README |
@@ -55,7 +56,7 @@ Learned from his reviews. Don't undo these without asking.
 - Hand always on the hilt, sword in the right hand in all four directions, blade of one length.
 - Sword blows look like Drifter, which he chose of five on 2026-12-28 ("so good"): big crescents of two
   true circles, white with a second tone inside (river green for the knight, ember for the warrior,
-  rust for the Risen), which go in shards. No other mark of the hit than the victim white for a moment
+  the infection's colors for the Risen), which go in shards. No other mark of the hit than the victim white for a moment
   and square bits of light. Red cuts and ribbons he liked least.
 - No sword on the middle frames of a blow, only the smear. Before and after, sword and forearm in one
   line, at most a little lag, never a bent wrist; elbows that bend as elbows do.
@@ -69,7 +70,11 @@ Learned from his reviews. Don't undo these without asking.
 - The healing tome looks ugly in hand: leave it out of films.
 - No PixelLab generations unless he says so: he had none left. Fix pixels with code. Of what was tried,
   posing from a 3D rig was rejected as wobbly, and walks stitched from generated frames stuttered.
-- All art keeps to the 81 colors of `tools/art/palette.py`.
+- The infection (2026-12-28, his idea): bright purple and green that belong to nothing else, and the
+  picture itself breaking up like a damaged file. On a body that will rise and on every Risen, always.
+  The Risen writhes, with movements too big and an arm too long, and winds up for almost a second.
+  Before he strikes, and before a body stands up, all of it stops dead: that is the warning.
+- All other art keeps to the 81 colors of `tools/art/palette.py`.
 
 ## Not done yet
 
