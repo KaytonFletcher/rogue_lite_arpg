@@ -51,7 +51,7 @@ class Fighter:
     sword: Sword
     torso: Callable               # (facing, body) -> (picture without the sword arm, shoulder)
     arm: Callable                 # (shoulder, elbow, hand, forearm angle, is it the far one) -> picture
-    stand: Callable               # facing -> mend's Frame of him standing
+    stand: Callable               # facing -> Drawn: the first frame of his idle, where a blow ends
     tint: tuple                   # under the white of his smears, light to dark
     glint: int                    # size of the twinkle on a raised sword
     blows: dict = field(default_factory=dict)
@@ -113,11 +113,14 @@ def in_hand(sword):
     return lambda px, hand, angle, shown: (held(px, sword, hand, angle, blade=shown), hand)
 
 
+def standing(sword, body, at, angle):
+    """For Fighter.stand, where the sword is not in the drawing already."""
+    return Drawn(held(body, sword, at, angle), body, at, angle)
+
+
 def frame(fighter, facing, pose, shown=True, sink=0):
     if pose == STAND:
-        still = fighter.stand(facing)
-        return Drawn(held(still.body, fighter.sword, still.at, still.angle), still.body, still.at,
-                     still.angle)
+        return fighter.stand(facing)
     torso = fighter.torso(facing, pose[0])[0]
     shoulder, elbow, hand, fore, angle = limbs(fighter, facing, pose)
     # Facing away and going left his sword arm is the far one.
@@ -143,6 +146,8 @@ def frames(name, blow, facing):
 
 # In the order of their rows in assets/vfx/swings.png.
 ROSTER = ["knight", "warrior"]
+# Checked and shown by look.py, but not in the game: that takes the owner's word.
+DRAFTS = ["risen"]
 
 
 @functools.cache
@@ -159,5 +164,5 @@ def empty():
     return np.zeros((CELL, CELL, 4), np.uint8)
 
 
-__all__ = ["AHEAD", "FACINGS", "ROSTER", "STAND", "Blow", "Fighter", "clear", "empty", "fighter",
-           "fill", "frames", "limbs", "tube"]
+__all__ = ["AHEAD", "DRAFTS", "FACINGS", "ROSTER", "STAND", "Blow", "Drawn", "Fighter", "clear",
+           "empty", "fighter", "fill", "frames", "limbs", "standing", "tube"]

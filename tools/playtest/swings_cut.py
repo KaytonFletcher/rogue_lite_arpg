@@ -1,9 +1,10 @@
-"""Cuts the films of looks.py into clips that follow the knight, 4 screen pixels to one of the art.
+"""Cuts the films of swings.py into clips that follow the knight, 4 screen pixels to one of the art.
 
-python3 tools/playtest/looks_cut.py one NAME RUN OUT.mp4        everything of one look
-python3 tools/playtest/looks_cut.py all OUT.mp4 NAME=RUN ...    the same moments side by side
+python3 tools/playtest/swings_cut.py one NAME RUN OUT.mp4        everything of one run
+python3 tools/playtest/swings_cut.py all OUT.mp4 NAME=RUN ...    the same moments side by side
 
-RUN is the OUT that looks.py was given. Films are at 60 frames a second.
+RUN is the OUT that swings.py was given. Films are at 60 frames a second. To compare two builds, keep the
+runs of the first.
 """
 
 import argparse

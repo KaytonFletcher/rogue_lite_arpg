@@ -182,14 +182,14 @@ def cells(name, blow, facing):
 
 
 def rows():
-    """(name, blow, facing, cells) of every row. The Risen has no file in fighters/ yet and
-    comes last."""
+    """(name, blow, facing, cells) of every row."""
     for name in ROSTER:
         for blow in kit.fighter(name).blows:
             for facing in FACINGS:
                 yield name, blow, facing, cells(name, blow, facing)
-    for facing, row in ash.rows(SIZE, COLUMNS).items():
-        yield "risen", "attack", facing, row
+    if "risen" not in ROSTER:
+        for facing, row in ash.rows(SIZE, COLUMNS).items():
+            yield "risen", "attack", facing, row
 
 
 def sheet():

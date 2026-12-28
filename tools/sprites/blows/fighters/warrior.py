@@ -5,10 +5,9 @@ import functools
 import numpy as np
 
 import warrior
-from kit import STAND, Blow, Fighter, along, clear, empty, fill, tube
+from kit import STAND, Blow, Fighter, along, clear, empty, fill, standing, tube
 from palette import c
 from pixels import colours, outline, over
-from source import Frame
 from sword import clean, drawn
 
 TUNIC, TUNIC_DARK, TUNIC_BLACK = colours("383f67 1f2646 141720")
@@ -92,7 +91,7 @@ def hold(px, hand, angle, shown):
 
 
 def stand(facing):
-    return Frame(warrior.body("idle", facing, 0), *warrior.HOLD[facing])
+    return standing(warrior.SWORD, warrior.body("idle", facing, 0), *warrior.HOLD[facing])
 
 
 CHOP = {

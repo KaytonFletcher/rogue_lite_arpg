@@ -4,10 +4,9 @@ import functools
 import numpy as np
 
 import knight
-from kit import Blow, Fighter, clear, empty, fill, tube
+from kit import Blow, Fighter, clear, empty, fill, standing, tube
 from palette import c
 from pixels import CELL, colours, crumbs, flip, outline
-from source import Frame
 
 SLEEVE = colours("cdc2b8 aea39a 8f857d")
 FAR_SLEEVE = colours("aea39a 8f857d 726862")
@@ -74,7 +73,7 @@ def arm(shoulder, elbow, hand, fore, is_far):
 
 
 def stand(facing):
-    return Frame(knight.standing(facing), *knight.HOLD[facing])
+    return standing(knight.SWORD, knight.standing(facing), *knight.HOLD[facing])
 
 
 # A string of three. Each starts in the pose the last one ended in and goes on the way a real arm

@@ -104,7 +104,9 @@ def finished(who, frames, naked=False):
     if who not in kit().ROSTER:
         return frames
     out = {key: px for key, px in frames.items() if key[0] != "attack"}
-    if naked:
+    if who not in mend.WHO:
+        pass            # standing and walking as they came
+    elif naked:
         out |= {(state, facing, i): frame.body for state in mend.WHO[who].CLIPS
                 for facing in DIRECTIONS for i, frame in enumerate(mend.clip(who, state, facing))}
     else:

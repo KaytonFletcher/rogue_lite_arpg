@@ -1,10 +1,10 @@
-"""Films one sword look: swings in the air in all four directions, then a warrior from each side, who
-strikes first and is then cut down.
+"""Films sword blows: a row of them in the air in all four directions, then a warrior from each side,
+who strikes first and is then cut down.
 
-GFPS=60 python3 tools/playtest/looks.py LOOK OUT [--only air,east]
+GFPS=60 python3 tools/playtest/swings.py OUT [--only air,east]
 
-LOOK is its number in SwordLook::ALL (src/combat/looks.rs), 0 for the one it starts with. Each part lands in
-.playtest/OUT_<part>, with marks.json: the frames at which a blow was dealt and taken.
+Each part lands in .playtest/OUT_<part>, with marks.json: the frames at which a blow was dealt and
+taken, and where the knight is. swings_cut.py makes clips of them, frames.py checks the air one.
 """
 
 import argparse
@@ -49,14 +49,9 @@ class Watched(Game):
         return image
 
 
-def begin(build, out, look):
+def begin(build, out):
     game = Watched(build, out)
     game.play()
-    for _ in range(look):
-        game.p.keyboard.down("l")
-        game.step()
-        game.p.keyboard.up("l")
-        game.step()
     return game
 
 
@@ -71,7 +66,7 @@ def combo(game, blows, pause=0.0):
 
 
 def air(args):
-    game = begin("arena_air", f"{args.out}_air", args.look)
+    game = begin("arena_air", f"{args.out}_air")
     marks = {}
     for side, (_, aim) in SIDES.items():
         game.aim_at(aim)
@@ -105,7 +100,7 @@ def fight(args, side):
     """Wakes the warrior with a blow, or draws him to one side, stands still for one of his, then cuts
     him down."""
     _, aim = SIDES[side]
-    game = begin(f"arena_{side}", f"{args.out}_{side}", args.look)
+    game = begin(f"arena_{side}", f"{args.out}_{side}")
     game.aim_at(aim)
     for _ in range(3):
         game.step()
@@ -191,7 +186,6 @@ def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("look", type=int)
     parser.add_argument("out")
     parser.add_argument("--only", default="air,south,east,north,west")
     args = parser.parse_args()

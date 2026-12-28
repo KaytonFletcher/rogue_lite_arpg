@@ -11,16 +11,17 @@ deployed. This is how a cloud session sees its own changes.
     python3 tools/playtest/film.py sheet look.png run1 40 42 44 46       # look at frames, enlarged
     python3 tools/playtest/film.py cut clip.mp4 run1:40-300 run1:90-110x5 # a clip, then slow motion
 
-One sword look of `src/combat/looks.rs`, from all four sides, at 60 frames a second (10 min each):
+Sword blows from all four sides, at 60 frames a second (10 min), as clips that follow the knight:
 
-    tools/playtest/setup.sh 10
-    GFPS=60 python3 tools/playtest/looks.py 1 f1                          # Drifter, into .playtest/f1_*
-    python3 tools/playtest/looks_cut.py one Drifter f1 drifter.mp4
-    python3 tools/playtest/looks_cut.py all all.mp4 Crescent=f0 Drifter=f1
+    GFPS=60 python3 tools/playtest/swings.py now                         # into .playtest/now_*
+    python3 tools/playtest/frames.py now_air                             # does he blink between blows?
+    python3 tools/playtest/swings_cut.py one Now now clip.mp4
+    python3 tools/playtest/swings_cut.py all both.mp4 Before=old Now=now  # two builds side by side
 
 Without a build, in seconds:
 
-    python3 tools/playtest/hits.py .                    # do blows hurt where the smear is?
+    python3 tools/sprites/blows/look.py sheet look.png knight            # every frame, and what it hits
+    python3 tools/sprites/blows/look.py film look.mp4 knight             # the same in motion
     python3 tools/playtest/stains.py stains.png         # compiles and shows the blood shader
 
 `game.py` drives the browser, `bot.py` sees and fights. Everything lands in `.playtest/`, which git
@@ -32,6 +33,8 @@ ignores.
   as long. Give `duel` a timeout of several minutes and run `moor` in the background.
 - The bot finds warriors by matching the exact frames in `assets/enemies/warrior_34.png`. If their
   art has changed since the build, it sees no wind-ups: fetch the new build.
+- Look at every single frame between two blows. What reads as a wiggle at full speed was one frame of
+  the knight standing, 17 ms long, and no slow motion clip showed it. `frames.py` finds those.
 - Judge a pose or an effect on `film.py sheet` at 3x, frame by frame, and motion on the clip. A bot can
   tell whether a dodge works, not whether it feels good. That is for the owner.
 - `arena.py` overwrites the hub's recipe inside the wasm. If it says the recipe isn't there,

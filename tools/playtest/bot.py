@@ -24,7 +24,8 @@ def cell(sh, r, c):
     )
 
 
-RAISING = {(d, c): cell(WARRIOR, 8 + d, c) for d in range(4) for c in (0, 1)}
+# The two frames of his chop with the sword up (tools/sprites/sheet34.py has the rows).
+RAISING = {(d, c): cell(WARRIOR, 9 + d, c) for d in range(4) for c in (1, 2)}
 
 
 def sprite(im, t, lo, hi):

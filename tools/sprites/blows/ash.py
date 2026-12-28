@@ -1,5 +1,5 @@
-"""The Risen's smears, laid by hand over his generated frames: he has no file in fighters/ yet, and his
-rusted blade leaves only ash. This goes the day he gets one."""
+"""The Risen's smears as they are in the game, laid by hand over his generated frames. This file goes
+the day he moves from DRAFTS to ROSTER in kit.py."""
 
 import numpy as np
 
