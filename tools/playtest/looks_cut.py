@@ -74,31 +74,37 @@ def encoder(out):
 
 def one(args):
     films = {part: Film(f"{args.run}_{part}") for part in ["air", *SIDES]}
-    # Film, first and last frame, how often each shows, and what it says.
+    # Film, first and last frame, how often each shows, what it says, and how large.
     shots = []
     air = films["air"].marks
     ends = [air[side] for side in SIDES[1:]] + [air["end"]]
     for side, end in zip(SIDES, ends):
-        shots.append((films["air"], air[side] - 6, end - 16, 1, f"Three in a row, {side}"))
+        shots.append((films["air"], air[side] - 6, end - 16, 1, f"Three in a row, {side}", 4))
+    for side in SIDES:
+        words = f"Three in a row, {side}, 4x slower"
+        shots.append((films["air"], air[side], air[side] + 84, 4, words, 6))
     for side in SIDES:
         film, marks = films[side], films[side].marks
         if marks["first"] != marks.get("first_answer"):
             start = marks["first"]
-            shots.append((film, start - 12, start + 40, 1, f"Knight strikes, {side}"))
+            shots.append((film, start - 12, start + 40, 1, f"Knight strikes, {side}", 4))
         if "taken" in marks:
             words = f"Warrior strikes from the {side}"
-            shots.append((film, marks["taken"] - 40, marks["answer"], 1, words))
+            shots.append((film, marks["taken"] - 40, marks["answer"], 1, words, 4))
         last = min(marks["end"], marks["answer"] + 190)
-        shots.append((film, marks["answer"], last, 1, f"Knight strikes back, {side}"))
+        shots.append((film, marks["answer"], last, 1, f"Knight strikes back, {side}", 4))
     for side in ("east", "south"):
         film, marks = films[side], films[side].marks
-        shots.append((film, marks["first"] + 2, marks["first"] + 36, 5, "Knight strikes, 5x slower"))
+        shots.append((film, marks["first"] + 2, marks["first"] + 36, 5, "Knight strikes, 5x slower", 4))
         if "taken" in marks:
-            shots.append((film, marks["taken"] - 28, marks["taken"] + 26, 5, "Warrior strikes, 5x slower"))
+            shots.append((film, marks["taken"] - 28, marks["taken"] + 26, 5, "Warrior strikes, 5x slower", 4))
     pipe = encoder(args.out)
-    for film, first, end, hold, words in shots:
+    for film, first, end, hold, words, scale in shots:
         for number in range(first, end):
-            image = film.view(number, 320, 180, 4)
+            view = film.view(number, WIDE // scale // 2 * 2, HIGH // scale, scale)
+            image = np.zeros((HIGH, WIDE, 3), np.uint8)
+            left = (WIDE - view.shape[1]) // 2
+            image[:, left : left + view.shape[1]] = view
             write(image, args.name, 28, 20, 44)
             write(image, words, 28, 76, 33, (205, 194, 184))
             pipe.stdin.write(image.tobytes() * hold)
@@ -107,27 +113,24 @@ def one(args):
 
 
 def all_of_them(args):
+    """Up to three runs side by side."""
     runs = [entry.split("=") for entry in args.runs]
+    width = WIDE // len(runs) // 3 // 2 * 2
     pipe = encoder(args.out)
-    for mark, before, after, whose, where in (
-        ("first", 4, 44, "The knight's blow", "to the"),
-        ("taken", 32, 30, "The warrior's blow", "from the"),
-    ):
-        for side in SIDES:
-            films = [(name, Film(f"{run}_{side}")) for name, run in runs]
-            for step in range(-before, after):
-                board = np.full((HIGH, WIDE, 3), (20, 12, 12), np.uint8)
-                for k, (name, film) in enumerate(films):
-                    x, y = 2 + k % 3 * 426, k // 3 * 360
-                    if mark in film.marks:
-                        number = film.marks[mark] + step
-                        board[y : y + 358, x : x + 424] = film.view(number, 212, 179, 2)
-                    write(board, name, x + 12, y + 8, 33)
-                x, y = 2 + len(films) % 3 * 426, len(films) // 3 * 360
-                write(board, whose, x + 30, y + 120, 33)
-                write(board, f"{where} {side}", x + 30, y + 164, 33, (205, 194, 184))
-                write(board, "3x slower", x + 30, y + 208, 33, (143, 133, 125))
-                pipe.stdin.write(board.tobytes() * 3)
+    parts = [("air", side, 0, 84, f"Three in a row, {side}") for side in SIDES]
+    parts += [(side, "taken", -36, 34, f"The warrior, from the {side}") for side in SIDES]
+    for part, mark, first, end, words in parts:
+        films = [(name, Film(f"{run}_{part}")) for name, run in runs]
+        for step in range(first, end):
+            board = np.full((HIGH, WIDE, 3), (20, 12, 12), np.uint8)
+            for k, (name, film) in enumerate(films):
+                x = 1 + k * WIDE // len(runs)
+                if mark in film.marks:
+                    view = film.view(film.marks[mark] + step, width, HIGH // 3, 3)
+                    board[:, x : x + view.shape[1]] = view
+                write(board, name, x + 14, 16, 44)
+            write(board, f"{words}, 3x slower", 20, 660, 33, (205, 194, 184))
+            pipe.stdin.write(board.tobytes() * 3)
     pipe.stdin.close()
     pipe.wait()
 

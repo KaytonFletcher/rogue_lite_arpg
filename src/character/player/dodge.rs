@@ -13,7 +13,7 @@
 use bevy::prelude::*;
 use bevy_enhanced_input::prelude::*;
 
-use super::input::{BufferedAttack, release_buffered_attack};
+use super::input::{BufferedAttack, end_swing_for_the_next};
 use crate::character::BodyCollider;
 use crate::character::kinematics::{slipping_layers, walking_layers};
 use crate::prelude::*;
@@ -26,7 +26,7 @@ pub(super) fn plugin(app: &mut App) {
         Update,
         start_dodges
             .in_set(InGameSystems::PlayerInput)
-            .before(release_buffered_attack),
+            .before(end_swing_for_the_next),
     )
     .add_observer(on_dodge_input)
     .add_observer(on_dodge_started)

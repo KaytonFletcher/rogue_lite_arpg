@@ -3,7 +3,7 @@ strikes first and is then cut down.
 
 GFPS=60 python3 tools/playtest/looks.py LOOK OUT [--only air,east]
 
-LOOK is its number in SwordLook::ALL (src/combat/looks.rs), 0 for the plain one. Each part lands in
+LOOK is its number in SwordLook::ALL (src/combat/looks.rs), 0 for the one it starts with. Each part lands in
 .playtest/OUT_<part>, with marks.json: the frames at which a blow was dealt and taken.
 """
 

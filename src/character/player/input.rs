@@ -23,7 +23,11 @@ pub(super) fn plugin(app: &mut App) {
     )
     .add_systems(
         Update,
-        (match_player_controls_to_play, release_buffered_attack).in_set(InGameSystems::PlayerInput),
+        (
+            match_player_controls_to_play,
+            (end_swing_for_the_next, release_buffered_attack).chain(),
+        )
+            .in_set(InGameSystems::PlayerInput),
     );
 
     app.add_observer(on_player_aim).add_systems(
@@ -190,16 +194,36 @@ fn on_use_mainhand_input(
     }
 }
 
-/// Lets a [`BufferedAttack`] through as soon as the player can attack again, cutting the last of
-/// the current swing short, and drops it once it is too old.
+/// Cuts the last of a swing short for a [`BufferedAttack`], which [`release_buffered_attack`] then
+/// lets through on the same frame. A frame later the player would be seen standing in between, his
+/// sword at his side for a blink.
+pub(super) fn end_swing_for_the_next(
+    time: Res<Time<Virtual>>,
+    mut commands: Commands,
+    players: Query<&Swing, (With<BufferedAttack>, Without<Dodge>)>,
+    weapons: Query<&Cooldown>,
+) {
+    let now = time.elapsed_secs();
+    for swing in &players {
+        let is_rested = weapons
+            .get(swing.item)
+            .is_ok_and(|cooldown| cooldown.is_ready(now));
+        if swing.may_chain() && is_rested {
+            commands.trigger(StopAction { source: swing.item });
+        }
+    }
+}
+
+/// Lets a [`BufferedAttack`] through as soon as the player can attack again, and drops it once it
+/// is too old.
 pub(super) fn release_buffered_attack(
     time: Res<Time>,
     mut commands: Commands,
     mut actions: ActionCommands,
     status: ActionStatus,
-    mut players: Query<(Entity, &mut BufferedAttack, Option<&Swing>, Option<&Dodge>)>,
+    mut players: Query<(Entity, &mut BufferedAttack, Option<&Dodge>)>,
 ) {
-    for (player, mut buffered_attack, swing, dodge) in &mut players {
+    for (player, mut buffered_attack, dodge) in &mut players {
         if let Some(dodge) = dodge {
             // The press keeps until he lands, and then the swing comes straight out of the dash.
             if dodge.may_be_cut_short() {
@@ -208,9 +232,6 @@ pub(super) fn release_buffered_attack(
         } else if status.can_start(player, ActionKey::MAINHAND).is_ok() {
             actions.start(player, ActionKey::MAINHAND);
             commands.entity(player).remove::<BufferedAttack>();
-        } else if let Some(swing) = swing.filter(|swing| swing.may_chain()) {
-            // The next frame finds the hand free.
-            commands.trigger(StopAction { source: swing.item });
         } else if buffered_attack.tick(time.delta()).is_finished() {
             commands.entity(player).remove::<BufferedAttack>();
         }
