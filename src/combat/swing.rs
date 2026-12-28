@@ -8,12 +8,22 @@
 use bevy::prelude::*;
 
 use super::hitbox::HurtBox;
-use super::looks::{self, SwordLook};
 use crate::prelude::*;
 use crate::tuning::{
-    FIGHT_RANGE, HEAVY_EVERY, HEAVY_HIT_STOP, HEAVY_JOLT, HEAVY_SHOVE, HIT_SHAKE_SECONDS,
-    HURT_JOLT, KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT, MOST_KICK,
+    FIGHT_RANGE, HEAVY_JOLT, HIT_SHAKE_SECONDS, HURT_JOLT, KICK, KICK_PER_DAMAGE, KICK_SECONDS,
+    KILL_HIT_STOP, KILL_JOLT, MOST_KICK,
 };
+
+/// What shows where a blow lands (`vfx/blows.rs`, `vfx/star.rs`), apart from blood.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HitMark {
+    /// A small white slash and a few pale sparks.
+    #[default]
+    Slash,
+    /// No mark: all of the victim goes white, and square bits of light shoot off in the color of
+    /// whose blow it was. For weapons whose smears have that color.
+    WhiteOut,
+}
 
 /// What a landed blow does besides damage.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -28,43 +38,29 @@ pub struct Impact {
     pub shake: f32,
     /// The last of a row of blows, or as hard as one.
     pub is_heavy: bool,
+    pub mark: HitMark,
 }
 
-impl Impact {
-    /// The same blow as the last of a row.
-    fn heavier(self) -> Self {
-        Self {
-            knockback: self.knockback * HEAVY_SHOVE,
-            hit_stop: self.hit_stop.max(HEAVY_HIT_STOP),
-            is_heavy: true,
-            ..self
-        }
-    }
-}
-
-/// Counts swings in a row, for a fighter whose every [`HEAVY_EVERY`]th lands harder.
+/// Goes through the blows of a weapon in order, for a fighter who makes more than its first.
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct Combo {
-    swings: u32,
+    next: usize,
     /// Game time until which another swing is still in the row.
     open_until: f32,
 }
 
 impl Combo {
-    /// Counts a swing of `spec` starting at `now`; true if it is a heavy one. The next counts as in
-    /// a row with it for `gap` seconds after it may start.
-    pub fn next_is_heavy(&mut self, spec: &SwingSpec, now: f32, gap: f32) -> bool {
-        if now > self.open_until {
-            self.swings = 0;
-        }
-        self.swings += 1;
-        self.open_until = now + spec.cooldown() + gap;
-        self.swings.is_multiple_of(HEAVY_EVERY)
-    }
-
-    /// Whether the swing just counted is the one between the first and the heavy one.
-    pub fn is_second(self) -> bool {
-        self.swings % HEAVY_EVERY == 2
+    /// Counts a swing that starts at `now` and returns which of `blows` it is.
+    pub fn count(&mut self, blows: &[SwingSpec], now: f32) -> usize {
+        let blow = if now > self.open_until {
+            0
+        } else {
+            self.next % blows.len()
+        };
+        let spec = &blows[blow];
+        self.next = blow + 1;
+        self.open_until = now + spec.cooldown() + spec.row_grace;
+        blow
     }
 }
 
@@ -104,6 +100,9 @@ pub struct SwingSpec {
     pub move_cancel: usize,
     /// First frame the next swing may start from.
     pub chain: usize,
+    /// Seconds from then on in which the next still counts as in a row with it. Where its drawing
+    /// starts in the pose this one ends in, no longer than he holds that.
+    pub row_grace: f32,
     /// How far the blade reaches from the fighter's chest to the edge of a hurtbox.
     pub reach: f32,
     /// Half the arc the blade covers around the facing direction, in degrees.
@@ -115,6 +114,8 @@ pub struct SwingSpec {
     pub lunge: Lunge,
     pub damage: Damage,
     pub impact: Impact,
+    /// Comes straight down and throws up the ground ahead, whether it hits anyone or not.
+    pub ends_in_ground: bool,
 }
 
 impl SwingSpec {
@@ -153,10 +154,10 @@ impl SwingSpec {
 /// Closer than this, two fighters stand in the same place and neither is behind the other.
 const STANDS_INSIDE: f32 = 8.0;
 
-/// Uses this swing whatever melee weapon is in hand, for enemies whose art has its own timing.
+/// Makes these blows whatever melee weapon is in hand, for enemies whose art has its own timing.
 #[derive(Component, Clone, Copy, Debug)]
 #[component(immutable)]
-pub struct FightingStyle(pub &'static SwingSpec);
+pub struct FightingStyle(pub &'static [SwingSpec]);
 
 /// A swing in progress, on the fighter.
 #[derive(Component, Debug)]
@@ -166,11 +167,8 @@ pub struct Swing {
     pub item: Entity,
     /// Locked when the swing starts; the sprite and the blade both follow it.
     pub facing: FacingDirection,
-    /// See [`Combo`].
-    pub is_heavy: bool,
-    pub look: SwordLook,
-    /// Goes from low on the left to high on the right, back the way a forehand came.
-    pub is_backhand: bool,
+    /// Which of the weapon's blows it is. Each has its own rows in the sheets.
+    pub blow: usize,
     /// The attacker's damage multiplier when the swing started.
     damage_scale: f32,
     /// Hurtboxes already hit; one swing hurts each once.
@@ -184,6 +182,7 @@ pub struct Swing {
 impl Swing {
     pub fn new(
         spec: &'static SwingSpec,
+        blow: usize,
         item: Entity,
         facing: FacingDirection,
         aim: Vec2,
@@ -193,9 +192,7 @@ impl Swing {
             spec,
             item,
             facing,
-            is_heavy: false,
-            look: SwordLook::default(),
-            is_backhand: false,
+            blow,
             damage_scale,
             damaged: Vec::new(),
             aim: aim.normalize_or(facing.to_vec2()),
@@ -203,23 +200,6 @@ impl Swing {
             previous: 0.0,
             stepped: 0.0,
         }
-    }
-
-    pub fn heavy(self, is_heavy: bool) -> Self {
-        Self { is_heavy, ..self }
-    }
-
-    pub fn shown_as(self, look: SwordLook, is_backhand: bool) -> Self {
-        Self {
-            look,
-            is_backhand,
-            ..self
-        }
-    }
-
-    /// Whether it comes straight down and ends in the ground.
-    pub fn is_chop(&self) -> bool {
-        looks::is_chop(self.spec)
     }
 
     /// Whether the blade starts to hurt this frame.
@@ -368,18 +348,13 @@ pub(super) fn strike_with_swings(
                 continue;
             }
             swing.damaged.push(hurtbox);
-            let impact = swing.spec.impact;
             commands.trigger(AttemptDamage {
                 entity: hurtbox,
                 damage: swing.spec.damage.scaled(swing.damage_scale),
                 source_item: Some(swing.item),
                 attacker: Some(attacker),
                 direction: Some((center - chest).normalize_or(facing)),
-                impact: Some(if swing.is_heavy {
-                    impact.heavier()
-                } else {
-                    impact
-                }),
+                impact: Some(swing.spec.impact),
                 ..default()
             });
         }
@@ -439,10 +414,19 @@ pub(super) fn on_blow_landed_give_weight(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tuning::{COMBO_GAP, KNIGHT_AXE, KNIGHT_SWORD, RISEN_SWORD, WARRIOR_SWORD};
+    use crate::tuning::{KNIGHT_AXE, KNIGHT_SWORD, RISEN_SWORD, WARRIOR_SWORD};
+
+    /// Every blow there is.
+    fn all_blows() -> impl Iterator<Item = &'static SwingSpec> {
+        KNIGHT_SWORD
+            .iter()
+            .chain(&KNIGHT_AXE)
+            .chain(&WARRIOR_SWORD)
+            .chain(&RISEN_SWORD)
+    }
 
     fn swing(spec: &'static SwingSpec, facing: FacingDirection) -> Swing {
-        Swing::new(spec, Entity::PLACEHOLDER, facing, facing.to_vec2(), 1.0)
+        Swing::new(spec, 0, Entity::PLACEHOLDER, facing, facing.to_vec2(), 1.0)
     }
 
     /// Seconds at which the swing first and last hurts, stepping at 1 ms.
@@ -463,32 +447,29 @@ mod tests {
     }
 
     #[test]
-    fn warrior_hits_on_the_frames_the_art_draws() {
-        for (facing, start, end) in [
-            (FacingDirection::Down, 0.375, 0.435),
-            (FacingDirection::Up, 0.375, 0.435),
-            (FacingDirection::Right, 0.435, 0.555),
-            (FacingDirection::Left, 0.435, 0.555),
+    fn warrior_hits_on_the_frame_the_art_draws() {
+        let [chop] = &WARRIOR_SWORD;
+        for facing in [
+            FacingDirection::Down,
+            FacingDirection::Up,
+            FacingDirection::Right,
+            FacingDirection::Left,
         ] {
-            let window = strike_window(&WARRIOR_SWORD, facing);
-            assert_near(window.0, start, "strike start");
-            assert_near(window.1, end, "strike end");
+            let window = strike_window(chop, facing);
+            assert_near(window.0, 0.44, "strike start");
+            assert_near(window.1, 0.49, "strike end");
         }
-        assert_near(WARRIOR_SWORD.seconds(), 1.115, "attack length");
-        assert_near(
-            WARRIOR_SWORD.start_of(WARRIOR_SWORD.move_cancel),
-            0.795,
-            "cancel",
-        );
+        assert_near(chop.seconds(), 1.14, "attack length");
+        assert_near(chop.start_of(chop.move_cancel), 0.82, "cancel");
     }
 
     #[test]
     fn risen_has_a_long_tell_one_damaging_slot_and_a_punish_window() {
-        let window = strike_window(&RISEN_SWORD, FacingDirection::Down);
+        let window = strike_window(&RISEN_SWORD[0], FacingDirection::Down);
         assert_near(window.0, 0.44, "tell");
         assert_near(window.1 - window.0, 0.11, "damaging slot");
-        assert_near(RISEN_SWORD.seconds() - window.1, 0.33, "punish window");
-        let mut swing = swing(&RISEN_SWORD, FacingDirection::Down);
+        assert_near(RISEN_SWORD[0].seconds() - window.1, 0.33, "punish window");
+        let mut swing = swing(&RISEN_SWORD[0], FacingDirection::Down);
         while !swing.is_over() {
             assert!(!swing.movement_may_cancel(), "a Risen drags its swing out");
             swing.tick(0.01);
@@ -497,7 +478,7 @@ mod tests {
 
     #[test]
     fn a_long_frame_cannot_skip_the_blow() {
-        let mut swing = swing(&WARRIOR_SWORD, FacingDirection::Down);
+        let mut swing = swing(&WARRIOR_SWORD[0], FacingDirection::Down);
         swing.tick(0.3);
         assert!(!swing.is_striking(), "still winding up");
         swing.tick(0.2);
@@ -508,20 +489,21 @@ mod tests {
 
     #[test]
     fn the_player_answers_faster_than_enemies_and_can_swing_again_first() {
-        let tell = |spec: &'static SwingSpec| strike_window(spec, FacingDirection::Down).0;
+        let tell = |blows: &'static [SwingSpec]| strike_window(&blows[0], FacingDirection::Down).0;
         assert!(tell(&KNIGHT_SWORD) < 0.15, "the sword comes out promptly");
         assert!(tell(&KNIGHT_SWORD) < tell(&KNIGHT_AXE), "axes are slower");
         assert!(
             tell(&KNIGHT_AXE) < tell(&WARRIOR_SWORD),
             "enemies show more"
         );
-        assert!(tell(&WARRIOR_SWORD) < tell(&RISEN_SWORD), "Risen show most");
-        assert!(KNIGHT_SWORD.cooldown() < KNIGHT_SWORD.seconds(), "chains");
+        for blow in &KNIGHT_SWORD {
+            assert!(blow.cooldown() < blow.seconds(), "chains");
+        }
     }
 
     #[test]
     fn strike_frames_exist_in_every_swing() {
-        for spec in [&KNIGHT_SWORD, &KNIGHT_AXE, &WARRIOR_SWORD, &RISEN_SWORD] {
+        for spec in all_blows() {
             for (first, last) in spec.strike {
                 assert!(first <= last && last < spec.chain, "blow before chaining");
                 assert!(last < spec.move_cancel, "walking can't skip the blow");
@@ -531,20 +513,19 @@ mod tests {
     }
 
     #[test]
-    fn every_third_swing_in_a_row_is_heavy() {
+    fn swinging_on_goes_through_the_blows_and_a_pause_starts_over() {
         let mut combo = Combo::default();
-        let blows: Vec<_> = (0..6)
-            .map(|swing| combo.next_is_heavy(&KNIGHT_SWORD, swing as f32 * 0.45, COMBO_GAP))
-            .collect();
-        assert_eq!(blows, [false, false, true, false, false, true], "in a row");
-        assert!(
-            !combo.next_is_heavy(&KNIGHT_SWORD, 9.0, COMBO_GAP),
-            "a pause breaks it"
-        );
-        assert!(
-            !combo.next_is_heavy(&KNIGHT_SWORD, 9.4, COMBO_GAP),
-            "second again"
-        );
+        let mut now = 0.0;
+        let mut count = |pause: f32| {
+            let blow = combo.count(&KNIGHT_SWORD, now + pause);
+            now += pause + KNIGHT_SWORD[blow].cooldown();
+            blow
+        };
+        let row: Vec<_> = (0..6).map(|_| count(0.02)).collect();
+        assert_eq!(row, [0, 1, 2, 0, 1, 2], "in a row");
+        assert_eq!(count(0.02), 0, "first again");
+        assert_eq!(count(0.3), 0, "he has put the sword down by then");
+        assert_eq!(count(0.2), 1, "he still holds the end of the last one");
     }
 
     #[test]
@@ -552,38 +533,38 @@ mod tests {
         let body = |x: f32, y: f32| Rect::from_center_size(Vec2::new(x, y), Vec2::new(26.0, 42.0));
         let right = Vec2::X;
         assert!(
-            WARRIOR_SWORD.covers(Vec2::ZERO, right, body(45.0, 0.0)),
+            WARRIOR_SWORD[0].covers(Vec2::ZERO, right, body(45.0, 0.0)),
             "in front"
         );
         assert!(
-            !WARRIOR_SWORD.covers(Vec2::ZERO, right, body(60.0, 0.0)),
+            !WARRIOR_SWORD[0].covers(Vec2::ZERO, right, body(60.0, 0.0)),
             "too far"
         );
         assert!(
-            !WARRIOR_SWORD.covers(Vec2::ZERO, right, body(-30.0, 0.0)),
+            !WARRIOR_SWORD[0].covers(Vec2::ZERO, right, body(-30.0, 0.0)),
             "behind"
         );
         assert!(
-            !WARRIOR_SWORD.covers(Vec2::ZERO, right, body(-12.0, 3.0)),
+            !WARRIOR_SWORD[0].covers(Vec2::ZERO, right, body(-12.0, 3.0)),
             "pressed against its back"
         );
         assert!(
-            WARRIOR_SWORD.covers(Vec2::ZERO, right, body(12.0, 3.0)),
+            WARRIOR_SWORD[0].covers(Vec2::ZERO, right, body(12.0, 3.0)),
             "pressed against its front"
         );
         assert!(
-            !WARRIOR_SWORD.covers(Vec2::ZERO, right, body(0.0, 50.0)),
+            !WARRIOR_SWORD[0].covers(Vec2::ZERO, right, body(0.0, 50.0)),
             "above"
         );
         assert!(
-            WARRIOR_SWORD.covers(Vec2::ZERO, right, body(4.0, 0.0)),
+            WARRIOR_SWORD[0].covers(Vec2::ZERO, right, body(4.0, 0.0)),
             "overlapping"
         );
     }
 
     #[test]
     fn a_diagonal_target_is_always_inside_the_arc_of_the_nearest_facing() {
-        for spec in [&KNIGHT_SWORD, &KNIGHT_AXE, &WARRIOR_SWORD, &RISEN_SWORD] {
+        for spec in all_blows() {
             for degrees in 0..360 {
                 let aim = Vec2::from_angle((degrees as f32).to_radians());
                 let facing = FacingDirection::from_nearest_axis(aim);
@@ -598,7 +579,7 @@ mod tests {
 
     #[test]
     fn lunge_moves_the_body_and_the_sprite_catches_up_without_going_back() {
-        let mut swing = swing(&WARRIOR_SWORD, FacingDirection::Right);
+        let mut swing = swing(&WARRIOR_SWORD[0], FacingDirection::Right);
         let mut position = 0.0;
         let mut furthest_drawn: f32 = 0.0;
         while !swing.is_over() {

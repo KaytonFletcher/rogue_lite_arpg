@@ -268,68 +268,20 @@ impl Clip {
     }
 }
 
-/// The smear the blade leaves in mid-swing, drawn over or behind the body.
-#[derive(Clone, Copy, Debug)]
-struct SwingEffect {
-    /// Attack frame its first column shows on; the rest follow frame by frame.
-    first_frame: usize,
-    /// First of its four rows, one per direction, in the effect sheet.
-    first_row: usize,
-    /// The same for a heavy blow.
-    heavy_row: usize,
-    /// Where it is in the sheets of the new looks, if it has them.
-    looks: Option<LookRows>,
-}
+/// First row of the blows in a sheet of [`AnimationSheet::three_quarter`], four for each.
+const FIRST_BLOW_ROW: usize = 9;
 
-/// Where a fighter's attacks in the new [`SwordLook`]s are, each blow in four rows.
-#[derive(Clone, Copy, Debug)]
-struct LookRows {
-    /// First row in his own sheet. His body is the same in all of them.
-    first_body_row: usize,
-    /// First row in the sheet of smears of a look.
-    first_row: usize,
-}
+/// First row of each fighter in `assets/vfx/swings.png`, four for each of its blows. The order is
+/// `ROSTER` in `tools/sprites/blows/kit.py`, and `check.py` there compares them.
+const KNIGHT_SMEARS: usize = 0;
+const WARRIOR_SMEARS: usize = 12;
+const RISEN_SMEARS: usize = 16;
+/// Its columns: one for every frame of an attack.
+const SMEAR_COLUMNS: usize = 10;
 
 /// Depth behind the swinger that is also behind anyone in his reach: they sort by their height on
 /// the map, all of which is one deep.
 const BEHIND_THE_STRUCK: f32 = -0.07;
-
-/// Columns of a look's sheet of smears: one for every frame of the attack.
-const LOOK_COLUMNS: usize = 10;
-
-impl LookRows {
-    /// The row of his body for `swing`, or `None` for the look from before.
-    fn body(self, swing: &Swing) -> Option<usize> {
-        swing.look.sheet()?;
-        Some(self.first_body_row + Self::blow(swing) * 4 + swing.facing.index())
-    }
-
-    /// Which blow in a row it is. Only the knight's are counted.
-    fn blow(swing: &Swing) -> usize {
-        if swing.is_heavy {
-            2
-        } else {
-            usize::from(swing.is_backhand)
-        }
-    }
-
-    /// The cell of the smear for `swing` as it is now.
-    fn picture(self, swing: &Swing) -> usize {
-        (self.first_row + Self::blow(swing) * 4 + swing.facing.index()) * LOOK_COLUMNS
-            + swing.frame()
-    }
-}
-
-/// Columns of the swing effect sheet.
-const SWING_EFFECT_COLUMNS: usize = 4;
-
-impl SwingEffect {
-    /// The effect sheet column to show on attack `frame`.
-    fn column(self, frame: usize) -> Option<usize> {
-        let column = frame.checked_sub(self.first_frame)?;
-        (column < SWING_EFFECT_COLUMNS).then_some(column)
-    }
-}
 
 /// Sheet layout: columns plus one clip per state and facing direction (down, right, up, left).
 #[derive(Component, Clone, Debug)]
@@ -343,7 +295,8 @@ pub(in crate::character) struct AnimationSheet {
     /// How far a flier drops as it dies.
     drop: f32,
     preserve_phase: bool,
-    swing_effect: Option<SwingEffect>,
+    /// First row of its smears. Only for a sheet with four rows for every blow of its weapon.
+    smears: Option<usize>,
 }
 
 impl Default for AnimationSheet {
@@ -364,7 +317,7 @@ impl Default for AnimationSheet {
             trunk: Vec2::new(2.0, -14.0),
             drop: 0.0,
             preserve_phase: false,
-            swing_effect: None,
+            smears: None,
         }
     }
 }
@@ -397,13 +350,13 @@ impl AnimationSheet {
             trunk: Vec2::new(0.0, -16.0),
             drop: 7.0,
             preserve_phase: true,
-            swing_effect: None,
+            smears: None,
         }
     }
 
-    /// The 3/4 sheets `tools/sprites/sheet34.py` packs: 96px cells, 10 columns, rows for idle,
-    /// walk and attack (down, right, up, left each), then one death. An attack takes its frame
-    /// from its [`Swing`].
+    /// The 3/4 sheets `tools/sprites/sheet34.py` packs: 96px cells, 10 columns, rows for idle
+    /// and walk (down, right, up, left each), one death, then four for each blow. An attack takes
+    /// its rows and its frame from its [`Swing`].
     fn three_quarter(
         idle: Clip,
         walk: Clip,
@@ -417,18 +370,18 @@ impl AnimationSheet {
             clips: [
                 idle.in_rows([0, 1, 2, 3]),
                 walk.in_rows([4, 5, 6, 7]),
-                Clip::new(attack_frames, 0.1).in_rows([8, 9, 10, 11]),
-                Clip::paced(pace).in_rows([12; 4]),
+                Clip::new(attack_frames, 0.1).in_rows([9, 10, 11, 12]),
+                Clip::paced(pace).in_rows([8; 4]),
                 Clip::new(1, 0.1).in_rows([4, 5, 6, 7]),
             ],
             trunk,
             drop: 0.0,
             preserve_phase: false,
-            swing_effect: None,
+            smears: None,
         }
     }
 
-    /// The knight with his sword. Four more rows hold his dodge, which takes its frame from its
+    /// The knight with his sword. The last four rows hold his dodge, which takes its frame from its
     /// [`Dodge`].
     pub(super) fn knight_sword() -> Self {
         let mut sheet = Self::three_quarter(
@@ -439,16 +392,8 @@ impl AnimationSheet {
             Vec2::new(-5.0, -24.0),
         );
         sheet.clips[CharacterAnimationState::Dodging.index()] =
-            Clip::new(DODGE_FRAMES.len(), 0.1).in_rows([13, 14, 15, 16]);
-        sheet.swing_effect = Some(SwingEffect {
-            first_frame: 3,
-            first_row: 0,
-            heavy_row: 12,
-            looks: Some(LookRows {
-                first_body_row: 17,
-                first_row: 0,
-            }),
-        });
+            Clip::new(DODGE_FRAMES.len(), 0.1).in_rows([21, 22, 23, 24]);
+        sheet.smears = Some(KNIGHT_SMEARS);
         sheet
     }
 
@@ -462,15 +407,7 @@ impl AnimationSheet {
             &WARRIOR_FALL,
             Vec2::new(-6.0, -24.0),
         );
-        sheet.swing_effect = Some(SwingEffect {
-            first_frame: 2,
-            first_row: 4,
-            heavy_row: 4,
-            looks: Some(LookRows {
-                first_body_row: 13,
-                first_row: 12,
-            }),
-        });
+        sheet.smears = Some(WARRIOR_SMEARS);
         sheet
     }
 
@@ -479,12 +416,7 @@ impl AnimationSheet {
         let idle = Clip::new(8, 0.15).with_opening_hold(Interval::new(0.3, 1.5));
         let walk = Clip::new(8, 0.15).with_stride(RISEN_STRIDE);
         let mut sheet = Self::three_quarter(idle, walk, 8, &RISEN_FALL, Vec2::new(12.0, -23.0));
-        sheet.swing_effect = Some(SwingEffect {
-            first_frame: 4,
-            first_row: 8,
-            heavy_row: 8,
-            looks: None,
-        });
+        sheet.smears = Some(RISEN_SMEARS);
         sheet
     }
 
@@ -698,9 +630,8 @@ fn play_animations(
         let mut sprite_offset = corpse.map_or(Vec2::ZERO, Corpse::sprite_offset);
         if is_attacking && let Some(swing) = swing {
             cursor.frame = swing.frame().min(clip.frame_count - 1);
-            let looks = sheet.swing_effect.and_then(|effect| effect.looks);
-            if let Some(row) = looks.and_then(|looks| looks.body(swing)) {
-                clip.row = row;
+            if sheet.smears.is_some() {
+                clip.row = FIRST_BLOW_ROW + swing.blow * 4 + swing.facing.index();
             }
             sprite_offset = swing.sprite_offset();
         } else if *state == CharacterAnimationState::Dodging
@@ -745,33 +676,25 @@ struct HasSwingEffect {
 fn on_swing_added(
     added: On<Add<Swing>>,
     mut commands: Commands,
-    fighters: Query<(&AnimationSheet, &Swing)>,
+    fighters: Query<&AnimationSheet>,
     sprites: Res<SpriteAssets>,
     sprite_layouts: Res<SpriteSheetLayouts>,
 ) {
     let fighter = added.entity;
-    let Ok((sheet, swing)) = fighters.get(fighter) else {
-        return;
-    };
-    if sheet.swing_effect.is_none() {
+    let has_smears = fighters
+        .get(fighter)
+        .is_ok_and(|sheet| sheet.smears.is_some());
+    if !has_smears {
         return;
     }
-    let look_image = swing
-        .look
-        .sheet()
-        .and_then(|look| sprites.look_swings.get(look));
-    let (image, layout) = look_image.map_or(
-        (&sprites.sword_swing, &sprite_layouts.sword_swing),
-        |image| (image, &sprite_layouts.look_swing),
-    );
     let effect = commands
         .spawn((
             Name::new("Swing effect"),
             SwingEffectOf { fighter },
             Sprite::from_atlas_image(
-                image.clone(),
+                sprites.swings.clone(),
                 TextureAtlas {
-                    layout: layout.clone(),
+                    layout: sprite_layouts.swings.clone(),
                     index: 0,
                 },
             ),
@@ -795,8 +718,8 @@ fn on_swing_removed(
     }
 }
 
-/// Plays each effect on the body's frame: in front of a fighter facing us or sideways, behind
-/// one facing away.
+/// Plays each effect on the body's frame: in front of a fighter facing us, else behind him and
+/// whoever he strikes, so that a hit can be seen.
 fn show_swing_effects(
     fighters: Query<(&Swing, &AnimationSheet)>,
     mut effects: Query<(&SwingEffectOf, &mut Sprite, &mut Visibility, &mut Transform)>,
@@ -805,36 +728,16 @@ fn show_swing_effects(
         let Ok((swing, sheet)) = fighters.get(fighter) else {
             continue;
         };
-        let picture = sheet.swing_effect.and_then(|effect| {
-            if swing.look != SwordLook::Before {
-                return Some(effect.looks?.picture(swing));
-            }
-            let first_row = if swing.is_heavy {
-                effect.heavy_row
-            } else {
-                effect.first_row
-            };
-            let row = first_row + swing.facing.index();
-            Some(row * SWING_EFFECT_COLUMNS + effect.column(swing.frame())?)
-        });
-        let Some(picture) = picture else {
-            visibility.set_if_neq(Visibility::Hidden);
+        let (Some(first_row), Some(atlas)) = (sheet.smears, &mut sprite.texture_atlas) else {
             continue;
         };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = picture;
-        }
-        let layer = match swing.facing {
-            FacingDirection::Up => ZLayer::BehindSprite,
-            FacingDirection::Down | FacingDirection::Left | FacingDirection::Right => {
-                ZLayer::AboveSprite
+        let row = first_row + swing.blow * 4 + swing.facing.index();
+        atlas.index = row * SMEAR_COLUMNS + swing.frame();
+        let depth = match swing.facing {
+            FacingDirection::Down => ZLayer::AboveSprite.z(),
+            FacingDirection::Up | FacingDirection::Left | FacingDirection::Right => {
+                BEHIND_THE_STRUCK
             }
-        };
-        // In the new looks whoever is struck shows in front of the smear. Facing down he does
-        // anyway.
-        let depth = match (swing.look, swing.facing) {
-            (SwordLook::Before, _) | (_, FacingDirection::Down) => layer.z(),
-            _ => BEHIND_THE_STRUCK,
         };
         transform.translation = swing.sprite_offset().extend(depth);
         visibility.set_if_neq(Visibility::Inherited);
@@ -909,32 +812,20 @@ mod tests {
 
     #[test]
     fn attack_clips_have_a_frame_for_every_swing_frame() {
-        for (sheet, spec) in [
-            (AnimationSheet::warrior(), &WARRIOR_SWORD),
-            (AnimationSheet::risen(), &RISEN_SWORD),
-            (AnimationSheet::knight_sword(), &KNIGHT_SWORD),
+        for (sheet, blows) in [
+            (AnimationSheet::warrior(), &WARRIOR_SWORD[..]),
+            (AnimationSheet::risen(), &RISEN_SWORD[..]),
+            (AnimationSheet::knight_sword(), &KNIGHT_SWORD[..]),
         ] {
             let clip = sheet.get(CharacterAnimationState::Attacking, DOWN);
-            assert_eq!(
-                clip.frame_count,
-                spec.frames.len(),
-                "drawn and timed frames"
-            );
-        }
-    }
-
-    #[test]
-    fn the_swing_effect_covers_the_blow_but_not_the_wind_up() {
-        for (sheet, spec) in [
-            (AnimationSheet::warrior(), &WARRIOR_SWORD),
-            (AnimationSheet::risen(), &RISEN_SWORD),
-            (AnimationSheet::knight_sword(), &KNIGHT_SWORD),
-        ] {
-            let effect = sheet.swing_effect.expect("sword sheets have an effect");
-            assert_eq!(effect.column(0), None, "the wind-up shows the blade");
-            for (first, _) in spec.strike {
-                assert!(effect.column(first).is_some(), "drawn on the blow");
+            for blow in blows {
+                assert_eq!(
+                    clip.frame_count,
+                    blow.frames.len(),
+                    "drawn and timed frames"
+                );
             }
+            assert!(clip.frame_count <= SMEAR_COLUMNS, "a smear for each");
         }
     }
 }

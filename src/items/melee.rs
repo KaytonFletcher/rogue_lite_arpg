@@ -43,19 +43,19 @@ pub fn freeze_axe(sprites: &SpriteAssets) -> impl Scene {
 }
 
 /// What every melee weapon shares: a mainhand item worth `value`, drawn with `image`, that makes
-/// `swing` when used.
+/// `blows` when used.
 fn melee_weapon(
     image: Handle<Image>,
     value: u32,
     family: WeaponFamily,
-    swing: &'static SwingSpec,
+    blows: &'static [SwingSpec],
 ) -> impl Scene {
     bsn! {
         family
-        ~{MeleeWeapon(swing)}
+        ~{MeleeWeapon(blows)}
         ~Equippable::new(EquipmentSlot::Mainhand, &MELEE_EQUIPMENT_POSES)
-        ~Cooldown::new(swing.cooldown())
-        ~{Reach(swing.engage_distance)}
+        ~Cooldown::new(blows[0].cooldown())
+        ~{Reach(blows[0].engage_distance)}
         ~{ActionUseStyle::Timed { seconds: SWING_USE_LIMIT_SECONDS }}
         Attack
         ~Item::new(value, ItemKind::Melee)
@@ -65,10 +65,10 @@ fn melee_weapon(
     }
 }
 
-/// A melee weapon and the swing it makes in hands without a [`FightingStyle`] of their own. Those
+/// A melee weapon and the blows it makes in hands without a [`FightingStyle`] of their own. Those
 /// that have one are enemies, who wait for their turn rather than for the weapon's [`Cooldown`].
 #[derive(Component, Clone, Copy, Debug)]
-struct MeleeWeapon(&'static SwingSpec);
+struct MeleeWeapon(&'static [SwingSpec]);
 
 /// Starts the holder's [`Swing`]. Its direction and damage are fixed from the holder's aim and
 /// stats at this moment.
@@ -84,7 +84,6 @@ fn on_melee_took_effect(
         Option<&mut Combo>,
     )>,
     time: Res<Time>,
-    look: Res<SwordLook>,
 ) -> Result {
     let weapon = weapons.get(took_effect.source)?;
     let Ok((vision, mut facing, stat_multipliers, style, combo)) =
@@ -93,26 +92,19 @@ fn on_melee_took_effect(
         return Ok(());
     };
 
-    let spec = style.map_or(weapon.0, |style| style.0);
-    let look = look.for_swing(spec);
+    let blows = style.map_or(weapon.0, |style| style.0);
     if vision.aim_direction != Vec2::ZERO {
         facing.set_if_neq(FacingDirection::from_nearest_axis(vision.aim_direction));
     }
-    let (is_heavy, is_second) = combo.map_or((false, false), |mut combo| {
-        let plain = look.timing(spec, false);
-        let gap = look.combo_gap(plain);
-        let is_heavy = combo.next_is_heavy(plain, time.elapsed_secs(), gap);
-        (is_heavy, combo.is_second())
-    });
+    let blow = combo.map_or(0, |mut combo| combo.count(blows, time.elapsed_secs()));
     let swing = Swing::new(
-        look.timing(spec, is_heavy),
+        &blows[blow],
+        blow,
         took_effect.source,
         *facing,
         vision.aim_direction,
         stat_multipliers.damage,
-    )
-    .heavy(is_heavy)
-    .shown_as(look, is_second && look != SwordLook::Before);
+    );
     commands.entity(took_effect.holder).insert(swing);
     Ok(())
 }

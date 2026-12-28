@@ -1,0 +1,164 @@
+"""Holds every blow against the rules, in a few seconds and without the game. Fails if one breaks.
+
+python3 tools/sprites/blows/check.py
+
+- an elbow bends the way an elbow can, and no more than a swing needs
+- sword and forearm lie in one line, the sword at most a little behind
+- each blow starts in the pose the one before it ended in
+- nothing is cut off by the edge of its cell
+- on the frame that hurts the smear reaches straight ahead as far as the blow does; a swipe's middle
+  is there
+- the art and src/ agree: number of frames, which one hurts, the order of the blows, and where the
+  rows are
+"""
+import sys
+
+import numpy as np
+
+import kit
+import rules
+import smears
+from kit import AHEAD, FACINGS, ROSTER, STAND
+from sword import clean, tip
+
+MOST_LAG = 20        # degrees, of which the slopes the sword snaps to take up to 8
+MOST_BEND = 60       # of an elbow in a swing; a real one stops at about 145
+MOST_JUMP = 30       # of the sword from the end of a blow to the start of the next
+MOST_ASIDE = 25      # degrees the middle of a swipe's smear may be off straight ahead
+LEAST_COVER = 0.85   # of the reach in tuning.rs that the smear must cover, straight ahead
+CHEST = np.array(smears.CHEST) + smears.INSET
+
+
+def turn(a, b):
+    return (b - a + 180) % 360 - 180
+
+
+def room(px):
+    """Empty pixels between what is drawn and the nearest edge of its cell."""
+    ys, xs = np.nonzero(px[..., 3])
+    size = px.shape[0]
+    return min(xs.min(), ys.min(), size - 1 - xs.max(), size - 1 - ys.max()) if len(xs) else size
+
+
+def posed(who, name, blow, notes):
+    """The rules for arm and sword."""
+    for facing in FACINGS:
+        for i, (pose, drawn) in enumerate(zip(blow.poses[facing],
+                                              kit.frames(who.name, name, facing))):
+            place = f"{who.name} {name} {facing} {i}"
+            ends = tip(who.sword, drawn.at, drawn.angle) if i not in blow.hidden else [48]
+            notes["room"].append(room(drawn.px))
+            # What lies outside a cell isn't drawn at all, so the sword's end is worked out too.
+            if room(drawn.px) < 1 or min(ends) < 2 or max(ends) > kit.CELL - 2:
+                yield f"{place}: cut off by its cell"
+            if pose == STAND:
+                continue
+            _, upper, fore, *lag = pose
+            bend = turn(upper, fore)
+            notes["bend"].append(abs(bend))
+            # Seen from his side an elbow bends one way only, the forearm forward and up.
+            if abs(bend) > MOST_BEND or (facing in ("east", "west") and bend < 0):
+                yield f"{place}: elbow at {bend:.0f} degrees"
+            if i not in blow.hidden:
+                off = abs(turn(fore, clean(fore + (lag[0] if lag else 0))))
+                notes["lag"].append(off)
+                if off > MOST_LAG:
+                    yield f"{place}: sword {off:.0f} degrees off the forearm"
+
+
+def in_a_row(who, notes):
+    """Whether each blow goes on from the last, on the frame it may be cut short from."""
+    names = list(who.blows)
+    for before, after in zip(names, names[1:]):
+        last = int(rules.spec(who.blows[before].spec)["chain"]) - 1
+        for facing in FACINGS:
+            jump = abs(turn(kit.frames(who.name, before, facing)[last].angle,
+                            kit.frames(who.name, after, facing)[0].angle))
+            notes["jump"].append(jump)
+            if jump > MOST_JUMP:
+                yield f"{who.name} {facing}: {jump:.0f} degrees from {before} to {after}"
+
+
+def smeared(name, blow, facing, row, notes):
+    for i, px in enumerate(row):
+        notes["room"].append(room(px))
+        if room(px) < 1:
+            yield f"smear of {name} {blow} {facing} {i}: cut off by its cell"
+    if name not in ROSTER:
+        return
+    this = kit.fighter(name).blows[blow]
+    ys, xs = np.nonzero(row[this.hit][..., 3])
+    dx, dy = xs + 0.5 - CHEST[0], ys + 0.5 - CHEST[1]
+    aside = turn(np.degrees(np.arctan2(-dy, dx)), AHEAD[facing])
+    ahead = np.hypot(dx, dy)[np.abs(aside) < 6]
+    cover = ahead.max(initial=0) / rules.spec(this.spec)["reach"]
+    notes["cover"].append(cover)
+    if cover < LEAST_COVER:
+        yield f"smear of {name} {blow} {facing}: covers {cover:.0%} of the reach straight ahead"
+    if this.way != "chop":
+        off = abs(turn(np.degrees(np.arctan2(-dy.mean(), dx.mean())), AHEAD[facing]))
+        notes["aside"].append(off)
+        if off > MOST_ASIDE:
+            yield f"smear of {name} {blow} {facing}: {off:.0f} degrees off straight ahead"
+
+
+def agreeing(who):
+    """The rules between the art and the game."""
+    specs = [blow.spec for blow in who.blows.values()]
+    if rules.string(who.string) != specs:
+        yield f"{who.string} in tuning.rs is {rules.string(who.string)}, the art has {specs}"
+    for name, blow in who.blows.items():
+        spec = rules.spec(blow.spec)
+        for facing, strike in zip(FACINGS, spec["strike"]):
+            count = len(blow.poses[facing])
+            if count != len(spec["frames"]):
+                yield f"{who.name} {name} {facing}: {count} frames, {blow.spec} times " \
+                      f"{len(spec['frames'])}"
+            if strike[0] != blow.hit:
+                yield f"{who.name} {name} {facing}: drawn to hurt on {blow.hit}, {blow.spec} on " \
+                      f"{strike[0]}"
+
+
+def rows_agree():
+    import sheet34
+    count, first = 0, {}
+    for name, _, _, row in smears.rows():
+        first.setdefault(name, count)
+        count += 1
+    for name, row in first.items():
+        if rules.smear_row(name) != row:
+            yield f"{name.upper()}_SMEARS in animation.rs is {rules.smear_row(name)}, not {row}"
+    if rules.layout("swings") != (smears.SIZE, smears.COLUMNS, count):
+        yield f"swings in assets.rs is {rules.layout('swings')}, the sheet has {count} rows"
+    for name, field in (("knight", "knight_sword"), ("warrior", "three_quarter"),
+                        ("risen", "three_quarter")):
+        last = "dodge" if name == "knight" else sheet34.blows(name)[-1]
+        count = sheet34.row_of(name, last, "west") + 1
+        if rules.layout(field) != (sheet34.CELL, sheet34.COLUMNS, count):
+            yield f"{field} in assets.rs is {rules.layout(field)}, {name}'s sheet has {count} rows"
+
+
+def main():
+    notes = {key: [] for key in ("room", "bend", "lag", "jump", "aside", "cover")}
+    broken = []
+    for who in map(kit.fighter, ROSTER):
+        for name, blow in who.blows.items():
+            broken += posed(who, name, blow, notes)
+        broken += in_a_row(who, notes)
+        broken += agreeing(who)
+    for name, blow, facing, row in smears.rows():
+        broken += smeared(name, blow, facing, row, notes)
+    broken += rows_agree()
+    print(f"room in every cell: {min(notes['room'])} px or more; elbows bend {max(notes['bend']):.0f} "
+          f"degrees at most; swords within {max(notes['lag']):.0f} of the forearm")
+    print(f"{max(notes['jump']):.0f} degrees at most from blow to blow; swipes within "
+          f"{max(notes['aside']):.0f} of straight ahead; smears cover {min(notes['cover']):.0%} of the "
+          "reach or more")
+    for line in broken:
+        print("BROKEN", line)
+    print("all rules hold" if not broken else f"{len(broken)} broken")
+    sys.exit(bool(broken))
+
+
+if __name__ == "__main__":
+    main()

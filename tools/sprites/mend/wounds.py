@@ -17,7 +17,6 @@ from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..")]
-import build  # noqa: E402
 import sheet34  # noqa: E402
 
 COLUMNS = 10
@@ -110,20 +109,15 @@ def frames_of(who):
     source = os.path.join(HERE, "..", "pixellab34", who)
     frames = {k: without_steel(v) for k, v in
               sheet34.load_bodies(source, sheet34.BODIES[who]).items()}
-    if who in build.WHO:
-        frames |= {(state, facing, i): frame.body for state in build.WHO[who].CLIPS
-                   for facing in sheet34.DIRECTIONS
-                   for i, frame in enumerate(build.clip(who, state, facing))}
-        frames |= sheet34.look_sheets().naked(who)
-    return frames
+    return sheet34.finished(who, frames, naked=True)
 
 
 def table(who):
     frames = frames_of(who)
-    rows = 1 + max(sheet34.row_of(state, facing, who) for state, facing, _ in frames)
+    rows = 1 + max(sheet34.row_of(who, state, facing) for state, facing, _ in frames)
     out = np.zeros((rows, COLUMNS, len(PLACES), 3), np.uint8)
     for (state, facing, i), px in frames.items():
-        out[sheet34.row_of(state, facing, who), i] = \
+        out[sheet34.row_of(who, state, facing), i] = \
             fallen(px, i) if state == "death" else upright(px, facing)
     return out
 
@@ -131,7 +125,7 @@ def table(who):
 def preview(tables, path):
     boards = []
     for who, places in tables.items():
-        sheet = sheet34.pack({**frames_of(who)}, who)
+        sheet = sheet34.pack(frames_of(who), who)
         for r in range(places.shape[0]):
             for col in range(COLUMNS):
                 for x, y, run in places[r, col].tolist():

@@ -26,21 +26,15 @@ pub struct SpriteSheetLayouts {
     /// Every character sheet `tools/sprites/sheet34.py` packs.
     #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 13))]
     pub three_quarter: Handle<TextureAtlasLayout>,
-    /// The same with the warrior's chop of the new sword looks.
-    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 17))]
-    pub warrior: Handle<TextureAtlasLayout>,
-    /// The same with four more rows for his dodge, and his three blows of the new looks.
-    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 29))]
+    /// The same with two more blows of four rows each, and four for his dodge.
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 25))]
     pub knight_sword: Handle<TextureAtlasLayout>,
-    /// Blade smears: 3 frames by 4 directions for each of 3 fighters and the knight's heavy blow
-    /// (`tools/sprites/draw_fx.py`).
-    #[asset(texture_atlas_layout(tile_size_x = 128, tile_size_y = 128, columns = 4, rows = 16))]
-    pub sword_swing: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 48, columns = 4, rows = 8))]
     pub impact: Handle<TextureAtlasLayout>,
-    /// The smears of one [`SwordLook`] (`tools/sprites/looks`).
-    #[asset(texture_atlas_layout(tile_size_x = 160, tile_size_y = 160, columns = 10, rows = 16))]
-    pub look_swing: Handle<TextureAtlasLayout>,
+    /// Blade smears: a column for every attack frame, four rows for every blow
+    /// (`tools/sprites/blows`).
+    #[asset(texture_atlas_layout(tile_size_x = 160, tile_size_y = 160, columns = 10, rows = 20))]
+    pub swings: Handle<TextureAtlasLayout>,
     /// Copper, silver and gold, each with a glint of 4 frames.
     #[asset(texture_atlas_layout(tile_size_x = 10, tile_size_y = 10, columns = 4, rows = 3))]
     pub coins: Handle<TextureAtlasLayout>,
@@ -129,17 +123,11 @@ pub struct SpriteAssets {
     #[asset(path = "vfx/grounded_ice.png")]
     pub grounded_ice: Handle<Image>,
     /// The smear a blade leaves, by fighter and direction.
-    #[asset(path = "vfx/sword_swing.png")]
-    pub sword_swing: Handle<Image>,
+    #[asset(path = "vfx/swings.png")]
+    pub swings: Handle<Image>,
     /// The slash where a blade bites (`tools/sprites/draw_impact.py`).
     #[asset(path = "vfx/impact.png")]
     pub impact: Handle<Image>,
-    /// By [`SwordLook::sheet`].
-    #[asset(
-        paths("vfx/swing_crescent.png", "vfx/swing_drifter.png"),
-        collection(typed)
-    )]
-    pub look_swings: Vec<Handle<Image>>,
     #[asset(path = "player/knight_unarmed.png")]
     pub knight_unarmed_sprite_sheet: Handle<Image>,
     #[asset(path = "player/knight_sword_34.png")]

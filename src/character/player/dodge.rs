@@ -244,9 +244,10 @@ mod tests {
 
     #[test]
     fn a_dodge_outlasts_a_warriors_cut() {
-        let cut = WARRIOR_SWORD
+        let [chop] = &WARRIOR_SWORD;
+        let cut = chop
             .strike
-            .map(|(first, last)| WARRIOR_SWORD.start_of(last + 1) - WARRIOR_SWORD.start_of(first));
+            .map(|(first, last)| chop.start_of(last + 1) - chop.start_of(first));
         assert!(
             cut.iter()
                 .all(|&seconds| DODGE_SAFE_SECONDS > seconds + 0.05),

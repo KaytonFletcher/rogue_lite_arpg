@@ -9,8 +9,8 @@ python3 tools/sprites/mend/check.py
 python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
 python3 tools/sprites/draw_fx.py assets
 python3 tools/sprites/draw_impact.py assets
-python3 tools/sprites/looks/check.py
-python3 tools/sprites/looks/sheets.py assets
+python3 tools/sprites/blows/check.py
+python3 tools/sprites/blows/smears.py assets
 python3 tools/sprites/mend/wounds.py src/vfx/wounds
 python3 tools/art/audit.py assets/vfx/*.png
 git status --short assets src/vfx/wounds

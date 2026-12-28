@@ -27,8 +27,8 @@ pub const KNIGHT_SPEED: f32 = 115.0;
 /// Speed the knight's walk frames are drawn for.
 pub const KNIGHT_STRIDE: f32 = 62.0;
 
-// The knight's dodge. A warrior's cut comes 0.38 s or more after its blade starts to rise and lasts
-// 0.06 s: time to see it, press, and be past it or out of reach.
+// The knight's dodge. A warrior's chop comes 0.44 s after its blade starts to rise and lasts 0.05
+// s: time to see it, press, and be past it or out of reach.
 /// Seconds of each frame: he pushes off, flies for two, lands and rises.
 pub static DODGE_FRAMES: [f32; 5] = [0.03, 0.06, 0.06, 0.07, 0.06];
 /// Frame he rises in. The dash is over, and walking or a swing may cut the rest short.
@@ -42,13 +42,23 @@ pub const DODGE_REST: f32 = 0.45;
 /// How long a dodge pressed too early waits for a stagger, a cut or that rest to end.
 pub const DODGE_BUFFER_SECONDS: f32 = 0.2;
 
-/// The knight's sword: out fast, a short step in, free to walk or swing again early.
-pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
-    frames: &[0.05, 0.05, 0.045, 0.05, 0.055, 0.06, 0.08, 0.11],
+// What a weapon does is a list of blows, made one after another while the fighter keeps on swinging
+// (`Combo`; those without one repeat the first). Each has its own drawing. The frames, the first
+// that hurts and the order must agree with `tools/sprites/blows/fighters`: `check.py` there
+// compares them.
+
+/// The knight's sword: there, back, and a chop straight down.
+pub static KNIGHT_SWORD: [SwingSpec; 3] = [KNIGHT_SWIPE, KNIGHT_SWIPE, KNIGHT_CHOP];
+
+/// Out fast, a short step in, free to walk or swing again early. He holds the end of it a while,
+/// and that is the pose the next goes on from.
+const KNIGHT_SWIPE: SwingSpec = SwingSpec {
+    frames: &[0.05, 0.06, 0.035, 0.05, 0.045, 0.05, 0.10, 0.24],
     commit: 8,
-    strike: [(3, 4), (3, 4), (3, 4), (3, 4)],
+    strike: [(3, 4); 4],
     move_cancel: 6,
     chain: 7,
+    row_grace: 0.24,
     reach: 44.0,
     half_angle: 70.0,
     engage_distance: 44.0,
@@ -65,19 +75,52 @@ pub static KNIGHT_SWORD: SwingSpec = SwingSpec {
     impact: Impact {
         knockback: 18.0,
         stagger: 0.22,
-        hit_stop: 0.07,
+        hit_stop: 0.08,
         shake: 2.0,
         is_heavy: false,
+        mark: HitMark::WhiteOut,
     },
+    ends_in_ground: false,
 };
 
-/// The knight's axe: half again as slow, twice as heavy, and it opens up a crowd.
-pub static KNIGHT_AXE: SwingSpec = SwingSpec {
+/// Longer in the air, and the sword stays where it struck. It hurts no more than a swipe but lands
+/// harder.
+const KNIGHT_CHOP: SwingSpec = SwingSpec {
+    frames: &[0.055, 0.07, 0.08, 0.05, 0.05, 0.10, 0.08, 0.13],
+    row_grace: 0.0,
+    reach: 48.0,
+    impact: Impact {
+        knockback: 28.8,
+        hit_stop: 0.11,
+        shake: 3.5,
+        is_heavy: true,
+        ..KNIGHT_SWIPE.impact
+    },
+    ends_in_ground: true,
+    ..KNIGHT_SWIPE
+};
+
+/// The knight's axe: half again as slow, twice as heavy, and it opens up a crowd. The third in a
+/// row throws them farther.
+pub static KNIGHT_AXE: [SwingSpec; 3] = [
+    AXE_BLOW,
+    AXE_BLOW,
+    SwingSpec {
+        impact: Impact {
+            knockback: 40.8,
+            ..AXE_BLOW.impact
+        },
+        ..AXE_BLOW
+    },
+];
+
+const AXE_BLOW: SwingSpec = SwingSpec {
     frames: &[0.04, 0.06, 0.07, 0.08, 0.05, 0.07, 0.08, 0.09, 0.09],
     commit: 9,
-    strike: [(4, 5), (4, 5), (4, 5), (4, 5)],
+    strike: [(4, 5); 4],
     move_cancel: 7,
     chain: 9,
+    row_grace: 0.35,
     reach: 46.0,
     half_angle: 85.0,
     engage_distance: 48.0,
@@ -97,25 +140,29 @@ pub static KNIGHT_AXE: SwingSpec = SwingSpec {
         hit_stop: 0.1,
         shake: 3.0,
         is_heavy: true,
+        mark: HitMark::Slash,
     },
+    ends_in_ground: false,
 };
 
-/// The Kingdom warrior's long sword. Hit frames, cancel frame, root motion and frame times are the
-/// Bible's, but the blade starts to rise 0.03 s slower, so there is time to see it and step away.
-/// Only a blow in that first frame stops it.
-pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
-    frames: &[0.15, 0.18, 0.045, 0.06, 0.12, 0.08, 0.08, 0.08, 0.08, 0.24],
+/// The Kingdom warrior's long sword: drawn back, up, held there with a glint, and down. Only a blow
+/// in the first frame stops it.
+pub static WARRIOR_SWORD: [SwingSpec; 1] = [WARRIOR_CHOP];
+
+const WARRIOR_CHOP: SwingSpec = SwingSpec {
+    frames: &[0.14, 0.14, 0.12, 0.04, 0.05, 0.05, 0.18, 0.1, 0.1, 0.22],
     commit: 1,
-    strike: [(3, 3), (4, 4), (3, 3), (4, 4)],
+    strike: [(4, 4); 4],
     move_cancel: 8,
     chain: 8,
-    reach: 36.0,
-    half_angle: 60.0,
+    row_grace: 0.0,
+    reach: 40.0,
+    half_angle: 46.0,
     engage_distance: 38.0,
     move_scale: 0.0,
     lunge: Lunge {
         distance: [0.0, 12.0, 0.0, 12.0],
-        frames: (3, 6),
+        frames: (4, 6),
         along_aim: false,
         held_back_until: Some(7),
     },
@@ -123,22 +170,27 @@ pub static WARRIOR_SWORD: SwingSpec = SwingSpec {
         amount: Interval::new(9.0, 13.0),
     },
     impact: Impact {
-        knockback: 16.0,
+        knockback: 22.0,
         stagger: 0.16,
-        hit_stop: 0.06,
-        shake: 3.0,
+        hit_stop: 0.1,
+        shake: 4.0,
         is_heavy: false,
+        mark: HitMark::WhiteOut,
     },
+    ends_in_ground: true,
 };
 
 /// The Risen's heavy swing: 0.44 s of shaking wind-up, one damaging slot, then 0.33 s in which it
 /// can only drag the blade back. It never cancels.
-pub static RISEN_SWORD: SwingSpec = SwingSpec {
+pub static RISEN_SWORD: [SwingSpec; 1] = [RISEN_BLOW];
+
+const RISEN_BLOW: SwingSpec = SwingSpec {
     frames: &[0.11; 8],
     commit: 0,
     strike: [(4, 4); 4],
     move_cancel: 8,
     chain: 8,
+    row_grace: 0.0,
     reach: 38.0,
     half_angle: 65.0,
     engage_distance: 40.0,
@@ -153,7 +205,9 @@ pub static RISEN_SWORD: SwingSpec = SwingSpec {
         hit_stop: 0.09,
         shake: 4.0,
         is_heavy: true,
+        mark: HitMark::Slash,
     },
+    ends_in_ground: false,
 };
 
 /// How long the shake of a landed blow takes to fade.
@@ -175,16 +229,11 @@ pub const HURT_EDGE_SECONDS: f32 = 0.25;
 pub const BIG_HURT: f32 = 0.18;
 pub const NEAR_DEATH: f32 = 0.25;
 
-/// The knight's third blow in a row lands harder. It hurts no more than the others.
-pub const HEAVY_EVERY: u32 = 3;
-/// Seconds after a swing may chain within which the next one still counts as in a row.
-pub const COMBO_GAP: f32 = 0.35;
-/// Its shake, kick and knockback, against those of a plain blow, and its hit-stop.
+/// Shake and kick of a heavy blow, such as the last of a row, against those of a plain one.
 pub const HEAVY_JOLT: f32 = 1.5;
-pub const HEAVY_SHOVE: f32 = 1.2;
-pub const HEAVY_HIT_STOP: f32 = 0.10;
 
-/// The same for the blow that kills. Its victim is thrown this much farther than a living one.
+/// The same for the blow that kills, and its hit-stop. Its victim is thrown this much farther than
+/// a living one.
 pub const KILL_JOLT: f32 = 1.6;
 pub const KILL_SHOVE: f32 = 1.7;
 pub const KILL_HIT_STOP: f32 = 0.14;

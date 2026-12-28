@@ -1,0 +1,163 @@
+"""What every armed fighter shares: the sword arm drawn from its joints, and the shape of a blow.
+
+The drawn bodies come with an arm in one pose each. A fighter's file in fighters/ takes it off, and
+here one of two bones of the same length goes on, so the elbow is where an elbow can be on every
+frame. A heavy sword is swung by the arm and not by the wrist: it lies in one line with the forearm,
+or a little behind it.
+"""
+import functools
+import math
+import os
+import sys
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "mend"), os.path.join(HERE, "..", "..", "art")]
+import gait  # noqa: E402
+from pixels import CELL, over  # noqa: E402
+from source import FACINGS  # noqa: E402
+from sword import Sword, held  # noqa: E402
+
+# Straight ahead, in degrees counterclockwise on screen from the right. So are all angles here.
+AHEAD = {"south": -90, "east": 0, "north": 90, "west": 180}
+BONE = 7.2
+# Frames on which he stands as he does when idle: the end of a blow that nothing follows.
+STAND = "stand"
+# Facing away and reaching across in front of himself he turns that shoulder in.
+TURNED_IN = (-6, 1)
+SINK = 1             # pixels the body drops on the frame that hurts
+
+
+@dataclass(frozen=True)
+class Blow:
+    """One blow. A pose is (body, upper arm, forearm[, how far the sword trails it]), by facing. Going
+    west the angles are those going east: they are turned round here."""
+    way: str              # "across", "back" the way that came, or "chop"
+    spec: str             # its SwingSpec in src/tuning.rs
+    hit: int              # first frame that hurts, the same in every direction
+    hidden: tuple         # frames on which the smear is the sword
+    poses: dict
+    reach: int            # radius of its smear, from the chest
+    width: int            # and its thickness
+
+
+@dataclass(frozen=True)
+class Fighter:
+    name: str
+    string: str                   # its list of blows in src/tuning.rs
+    sword: Sword
+    torso: Callable               # (facing, body) -> (picture without the sword arm, shoulder)
+    arm: Callable                 # (shoulder, elbow, hand, forearm angle, is it the far one) -> picture
+    stand: Callable               # facing -> mend's Frame of him standing
+    tint: tuple                   # under the white of his smears, light to dark
+    glint: int                    # size of the twinkle on a raised sword
+    blows: dict = field(default_factory=dict)
+    # (picture of the arm, hand, angle, is the sword shown) -> (picture with it, where it is held)
+    hold: Callable = None
+    finish: Callable = lambda px: px
+    # Whether a chop leaves a trace on the frame before it hurts: for whom it is a warning.
+    warns: bool = False
+
+
+@dataclass(frozen=True)
+class Drawn:
+    px: np.ndarray        # as in the game
+    naked: np.ndarray     # without the sword, for the wounds
+    at: tuple             # where the sword is held
+    angle: float
+
+
+def clear(px, *boxes):
+    for x0, y0, x1, y1 in boxes:
+        px[y0:y1, x0:x1] = 0
+
+
+def fill(px, bounds, *tones):
+    """Paints over what is drawn in x0, y0, x1, y1, the last tone on its right side."""
+    x0, y0, x1, y1 = bounds
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            if px[y, x, 3]:
+                px[y, x] = (*tones[min((x - x0) * len(tones) // (x1 - x0), len(tones) - 1)], 255)
+
+
+def along(angle, length):
+    a = math.radians(angle)
+    return math.cos(a) * length, -math.sin(a) * length
+
+
+def joints(shoulder, upper, fore):
+    dx, dy = along(upper, BONE)
+    elbow = shoulder[0] + dx, shoulder[1] + dy
+    dx, dy = along(fore, BONE)
+    return elbow, (round(elbow[0] + dx), round(elbow[1] + dy))
+
+
+def limbs(fighter, facing, pose):
+    """Shoulder, elbow, hand, and the angles of forearm and sword on screen."""
+    body, upper, fore, *lag = pose
+    lag = lag[0] if lag else 0
+    shoulder = fighter.torso(facing, body)[1]
+    if facing == "north" and math.cos(math.radians(fore)) < -0.5:
+        shoulder = shoulder[0] + TURNED_IN[0], shoulder[1] + TURNED_IN[1]
+    if facing == "west":
+        upper, fore, lag = 180 - upper, 180 - fore, -lag
+    return (shoulder, *joints(shoulder, upper, fore), fore, fore + lag)
+
+
+def in_hand(sword):
+    """Holds a sword whose fist is drawn with it (Sword.fist)."""
+    return lambda px, hand, angle, shown: (held(px, sword, hand, angle, blade=shown), hand)
+
+
+def frame(fighter, facing, pose, shown=True, sink=0):
+    if pose == STAND:
+        still = fighter.stand(facing)
+        return Drawn(held(still.body, fighter.sword, still.at, still.angle), still.body, still.at,
+                     still.angle)
+    torso = fighter.torso(facing, pose[0])[0]
+    shoulder, elbow, hand, fore, angle = limbs(fighter, facing, pose)
+    # Facing away and going left his sword arm is the far one.
+    is_far = facing in ("north", "west")
+    arm = fighter.arm(shoulder, elbow, hand, fore, is_far)
+    hold = fighter.hold or in_hand(fighter.sword)
+    out = []
+    for blade in (shown, False):
+        layer, at = hold(arm, hand, angle, blade)
+        whole = fighter.finish(over(layer, torso) if is_far else over(torso, layer))
+        out.append(np.roll(whole, sink, 0))
+    return Drawn(*out, (at[0], at[1] + sink), angle)
+
+
+@functools.cache
+def frames(name, blow, facing):
+    """Every frame of a blow."""
+    who = fighter(name)
+    this = who.blows[blow]
+    return [frame(who, facing, pose, i not in this.hidden, SINK if i == this.hit else 0)
+            for i, pose in enumerate(this.poses[facing])]
+
+
+# In the order of their rows in assets/vfx/swings.png.
+ROSTER = ["knight", "warrior"]
+
+
+@functools.cache
+def fighter(name):
+    from importlib import import_module
+    return import_module(f"fighters.{name}").FIGHTER
+
+
+def tube(*args):
+    return gait.tube(*args)
+
+
+def empty():
+    return np.zeros((CELL, CELL, 4), np.uint8)
+
+
+__all__ = ["AHEAD", "FACINGS", "ROSTER", "STAND", "Blow", "Fighter", "clear", "empty", "fighter",
+           "fill", "frames", "limbs", "tube"]

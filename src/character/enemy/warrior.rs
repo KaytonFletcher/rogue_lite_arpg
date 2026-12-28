@@ -256,7 +256,7 @@ pub(super) fn spawn_warrior(
 fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
     let sheets = WeaponSheets::sword_only(CharacterSheet {
         image: sprites.warrior_sprite_sheet.clone(),
-        layout: sprite_layouts.warrior.clone(),
+        layout: sprite_layouts.three_quarter.clone(),
         clips: AnimationSheet::warrior(),
     });
     bsn! {

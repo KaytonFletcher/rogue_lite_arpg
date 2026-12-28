@@ -37,8 +37,7 @@ static SPARKS: Burst = Burst {
     ..Burst::NONE
 };
 
-/// Square bits of light that shoot off flat and stop short: what a drifter's blow leaves instead of
-/// a mark.
+/// Square bits of light that shoot off flat and stop short, for [`HitMark::WhiteOut`].
 static PIXELS: Burst = Burst {
     count: 11,
     shapes: &[Shape::Clod, Shape::Clod, Shape::Dot],
@@ -122,7 +121,6 @@ pub(super) fn on_blow_landed(
     hit: On<DamageDealt>,
     mut particles: ResMut<Particles>,
     targets: Query<(&Transform, Option<&EnemyKind>)>,
-    swings: Query<&Swing>,
     ground: Ground,
 ) {
     let (Some(impact), Some(direction), Ok((transform, kind))) =
@@ -133,12 +131,9 @@ pub(super) fn on_blow_landed(
     let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
     let bite = feet - direction * BITE_DEPTH - Vec2::new(0.0, IN_FRONT);
     let height = CHEST + IN_FRONT;
-    let swing = hit.attacker.and_then(|attacker| swings.get(attacker).ok());
-    match swing.map_or(SwordLook::Before, |swing| swing.look) {
-        SwordLook::Crescent | SwordLook::Before => {
-            particles.throw(&SPARKS, bite, height, direction);
-        }
-        SwordLook::Drifter => {
+    match impact.mark {
+        HitMark::Slash => particles.throw(&SPARKS, bite, height, direction),
+        HitMark::WhiteOut => {
             let light = if kind.is_some() {
                 RIVER_LIGHT
             } else {
@@ -169,7 +164,7 @@ pub(super) fn chop_the_ground(
     fighters: Query<(&Swing, &Transform, Has<Player>)>,
 ) {
     for (swing, transform, is_player) in &fighters {
-        if !swing.is_chop() || !swing.starts_striking() {
+        if !swing.spec.ends_in_ground || !swing.starts_striking() {
             continue;
         }
         let ahead = swing.facing.to_vec2();

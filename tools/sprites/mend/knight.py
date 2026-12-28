@@ -10,7 +10,7 @@ import numpy as np
 
 import gait
 from pixels import box, colours, crumbs, flip, has, heal, lifted, outline, over, shift
-from source import BREATH, FACINGS, Frame, drawn_frames
+from source import BREATH, Frame, drawn_frames
 from sword import Sword
 
 INK = colours("160a05")[0]
@@ -68,22 +68,6 @@ HOLD = {"south": ((41, 59), 243), "east": ((50, 59), -34), "north": ((55, 59), -
         "west": ((41, 59), 214)}
 BELT = {"south": 60, "east": 61, "north": 66, "west": 61}
 
-# The cut: (drawn frame, row to squash at, fist, angle). None is the standing body.
-CUT = {
-    "south": [(0, 0, (40, 41), 124), (1, 0, (41, 35), 104), (2, 0, (42, 33), 60),
-              (3, 59, (56, 67), 304), (3, 0, (56, 66), 326), (3, 0, (56, 66), 346),
-              (6, 0, (48, 63), 315), (None, 0, (41, 59), 256)],
-    "east": [(0, 0, (39, 39), 124), (0, 0, (39, 39), 194), (0, 0, (39, 39), 162),
-             (3, 59, (65, 55), 14), (3, 0, (65, 54), -14), (3, 0, (65, 54), -27),
-             (6, 0, (51, 60), -45), (None, 0, (50, 59), -34)],
-    "north": [(0, 0, (55, 41), 76), (0, 0, (55, 41), 45), (2, 0, (54, 40), 60),
-              (3, 60, (36, 57), 146), (3, 0, (36, 56), 180), (3, 0, (36, 56), 207),
-              (6, 0, (40, 61), 252), (None, 0, (55, 59), -45)],
-}
-# Facing away, the sword comes back to his right side in front of him, out of our sight.
-ACROSS = {("north", 6)}
-RIGHT_ARM = (54, 45, 66, 68)
-WEST_HAND = [(56, 39)] * 3 + [(30, 55), (30, 54), (30, 54), (41, 61), (41, 60)]
 
 
 @functools.cache
@@ -208,34 +192,6 @@ def west(index):
     return left_arm(px, 50, 50, -0.35, 11) if index == 3 else px
 
 
-def attack(facing):
-    out = []
-    for i, (index, belt, at, angle) in enumerate(CUT["east" if facing == "west" else facing]):
-        if index is None:
-            px = body("idle", "east" if facing == "west" else facing, 0)
-        else:
-            px = west(index) if facing == "west" else body("attack", facing, index)
-        if belt:
-            px = crumbs(lifted(px, belt, 1), 9)
-        if (facing, i) in ACROSS:
-            x0, y0, x1, y1 = RIGHT_ARM
-            px = px.copy()
-            px[y0:y1, x0:x1] = 0
-            px = outline(px, INK, INKS)
-            # Only his fist shows past the cape.
-            px[58:63, 37:41] = np.where(px[58:63, 37:41, 3:] > 0, px[58:63, 37:41], (*INK, 255))
-            px[59:62, 38:41] = [[(*tone, 255) for tone in line] for line in
-                                ((LIGHT, LIGHT, MID), (LIGHT, MID, DARK), (MID, DARK, DARK))]
-        if facing == "west":
-            px, (x, y) = flip(px), WEST_HAND[i]
-            if i in range(TRAIL, TRAIL + 3):     # no line between the wrist and the far hand
-                px[y - 1:y + 2, x + 1] = [(*tone, 255) for tone in (LIGHT, MID, DARK)]
-            out.append(Frame(px, (x, y), 180 - angle, behind=True))
-        else:
-            out.append(Frame(px, at, angle, behind=(facing, i) in ACROSS))
-    return out
-
-
 # The dodge: a dash as low and long as the lunge of his attack, with the sword trailing. By facing:
 # the box his sword arm reaches out in, which goes; then fist and angle on every frame, the way the
 # upper body leans per row, and which rows stay put.
@@ -318,20 +274,6 @@ def dodge(facing):
     return out
 
 
-# His smears, see trail.py: the first frame, how far past the sword's tip they reach, about where
-# the shoulder is that they turn about, how many degrees they run ahead of a sword that isn't shown,
-# and the degrees that each cell covers and its thickness.
-TRAIL = 3
-OVER = 5
-SWING = {"south": (50, 50), "east": (51, 53), "north": (45, 52), "west": (44, 53)}
-UNSEEN = {}
-SWEEP = dict.fromkeys(FACINGS, [(52, 190, 25), (72, 165, 23), (86, 125, 15), (98, 85, 4)])
-# On these the smear is the sword.
-SWALLOWED = [3, 4]
-SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,
-           "attack": [0.05, 0.05, 0.045, 0.05, 0.055, 0.06, 0.08, 0.11],
-           "dodge": [0.03, 0.06, 0.06, 0.07, 0.06]}
-THROUGH = 5          # frame where the cut has gone all the way through
-STRIKE = [3, 4]       # frames that hurt
-CLIPS = {"idle": idle, "walk": walk, "attack": attack, "dodge": dodge}
-__all__ = ["CLIPS", "SWORD", "TRAIL", "SECONDS", "THROUGH", "FACINGS", "source"]
+# How long each frame shows in the viewer, and how many there are.
+SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8, "dodge": [0.03, 0.06, 0.06, 0.07, 0.06]}
+CLIPS = {"idle": idle, "walk": walk, "dodge": dodge}

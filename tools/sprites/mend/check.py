@@ -5,8 +5,7 @@ python3 tools/sprites/mend/check.py
 - wobble: head and trunk pixels that change from one frame to the next of a walk or a breath, once
   the whole-pixel step is taken out
 - the sword's length and thickness, on every frame
-- the cut turns one way from the wind-up until it is through, about as far in every facing
-- nothing leaves its cell, and the cut ends on the standing frame
+- nothing leaves its cell
 """
 import sys
 
@@ -14,7 +13,7 @@ import numpy as np
 
 import build
 from source import FACINGS
-from sword import clean, direction, drawn, tip
+from sword import direction, drawn, tip
 
 # Head and trunk, clear of both arms, in a standing cell.
 TRUNK = {"south": (44, 34, 53, 58), "east": (45, 34, 52, 56), "north": (43, 34, 52, 56),
@@ -49,10 +48,6 @@ def blade(sword, frame):
     return length, len(along) / length
 
 
-def turned(a, b):
-    return (clean(b) - clean(a) + 180) % 360 - 180
-
-
 def check(name):
     who, frames, broken, notes = build.WHO[name], build.frames(name), [], {}
     before = who.source()
@@ -72,20 +67,6 @@ def check(name):
     notes["blade width"] = f"{min(widths):.1f} to {max(widths):.1f} px"
     if max(lengths) - min(lengths) > 1.8:    # the pixel grid rounds either end
         broken.append(f"{name}: blade is {notes['blade length']} long")
-    turns = {}
-    for facing in FACINGS:
-        cut = build.clip(name, "attack", facing)
-        way = -1 if facing == "east" else 1
-        wound = who.TRAIL - 1
-        held = [f.angle for f in cut[wound:who.THROUGH + 1] if f.at]
-        steps = [turned(a, b) for a, b in zip(held, held[1:])]
-        steps[0] = steps[0] if steps[0] * way >= 0 else steps[0] + 360 * way
-        if any(s * way < -1 for s in steps):
-            broken.append(f"{name} attack {facing}: the cut turns back")
-        turns[facing] = abs(sum(steps))
-        if not np.array_equal(cut[-1].body, build.clip(name, "idle", facing)[0].body):
-            broken.append(f"{name} attack {facing}: doesn't end on the standing frame")
-    notes["cut turns"] = ", ".join(f"{f} {t:.0f}" for f, t in turns.items()) + " degrees"
     for (state, facing, i), px in frames.items():
         frame = build.clip(name, state, facing)[i]
         ys, xs = np.nonzero(px[..., 3])

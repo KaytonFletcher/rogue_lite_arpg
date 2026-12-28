@@ -9,7 +9,7 @@ from scipy import ndimage
 import gait
 from pixels import (AROUND, CROSS, box, colours, crumbs, flip, has, heal, lifted, outline, over,
                     shift)
-from source import BREATH, FACINGS, Frame, drawn_frames
+from source import BREATH, Frame, drawn_frames
 from sword import Sword
 
 INK, NIGHT = colours("0c0a0e 141720")
@@ -31,29 +31,6 @@ BELT = {"south": 59, "east": 59, "north": 58, "west": 60}
 # The sword arm where it reaches below the belt.
 ARM = {"south": (34, 57, 43, 68), "north": (55, 57, 63, 68)}
 
-# The cut, frame by frame: (drawn frame to use, dy, row to squash at, hand, angle). Frames that
-# show one pose share one drawing. The blow lands with the upper body one pixel lower.
-CUT = {
-    "south": [(0, 0, 0, (37, 59), 135), (1, 0, 0, (40, 26), 104), (2, 0, 0, (45, 62), 250),
-              (3, -1, 58, (57, 71), 297), (3, -1, 0, (57, 70), 304), (3, -1, 0, (57, 70), 304),
-              (6, 0, 0, (51, 68), 297), (7, 0, 0, (44, 64), 270), (None, 0, 0, (37, 65), 225),
-              (None, 0, 0, (37, 65), 225)],
-    "east": [(0, 0, 0, (48, 57), 56), (1, 0, 0, (34, 37), 124), (2, 0, 0, (65, 42), 72),
-             (3, 0, 0, (68, 59), 14), (4, -1, 58, (69, 67), -45), (4, -1, 0, (69, 66), -56),
-             (6, 0, 0, (62, 66), -50), (7, 0, 0, (60, 66), -27), (None, 0, 0, (49, 63), -27),
-             (None, 0, 0, (49, 63), -27)],
-    "north": [(0, 0, 0, (61, 60), 56), (1, 0, 0, (56, 32), 56), (2, 0, 0, None, 0),
-              (4, 0, 56, (34, 63), 214), (4, 0, 0, (34, 62), 225), (4, 0, 0, (34, 62), 225),
-              (6, 0, 0, (37, 63), 236), (2, 0, 0, (46, 62), 270), (None, 0, 0, (61, 65), -27),
-              (None, 0, 0, (61, 65), -27)],
-    "west": [(0, 0, 0, (41, 61), 124), (1, 0, 0, (61, 36), 56), (2, 0, 0, (29, 40), 108),
-             (3, 0, 0, (28, 59), 166), (4, -1, 58, (27, 68), 225), (4, -1, 0, (27, 67), 236),
-             (6, 0, 0, (33, 66), 230), (7, 0, 0, (36, 63), 207), (None, 0, 0, (41, 65), 207),
-             (None, 0, 0, (41, 65), 207)],
-}
-
-# Facing away, the sword comes back to his right side in front of him, out of our sight.
-ACROSS = {("north", 7)}
 
 
 def find_blade(px):
@@ -209,40 +186,6 @@ def walk(facing):
     return out
 
 
-def attack(facing):
-    out = []
-    for i, (index, dy, belt, at, angle) in enumerate(CUT[facing]):
-        px = body("idle", facing, 0) if index is None else shift(body("attack", facing, index), dy)
-        if (facing, i) == ("south", 7):     # the old blade had taken a boot with it
-            px, still = px.copy(), body("idle", facing, 0)
-            px[66:, :58] = still[66:, :58]
-            px[66:, :41] = 0
-            px[62:, 45:58] = still[62:, 45:58]
-        if belt:
-            px = lifted(px, belt, 1)
-        if (facing, i) == ("south", 2):
-            px = fist(px, at, angle)
-        out.append(Frame(finish(px), at, angle, behind=(facing, i) in ACROSS))
-    return out
-
-
-# His smears, as in knight.py.
-TRAIL = 2
-OVER = 4
-SWING = {"south": (55, 45), "east": (52, 52), "north": (52, 50), "west": (42, 52)}
-# Where the sword is on a frame that doesn't show it.
-UNSEEN = {("north", 2): ((44, 44), 171), ("south", 2): ((45, 62), 270)}
-SWEEP = dict.fromkeys(("south", "north"), [(-15, 150, 20), (62, 175, 24), (74, 140, 15),
-                                           (86, 90, 4)])
-# Facing sideways his blow lands a frame later.
-SWEEP |= dict.fromkeys(("east", "west"), [(-40, 140, 19), (0, 170, 24), (62, 150, 20), (76, 95, 4)])
-# Round his chest: the few frames that show the sword facing us or away would put it to one side.
-CIRCLE = {"south": (50, 49, 41), "north": (49, 58, 39)}
-# On these the smear is the sword.
-SWALLOWED = [2, 3]
-SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8,
-           "attack": [0.15, 0.18, 0.045, 0.06, 0.12, 0.08, 0.08, 0.08, 0.08, 0.24]}
-THROUGH = 5          # frame where the cut has gone all the way through
-STRIKE = [3, 4]       # frames that hurt
-CLIPS = {"idle": idle, "walk": walk, "attack": attack}
-__all__ = ["CLIPS", "SWORD", "TRAIL", "SECONDS", "THROUGH", "FACINGS", "source"]
+# How long each frame shows in the viewer, and how many there are.
+SECONDS = {"idle": [0.3] * 4, "walk": [0.1] * 8}
+CLIPS = {"idle": idle, "walk": walk}

@@ -1,18 +1,14 @@
 """Draws the effects and pickups that are small enough to draw by rule, in the 81 style colours.
 
-python3 tools/sprites/draw_fx.py assets [--preview OUT.png]
+python3 tools/sprites/draw_fx.py assets
 
-- vfx/sword_swing.png: the smear a blade leaves. 128px cells centred on the body's cell of the 3/4
-  sheets; 4 frames across, 4 directions (down, right, up, left) per fighter down: knight, warrior,
-  Risen, and the knight's heavy blow. The knight's and the warrior's are crescents that follow their
-  own swords (mend/trail.py); the Risen's arcs, 3 frames, are laid by hand over its PixelLab frames.
 - items/coins.png: hammered coins, 4 frames of one glint across; copper, silver and gold down.
 - items/health_potion.png: a stoppered flask.
 - projectiles/fireball.png and ice_bolt.png: the bodies only; their trails are particles.
 - vfx/grounded_ice.png: the ice around a frozen character's feet.
 - the older item pictures (ITEMS) in place: their colours moved to the palette, soft edges cut.
 
-`--preview` writes the smears over the attack frames they belong to, 3x.
+Blade smears are in blows/.
 """
 import argparse
 import math
@@ -23,83 +19,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "art"))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
-import build as mend  # noqa: E402
 from palette import ALL, PAL, c, drawing, srgb_to_oklab  # noqa: E402
-
-BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16 + 1 / 32
-CELL = 128
-BODY = 96
-FRAMES = 4
-DIRECTIONS = ["down", "right", "up", "left"]
-
-# --- blade smears ------------------------------------------------------------------------------
-
-# A blade's smear is plain white. The Risen's rusted blade leaves only ash.
-WHITE = c("steel", 5)
-ASH = [c("ash", 6), c("ash", 4), c("ash", 3)]
-
-
-def arc(pivot, start, end, radii, width, squash=1.0, fade=0.45, thin=1.0):
-    """One frame of a smear. Angles in degrees, clockwise on screen from the right; the sweep goes
-    from `start` (the tail) to `end` (the blade). `radii` are the blade tip's at both ends, `fade`
-    is the share of the sweep that dithers away behind it, `thin` how much of all is left."""
-    return dict(pivot=pivot, start=start, end=end, radii=radii, width=width, squash=squash,
-                fade=fade, thin=thin)
-
-
-def swing(pivot, start, end, radii, width, squash=1.0):
-    """The three frames of the Risen: the whole sweep, a thin rest, a last trace."""
-    at = lambda share: start + (end - start) * share  # noqa: E731
-    radius = lambda share: radii[0] + (radii[1] - radii[0]) * share  # noqa: E731
-    return [
-        arc(pivot, start, end, radii, width, squash),
-        arc(pivot, at(0.25), end, (radius(0.25), radii[1]), width * 0.7, squash, 0.8, 0.9),
-        arc(pivot, at(0.5), end, (radius(0.5), radii[1]), width * 0.45, squash, 1.0, 0.6),
-    ]
-
-
-RISEN = {
-    "down": swing((66, 72), -120, -330, (36, 31), 6, 0.95),
-    "right": swing((66, 72), -132, 28, (34, 40), 6),
-    "up": swing((63, 70), -55, -200, (30, 32), 6),
-    "left": swing((62, 72), -48, -208, (34, 40), 6),
-}
-
-
-def draw_arc(spec, tones):
-    cell = np.zeros((CELL, CELL, 4), np.uint8)
-    sweep = spec["end"] - spec["start"]
-    ys, xs = np.mgrid[0:CELL, 0:CELL]
-    dx, dy = xs + 0.5 - spec["pivot"][0], (ys + 0.5 - spec["pivot"][1]) / spec["squash"]
-    radius = np.hypot(dx, dy)
-    turned = np.degrees(np.arctan2(dy, dx)) - spec["start"]
-    along = np.mod(turned * np.sign(sweep), 360) / abs(sweep)
-    outer = spec["radii"][0] + (spec["radii"][1] - spec["radii"][0]) * along
-    # Nothing at the tail, widest near the blade, a point at the blade.
-    width = spec["width"] * np.minimum(np.clip(along, 0, 1) ** 0.8,
-                                       np.clip((1.02 - along) * 9, 0, 1) ** 0.6)
-    inside = (along <= 1) & (radius <= outer) & (radius > outer - width)
-    kept = np.clip(along / spec["fade"], 0, 1) * spec["thin"]
-    inside &= np.tile(BAYER, (CELL // 4, CELL // 4)) < kept
-    depth = (outer - radius) / np.maximum(width, 0.01)
-    tone = np.where(depth < 0.3, 0, np.where(depth < 0.68, 1, 2))
-    tone = np.where(along < 0.45, np.maximum(tone, 1), tone)
-    if spec["thin"] < 1:
-        tone = np.minimum(tone + 1, 2)
-    for index, colour in enumerate(tones):
-        cell[inside & (tone == index)] = (*colour, 255)
-    return cell
-
-
-def smear_sheet(whole):
-    risen = np.concatenate([
-        np.concatenate([*(draw_arc(spec, ASH) for spec in RISEN[direction]),
-                        np.zeros((CELL, CELL, 4), np.uint8)], axis=1)
-        for direction in DIRECTIONS])
-    return np.concatenate([mend.trails("knight", WHITE, whole=whole),
-                           mend.trails("warrior", WHITE, whole=whole), risen,
-                           mend.trails("knight", WHITE, bigger=5, whole=whole)])
 
 
 # --- pictures drawn by hand --------------------------------------------------------------------
@@ -277,38 +197,11 @@ def save(array, path):
     print(path, array.shape[1], "x", array.shape[0])
 
 
-def preview(assets, sheet, out):
-    """Every smear over the frames it plays on, the way the game stacks them."""
-    fighters = [("player/knight_sword_34.png", 3), ("enemies/warrior_34.png", 2),
-                ("enemies/risen_34.png", 4), ("player/knight_sword_34.png", 3)]
-    board = Image.new("RGBA", (CELL * (FRAMES + 1) * 4, CELL * 4), (66, 56, 48, 255))
-    for who, (path, first) in enumerate(fighters):
-        body = Image.open(os.path.join(assets, path)).convert("RGBA")
-        for facing in range(4):
-            for column in range(-1, FRAMES):
-                left, top = (who * (FRAMES + 1) + column + 1) * CELL, facing * CELL
-                x, y = (first + column) * BODY, (8 + facing) * BODY
-                layers = [(body.crop((x, y, x + BODY, y + BODY)), (CELL - BODY) // 2)]
-                if column >= 0:
-                    row = (who * 4 + facing) * CELL
-                    smear = Image.fromarray(sheet[row:row + CELL,
-                                                  column * CELL:(column + 1) * CELL])
-                    layers.insert(0 if facing == 2 else 1, (smear, 0))
-                for layer, inset in layers:
-                    board.alpha_composite(layer, (left + inset, top + inset))
-    board.resize((board.width * 3 // 2, board.height * 3 // 2), Image.NEAREST).save(out)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("assets")
-    parser.add_argument("--preview")
-    parser.add_argument("--smear-only", action="store_true",
-                        help="for sheets made with sheet34.py --smear-only")
     args = parser.parse_args()
-    sheet = smear_sheet(args.smear_only)
     for array, path in [
-        (sheet, "vfx/sword_swing.png"),
         (coin_sheet(), "items/coins.png"),
         (potion(), "items/health_potion.png"),
         (fireball_sheet(), "projectiles/fireball.png"),
@@ -318,8 +211,6 @@ def main():
           for name in ITEMS],
     ]:
         save(array, os.path.join(args.assets, path))
-    if args.preview:
-        preview(args.assets, sheet, args.preview)
 
 
 if __name__ == "__main__":

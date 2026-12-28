@@ -303,7 +303,7 @@ mod tests {
         ];
         for places in sheets {
             // The first frame of standing, walking and attacking, looking down.
-            for index in [0, 40, 80] {
+            for index in [0, 40, 90] {
                 let cuts = cuts_on(places, index, 57.0);
                 for (nth, cut) in cuts.iter().enumerate() {
                     assert!((30.0..66.0).contains(&cut.x), "near the middle, {cut}");

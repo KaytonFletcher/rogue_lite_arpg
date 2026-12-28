@@ -4,7 +4,6 @@ mod diagnostics;
 mod health;
 mod hitbox;
 mod impact;
-mod looks;
 mod poise;
 mod projectile;
 mod status_effects;
@@ -24,7 +23,6 @@ pub mod prelude {
     pub use super::health::{AttemptHeal, Healed, Health, IFrames, Mana, ManaCost, ManaDrainRate};
     pub use super::hitbox::{HitBox, LifeSteal, hurtbox, hurtbox_at};
     pub use super::impact::HitStop;
-    pub use super::looks::SwordLook;
     pub use super::poise::Poise;
     pub use super::projectile::{
         FIREBALL_SPEED, FireProjectiles, Projectile, ProjectileReflection, Projectiles, fireball,
@@ -35,7 +33,7 @@ pub mod prelude {
     pub use super::status_effects::{
         ApplyEffects, Effects, Frozen, Rallied, Stat, StatMultipliers, stat_modifier,
     };
-    pub use super::swing::{Combo, FightingStyle, Impact, Lunge, Swing, SwingSpec};
+    pub use super::swing::{Combo, FightingStyle, HitMark, Impact, Lunge, Swing, SwingSpec};
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -45,10 +43,6 @@ pub(super) fn plugin(app: &mut App) {
         (impact::tick_hit_stop, impact::slow_time)
             .chain()
             .after(TimeSystems),
-    );
-    app.init_resource::<SwordLook>().add_systems(
-        Update,
-        looks::choose_look.in_set(InGameSystems::PlayerInput),
     );
     #[cfg(feature = "dev_tools")]
     app.add_plugins(diagnostics::plugin);

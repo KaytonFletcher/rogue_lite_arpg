@@ -29,7 +29,6 @@ pub(super) fn on_blow_landed(
     hit: On<DamageDealt>,
     mut commands: Commands,
     targets: Query<(&Transform, &Health)>,
-    swings: Query<&Swing>,
     sprites: Res<SpriteAssets>,
     sprite_layouts: Res<SpriteSheetLayouts>,
 ) {
@@ -38,18 +37,11 @@ pub(super) fn on_blow_landed(
     else {
         return;
     };
-    let swing = hit.attacker.and_then(|attacker| swings.get(attacker).ok());
-    if swing.is_some_and(|swing| swing.look == SwordLook::Drifter) {
+    if impact.mark != HitMark::Slash {
         return;
     }
-    // A chop leaves its mark along the blow and not across it.
-    let bearing = if swing.is_some_and(Swing::is_chop) {
-        direction.perp()
-    } else {
-        direction
-    };
     // Eighths of a turn. The sheet has the four of the upper half.
-    let turn = (bearing.to_angle() * 4.0 / std::f32::consts::PI).round() as i32;
+    let turn = (direction.to_angle() * 4.0 / std::f32::consts::PI).round() as i32;
     let row = (turn & 3) as usize;
     let is_upside_down = turn & 4 != 0;
     let is_big = impact.is_heavy || health.is_dead();

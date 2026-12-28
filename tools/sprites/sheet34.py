@@ -1,19 +1,19 @@
-"""Packs the approved 3/4 characters (knight, Kingdom warrior, Risen) into the sheets the game
-reads. Their blade smears are drawn by draw_fx.py.
-
-mend/ goes over the knight's and the warrior's idle, walk and attack first: one straight sword, one
-upper body per step (see mend/README.md). Their deaths and the Risen are packed as they came.
+"""Packs the approved 3/4 characters (knight, Kingdom warrior, Risen) into the sheets the game reads.
 
 python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
+
+mend/ goes over the knight's and the warrior's standing, walking and dodging, blows/ draws their
+attacks. Their deaths and the Risen are packed as they came. The smears are blows/smears.py's.
 
 pixellab34/ holds the PixelLab strips exactly as its read-only tools returned them: `join --as
 rows` sheets for the bodies (an 18px label header, frames on flat slate). Nothing is recoloured.
 
 Every body frame goes into a 96x96 cell, centred: PixelLab draws south on 96px and the other
 directions on 80px, and the feet only line up when the canvases share a centre (Game Bible, Art
-pipeline 8). One sheet is 10 columns by 13 rows: idle, walk and attack in the order down, right,
-up, left, then the one-direction death. The knight has four more rows for his dodge. After those come
-the attacks of the sword looks (looks/), four rows each.
+pipeline 8). A sheet is 10 columns wide. Its rows are the same for every fighter: idle and walk, four
+each in the order down, right, up, left, then the one-direction death, then four for each blow, and
+last what only some have, such as the knight's dodge. `AnimationSheet` in src/character/animation.rs
+counts them the same way.
 """
 import argparse
 import os
@@ -28,7 +28,7 @@ HEADER = 18
 SLATE = (31, 37, 44)
 CELL = 96
 COLUMNS = 10
-STATES = ["idle", "walk", "attack"]
+DEATH = 8            # its row, after idle and walk
 DIRECTIONS = ["south", "east", "north", "west"]
 
 # Row -> (state, direction, frames) of every joined strip.
@@ -77,35 +77,59 @@ def load_bodies(folder, spec):
     return frames
 
 
-def row_of(state, direction, who=None):
+def row_of(who, state, direction):
     """Where a clip lies in the packed sheet of `who`."""
-    if state == "death":
-        return 12
-    if state in STATES:
-        first = STATES.index(state) * 4
-    elif state == "dodge":
-        first = 13
+    names = blows(who)
+    first = {"idle": 0, "walk": 4, "death": DEATH, "dodge": DEATH + 1 + 4 * len(names)}
+    first |= {name: DEATH + 1 + 4 * i for i, name in enumerate(names)}
+    return first[state] + (0 if state == "death" else DIRECTIONS.index(direction))
+
+
+def kit():
+    """blows/kit.py, which reads the strips through this file."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "blows"))
+    import kit
+    return kit
+
+
+def blows(who):
+    """The names of a fighter's blows in the order of their rows: as they came for one who has no file
+    in blows/fighters/ yet."""
+    return list(kit().fighter(who).blows) if who in kit().ROSTER else ["attack"]
+
+
+def finished(who, frames, naked=False):
+    """`frames` with what mend/ and blows/ make of them; `naked` for the bodies without a sword."""
+    import build as mend  # it reads the strips through this file
+    if who not in kit().ROSTER:
+        return frames
+    out = {key: px for key, px in frames.items() if key[0] != "attack"}
+    if naked:
+        out |= {(state, facing, i): frame.body for state in mend.WHO[who].CLIPS
+                for facing in DIRECTIONS for i, frame in enumerate(mend.clip(who, state, facing))}
     else:
-        blows = look_sheets().BLOWS[who]
-        first = (17 if who == "knight" else 13) + blows.index(state) * 4
-    return first + DIRECTIONS.index(direction)
+        out |= mend.frames(who)
+    return out | {(blow, facing, i): drawn.naked if naked else drawn.px for blow in blows(who)
+                  for facing in DIRECTIONS for i, drawn in enumerate(kit().frames(who, blow, facing))}
 
 
-def look_sheets():
-    """looks/sheets.py, which reads the strips through this file."""
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "looks"))
-    import sheets
-    return sheets
-
-
-def pack(frames, who=None):
-    """Idle, walk and attack in four rows each, one of death, then what else there is."""
-    rows = 1 + max(row_of(state, direction, who) for state, direction, _ in frames)
+def pack(frames, who):
+    rows = 1 + max(row_of(who, state, direction) for state, direction, _ in frames)
     out = np.zeros((CELL * rows, CELL * COLUMNS, 4), np.uint8)
     for (state, direction, c), cell in frames.items():
-        row = row_of(state, direction, who)
+        row = row_of(who, state, direction)
         out[row * CELL:(row + 1) * CELL, c * CELL:(c + 1) * CELL] = cell
     return out
+
+
+def approved(who, source):
+    """The strips of `who`, with the one repair the Risen's need."""
+    frames = load_bodies(os.path.join(source, who), BODIES[who])
+    if who == "risen":
+        for direction in DIRECTIONS:
+            for frame in RISEN_SMEARED:
+                frames["attack", direction, frame] = frames["attack", direction, RISEN_BLOW]
+    return frames
 
 
 def save(array, path):
@@ -118,20 +142,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source")
     parser.add_argument("assets")
-    parser.add_argument("--smear-only", action="store_true",
-                        help="show no sword on any of the three frames of a cut")
     args = parser.parse_args()
-    bodies = {who: load_bodies(os.path.join(args.source, who), spec)
-              for who, spec in BODIES.items()}
-    for direction in DIRECTIONS:
-        for frame in RISEN_SMEARED:
-            bodies["risen"]["attack", direction, frame] = bodies["risen"]["attack", direction,
-                                                                          RISEN_BLOW]
-    import build as mend  # it reads the strips through this file
-    for who in ("knight", "warrior"):
-        bodies[who].update(mend.frames(who, whole=args.smear_only))
-        bodies[who].update(look_sheets().bodies(who))
-    for who, frames in bodies.items():
+    for who in BODIES:
+        frames = finished(who, approved(who, args.source))
         save(pack(frames, who), os.path.join(args.assets, OUTPUTS[who]))
 
 
