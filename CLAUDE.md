@@ -75,7 +75,9 @@ Learned from his reviews. Don't undo these without asking.
   posing from a 3D rig was rejected as wobbly, and walks stitched from generated frames stuttered.
 - The infection (2026-12-28, his idea) looks like a damaged file: rows of the sprite's own pixels slip
   out of place, other ones every frame. Bright purple and green, which belong to nothing else, only as
-  sparse specks that flicker in random places. He turned down colored outlines, veins and smears. It is
+  sparse specks that flicker in random places, and a few that get away with a short trail, turning at
+  right angles. He turned down colored outlines, veins and smears, and a body that waves instead of
+  tearing before it stands up. It is
   on a body that will rise and on every Risen, always. The Risen writhes, moves too big, with an arm too
   long, and winds up for almost a second. Before he strikes, and before a body stands up, all of it
   stops dead: that is the warning.
