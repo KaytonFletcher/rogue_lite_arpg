@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use super::dust::dust_colors;
-use super::infection::{GREEN, PURPLE};
+use super::infection::{GREEN, PURPLE, Strays};
 use super::particles::{Burst, Particles};
 use super::specks::Shape;
 use crate::interval::Interval;
@@ -49,6 +49,8 @@ static SHOWER: Burst = Burst {
     gravity: 130.0,
     ..MOTE
 };
+/// How many specks get away from it at once.
+const STRAYS: usize = 8;
 /// The jolt of it, in art pixels, for a player nearer than this.
 const SHAKE: f32 = 3.5;
 const SHAKE_SECONDS: f32 = 0.2;
@@ -56,12 +58,16 @@ const FELT_WITHIN: f32 = 180.0;
 
 pub(super) fn stir(
     mut particles: ResMut<Particles>,
+    mut strays: ResMut<Strays>,
     bodies: Query<(&Remains, &Corpse, &Transform)>,
 ) {
     for (remains, corpse, transform) in &bodies {
+        let trunk = transform.translation.xy() + corpse.trunk();
         if remains.lets_out_mote() {
-            let trunk = transform.translation.xy() + corpse.trunk();
             particles.throw(&MOTE, trunk, 0.0, Vec2::ZERO);
+        }
+        if remains.lets_out_trail() {
+            strays.let_go(trunk);
         }
     }
 }
@@ -69,6 +75,7 @@ pub(super) fn stir(
 pub(super) fn on_rising(
     added: On<Add<Rising>>,
     mut particles: ResMut<Particles>,
+    mut strays: ResMut<Strays>,
     mut shake: ResMut<CameraShake>,
     ground: Ground,
     risers: Query<&Transform>,
@@ -78,6 +85,9 @@ pub(super) fn on_rising(
         let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
         particles.throw_colored(&POP, dust_colors(ground.at(feet)), feet, 0.0, Vec2::ZERO);
         particles.throw(&SHOWER, feet, 4.0, Vec2::ZERO);
+        for _ in 0..STRAYS {
+            strays.let_go(feet);
+        }
         let away = player.translation.xy().distance(transform.translation.xy());
         if away < FELT_WITHIN {
             shake.start(SHAKE, SHAKE_SECONDS);

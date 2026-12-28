@@ -114,11 +114,6 @@ fn slip(shown: vec2<f32>, cell: vec2<f32>) -> vec2<f32> {
     let free = clamp((0.83 * cell.y - shown.y) / (0.3 * cell.y), 0.0, 1.0);
     let wave = sin(shown.y * 0.21 - clock * 11.0 + seed) + 0.6 * sin(shown.y * 0.09 + clock * 6.3);
     var off = vec2(round(flesh.glitch.y * free * wave * 0.65), 0.0);
-    // One on the ground arches instead.
-    if flesh.wounds.z > 0.0 {
-        let arch = sin(shown.x * 0.17 - clock * 12.0 + seed) + 0.5 * sin(shown.x * 0.4 + clock * 7.0);
-        off = vec2(0.0, round(flesh.glitch.y * arch * 0.65));
-    }
 
     let broken = flesh.glitch.x;
     let tick = floor(clock * BREAKS) + seed;
@@ -129,6 +124,13 @@ fn slip(shown: vec2<f32>, cell: vec2<f32>) -> vec2<f32> {
     if roll.x < broken * 0.55 {
         let far = select(1.0, 2.2, roll.z < 0.14);
         off.x += round((roll.y * 2.0 - 1.0) * (1.5 + 7.0 * broken) * far);
+    }
+    // One on the ground has few rows, so it also tears from head to foot.
+    if flesh.wounds.z > 0.0 {
+        let slice = scatter(vec2(floor((shown.x + floor(now.x * 9.0)) / (3.0 + floor(now.z * 5.0))), tick + 9.0));
+        if slice.x < (broken - 0.25) * 0.6 {
+            off.y += round((slice.y * 2.0 - 1.0) * 6.0 * broken);
+        }
     }
     return off;
 }

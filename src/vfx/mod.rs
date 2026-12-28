@@ -47,8 +47,12 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<Specks>()
         .init_resource::<Particles>()
         .init_resource::<numbers::WaitingNumbers>()
+        .init_resource::<infection::Strays>()
         .add_systems(Startup, spells::make_glow)
-        .add_systems(OnEnter(AppState::Playing), particles::clear_particles)
+        .add_systems(
+            OnEnter(AppState::Playing),
+            (particles::clear_particles, infection::clear_strays),
+        )
         .add_systems(
             Update,
             (
@@ -61,6 +65,7 @@ pub(super) fn plugin(app: &mut App) {
                 blood::drip,
                 remains::stir,
                 infection::shed,
+                infection::move_strays,
                 spells::dress_spells,
                 particles::run_emitters,
                 numbers::show_numbers,

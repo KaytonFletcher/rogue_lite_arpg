@@ -31,8 +31,8 @@ impl EnemyKind {
 enum Unrest {
     /// Lies still but for a twitch now and then.
     Twitching,
+    /// Tears and jumps, worse all the time.
     Stirring,
-    Frantic,
     /// Dead still again, for the blink before it stands up.
     Held,
 }
@@ -44,31 +44,21 @@ pub struct Remains {
     previous: f32,
 }
 
-/// Shares of the time it lies there at which it gets more restless.
+/// Shares of the time it lies there at which it starts to stir, and stops.
 const STIRS_FROM: f32 = 0.5;
-const FRANTIC_FROM: f32 = 0.8;
 const HELD_FROM: f32 = 0.97;
 /// Shares at which it twitches before that, and seconds that takes.
 const TWITCHES: [f32; 3] = [0.2, 0.31, 0.42];
 const TWITCH_SECONDS: f32 = 0.16;
-/// Where the picture jumps to, in art pixels, and seconds for each.
-const SWAY: [Vec2; 4] = [Vec2::ZERO, Vec2::X, Vec2::ZERO, Vec2::NEG_X];
-const SWAY_SECONDS: f32 = 0.13;
-const RATTLE: [Vec2; 6] = [
-    Vec2::new(2.0, 0.0),
-    Vec2::new(-2.0, 3.0),
-    Vec2::new(3.0, 1.0),
-    Vec2::new(-1.0, 0.0),
-    Vec2::new(1.0, 4.0),
-    Vec2::new(-3.0, 0.0),
-];
-const RATTLE_SECONDS: f32 = 0.04;
+/// Seconds from one jump of the picture to the next.
+const JUMP_SECONDS: f32 = 0.05;
 /// Shares of its time at which the infection starts to show, and has spread all over.
 const SHOWS_FROM: f32 = 0.08;
 const SPREAD_BY: f32 = 0.85;
-/// Seconds from one mote to the next that rises off it.
-const STIRRING_MOTES: f32 = 0.35;
-const FRANTIC_MOTES: f32 = 0.09;
+/// Motes that rise off it a second as it starts to stir and as it stops, and the same for specks
+/// that get away and leave a trail.
+const MOTES: (f32, f32) = (3.0, 14.0);
+const TRAILS: (f32, f32) = (0.3, 5.0);
 
 impl Remains {
     /// The share of its time that is over.
@@ -79,8 +69,7 @@ impl Remains {
     fn unrest(&self) -> Unrest {
         match self.fraction() {
             fraction if fraction < STIRS_FROM => Unrest::Twitching,
-            fraction if fraction < FRANTIC_FROM => Unrest::Stirring,
-            fraction if fraction < HELD_FROM => Unrest::Frantic,
+            fraction if fraction < HELD_FROM => Unrest::Stirring,
             _ => Unrest::Held,
         }
     }
@@ -107,45 +96,61 @@ impl Remains {
         ((self.fraction() - SHOWS_FROM) / (SPREAD_BY - SHOWS_FROM)).clamp(0.0, 1.0)
     }
 
-    /// How broken it looks, from 0 to 1. In the last quiet moment only the specks are left.
+    /// How far it is on the way from its first stirring to the last, from 0 to 1.
+    fn restlessness(&self) -> f32 {
+        ((self.fraction() - STIRS_FROM) / (HELD_FROM - STIRS_FROM)).clamp(0.0, 1.0)
+    }
+
+    /// How broken it looks: 1 is badly torn, and it ends beyond that. In the last quiet moment only
+    /// the specks are left.
     pub fn distortion(&self) -> f32 {
         match self.unrest() {
             Unrest::Twitching if self.is_twitching() => 0.6,
             Unrest::Twitching | Unrest::Held => 0.0,
-            Unrest::Stirring => 0.2,
-            Unrest::Frantic => 0.65,
+            Unrest::Stirring => 0.15 + 1.05 * self.restlessness().powf(1.4),
         }
     }
 
-    /// How far it winds where it lies, in pixels.
-    pub fn writhing(&self) -> f32 {
-        match self.unrest() {
-            Unrest::Twitching if self.is_twitching() => 3.0,
-            Unrest::Twitching | Unrest::Held => 0.0,
-            Unrest::Stirring => 1.6,
-            Unrest::Frantic => 3.6,
-        }
-    }
-
-    /// How far its picture is off where it lies, in whole pixels.
+    /// How far its picture is off where it lies, in whole pixels. It jumps there and back, more
+    /// often and farther all the time.
     pub(in crate::character) fn jerk(&self) -> Vec2 {
-        let step = |seconds: f32| (self.age / seconds) as usize;
         match self.unrest() {
             Unrest::Twitching if self.is_twitching() => Vec2::new(1.0, 2.0),
-            Unrest::Stirring => SWAY[step(SWAY_SECONDS) % SWAY.len()],
-            Unrest::Frantic => RATTLE[step(RATTLE_SECONDS) % RATTLE.len()],
+            Unrest::Stirring => {
+                let step = (self.age / JUMP_SECONDS).floor();
+                let roll = |salt: f32| ((step * 12.9898 + salt).sin().abs() * 437.585).fract();
+                let restless = self.restlessness();
+                if roll(1.0) > 0.15 + 0.8 * restless {
+                    return Vec2::ZERO;
+                }
+                let side = if roll(2.0) < 0.5 { -1.0 } else { 1.0 };
+                let far = 1.0 + 3.0 * restless * roll(3.0);
+                Vec2::new(side * far, 4.0 * restless * roll(4.0)).round()
+            }
             Unrest::Twitching | Unrest::Held => Vec2::ZERO,
         }
     }
 
+    /// Whether something happens in this frame that does so `rate` times a second, from the first
+    /// to the second as it gets more restless.
+    fn is_due(&self, rate: (f32, f32)) -> bool {
+        // How often it has by `age`.
+        let count = |age: f32| {
+            let since = (age - STIRS_FROM * REMAINS_RISE_SECONDS).max(0.0);
+            let span = (HELD_FROM - STIRS_FROM) * REMAINS_RISE_SECONDS;
+            (rate.0 * since + (rate.1 - rate.0) * since * since / (2.0 * span)).floor()
+        };
+        self.unrest() == Unrest::Stirring && count(self.age) > count(self.previous)
+    }
+
     /// Whether a mote rises off it in this frame.
     pub fn lets_out_mote(&self) -> bool {
-        let every = match self.unrest() {
-            Unrest::Stirring => STIRRING_MOTES,
-            Unrest::Frantic => FRANTIC_MOTES,
-            Unrest::Twitching | Unrest::Held => return false,
-        };
-        (self.age / every).floor() > (self.previous / every).floor()
+        self.is_due(MOTES)
+    }
+
+    /// Whether a speck gets away from it in this frame that leaves a trail.
+    pub fn lets_out_trail(&self) -> bool {
+        self.is_due(TRAILS)
     }
 }
 
@@ -252,18 +257,21 @@ mod tests {
     }
 
     #[test]
-    fn motes_come_faster_toward_the_end() {
-        let (mut early, mut stirring, mut frantic) = (0, 0, 0);
+    fn it_tears_more_and_more_and_motes_come_faster() {
+        let (mut last, mut motes, mut trails) = (0.0, [0; 4], 0);
         lie(|remains| {
-            let motes = u32::from(remains.lets_out_mote());
-            match remains.unrest() {
-                Unrest::Twitching | Unrest::Held => early += motes,
-                Unrest::Stirring => stirring += motes,
-                Unrest::Frantic => frantic += motes,
+            if remains.unrest() == Unrest::Stirring {
+                assert!(remains.distortion() >= last, "it never gets better");
+                last = remains.distortion();
             }
+            let quarter = ((remains.fraction() * 4.0) as usize).min(3);
+            motes[quarter] += u32::from(remains.lets_out_mote());
+            trails += u32::from(remains.lets_out_trail());
         });
-        assert_eq!(early, 0, "none while it lies still");
-        assert!(0 < stirring && stirring < frantic, "{stirring}, {frantic}");
+        assert!(last > 1.0, "badly torn at the end, {last}");
+        assert_eq!(motes[..2], [0, 0], "none while it lies still");
+        assert!(0 < motes[2] && motes[2] < motes[3], "{motes:?}");
+        assert!((5..15).contains(&trails), "a few, {trails}");
     }
 
     #[test]
