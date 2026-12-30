@@ -178,7 +178,7 @@ pub(super) fn on_clash(
     particles.throw(&CLASH_GLINT, place, height, Vec2::ZERO);
 }
 /// How far from the one who is stopped the blades meet.
-const CLASH_GAP: f32 = 18.0;
+const CLASH_GAP: f32 = 11.0;
 
 /// Falls in an arc and lies where it landed.
 const FLECKS: Burst = Burst {

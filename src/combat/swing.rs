@@ -543,6 +543,24 @@ pub(super) fn strike_with_swings(
     }
 }
 
+/// On one whose blade was stopped, for the seconds left in which he is open: his sword arm is flung
+/// up and he can't bring it down.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct ThrownOpen(f32);
+
+pub(super) fn close_again(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut open: Query<(Entity, &mut ThrownOpen)>,
+) {
+    for (fighter, mut left) in &mut open {
+        left.0 -= time.delta_secs();
+        if left.0 <= 0.0 {
+            commands.entity(fighter).try_remove::<ThrownOpen>();
+        }
+    }
+}
+
 /// The one whose blade was stopped is thrown open, and the other may give his blow back.
 pub(super) fn on_clash(
     clash: On<Clash>,
@@ -560,10 +578,9 @@ pub(super) fn on_clash(
     // A Risen is heavier, and open for less long.
     let is_heavy = kinds.get(clash.entity) == Ok(&EnemyKind::Risen);
     let part = if is_heavy { 0.7 } else { 1.0 };
-    commands.entity(clash.entity).try_insert(KnockedBack::new(
-        clash.direction,
-        CLASH_SHOVE * part,
-        CLASH_STAGGER * part,
+    commands.entity(clash.entity).try_insert((
+        KnockedBack::new(clash.direction, CLASH_SHOVE * part, CLASH_STAGGER * part),
+        ThrownOpen(CLASH_STAGGER * part),
     ));
     if let Ok(mut combo) = combos.get_mut(clash.by) {
         combo.call(GIVEN_BACK, time.elapsed_secs() + CLASH_ANSWER_SECONDS);

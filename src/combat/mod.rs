@@ -33,7 +33,9 @@ pub mod prelude {
     pub use super::status_effects::{
         ApplyEffects, Effects, Frozen, Rallied, Stat, StatMultipliers, stat_modifier,
     };
-    pub use super::swing::{Clash, Combo, FightingStyle, HitMark, Impact, Lunge, Swing, SwingSpec};
+    pub use super::swing::{
+        Clash, Combo, FightingStyle, HitMark, Impact, Lunge, Swing, SwingSpec, ThrownOpen,
+    };
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -66,7 +68,7 @@ pub(super) fn plugin(app: &mut App) {
             )
                 .chain()
                 .in_set(VfxSystems::Tint),
-            swing::advance_swings.in_set(SimulationSystems::Upkeep),
+            (swing::advance_swings, swing::close_again).in_set(SimulationSystems::Upkeep),
             (hitbox::damage_hitbox_contacts, swing::strike_with_swings)
                 .in_set(InGameSystems::Collision),
         ),

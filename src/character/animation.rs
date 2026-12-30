@@ -280,6 +280,8 @@ impl Clip {
 
 /// First row of the blows in a sheet of [`AnimationSheet::three_quarter`], four for each.
 const FIRST_BLOW_ROW: usize = 9;
+/// The frame of the first blow with the sword arm all the way up and back.
+const FLUNG_UP: usize = 2;
 
 /// Which blow in `assets/vfx/swings.png` is the first of each fighter. The order is `ROSTER` in
 /// `tools/sprites/blows/kit.py`, and `check.py` there compares them.
@@ -662,6 +664,7 @@ fn play_animations(
             Option<&Dive>,
             Option<&Haul>,
             Option<&Grounded>,
+            Has<ThrownOpen>,
         ),
         Option<&Corpse>,
         &mut FrameCursor,
@@ -677,7 +680,7 @@ fn play_animations(
         kinematics,
         stat_multipliers,
         swing,
-        (dodge, tending, dive, haul, grounded),
+        (dodge, tending, dive, haul, grounded, is_thrown_open),
         corpse,
         mut cursor,
         mut sprite,
@@ -709,6 +712,10 @@ fn play_animations(
             cursor.frame = tending.frame().min(clip.frame_count - 1);
         } else if let Some(haul) = haul.filter(|haul| haul.is_pulling()) {
             cursor.frame = haul.column().min(clip.frame_count - 1);
+        } else if is_thrown_open && corpse.is_none() && sheet.smears.is_some() {
+            clip = *sheet.get(CharacterAnimationState::Attacking, *facing);
+            clip.row = FIRST_BLOW_ROW + facing.index();
+            cursor.frame = FLUNG_UP;
         } else if stat_multipliers.is_stunned() && corpse.is_none() {
             // Frozen stiff in the middle of whatever it was.
         } else if let Some(grounded) = grounded.copied().filter(|_| corpse.is_none()) {
