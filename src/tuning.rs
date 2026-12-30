@@ -47,8 +47,22 @@ pub const DODGE_BUFFER_SECONDS: f32 = 0.2;
 // that hurts and the order must agree with `tools/sprites/blows/fighters`: `check.py` there
 // compares them.
 
-/// The knight's sword: there, back, and a chop straight down.
-pub static KNIGHT_SWORD: [SwingSpec; 3] = [KNIGHT_SWIPE, KNIGHT_SWIPE, KNIGHT_CHOP];
+/// The knight's sword: there, back, and a chop straight down. The others are called for by what he
+/// does: a click out of a dodge, the button held, a click on his knees, a click after blades met.
+pub static KNIGHT_SWORD: [SwingSpec; 7] = [
+    KNIGHT_SWIPE,
+    KNIGHT_SWIPE,
+    KNIGHT_CHOP,
+    KNIGHT_THRUST,
+    KNIGHT_SCYTHE,
+    KNIGHT_RISING,
+    KNIGHT_GIVEN_BACK,
+];
+/// Where those are in the list. A weapon without them makes its usual next blow instead.
+pub const THRUST: usize = 3;
+pub const SCYTHE: usize = 4;
+pub const RISING: usize = 5;
+pub const GIVEN_BACK: usize = 6;
 
 /// Out fast, a short step in, free to walk or swing again early. He holds the end of it a while,
 /// and that is the pose the next goes on from.
@@ -78,9 +92,15 @@ const KNIGHT_SWIPE: SwingSpec = SwingSpec {
         hit_stop: 0.08,
         shake: 2.0,
         is_heavy: false,
+        breaks: false,
         mark: HitMark::WhiteOut,
     },
     ends_in_ground: false,
+    in_a_row: true,
+    along_aim: false,
+    aims_until: 0,
+    holds: None,
+    leads_to: 0,
 };
 
 /// Longer in the air, and the sword stays where it struck. It hurts no more than a swipe but lands
@@ -99,6 +119,153 @@ const KNIGHT_CHOP: SwingSpec = SwingSpec {
     ends_in_ground: true,
     ..KNIGHT_SWIPE
 };
+
+/// Out of a dodge toward the reticle: all of him behind the point. It reaches far and pierces one
+/// after another, and misses whoever stands beside it.
+const KNIGHT_THRUST: SwingSpec = SwingSpec {
+    frames: &[0.045, 0.055, 0.05, 0.05, 0.1, 0.16],
+    commit: 6,
+    strike: [(2, 3); 4],
+    move_cancel: 4,
+    chain: 5,
+    row_grace: 0.24,
+    reach: 62.0,
+    half_angle: 17.0,
+    move_scale: 0.2,
+    lunge: Lunge {
+        distance: [22.0; 4],
+        frames: (1, 3),
+        along_aim: true,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(12.0, 16.0),
+    },
+    impact: Impact {
+        knockback: 34.0,
+        stagger: 0.3,
+        hit_stop: 0.1,
+        shake: 2.5,
+        is_heavy: true,
+        ..KNIGHT_SWIPE.impact
+    },
+    in_a_row: false,
+    along_aim: true,
+    leads_to: 1,
+    ..KNIGHT_SWIPE
+};
+
+/// The button held: he draws the sword low behind him and keeps it there, and mows once he lets go.
+const KNIGHT_SCYTHE: SwingSpec = SwingSpec {
+    frames: &[0.07, 0.09, 0.09, 0.05, 0.05, 0.05, 0.12, 0.2],
+    commit: 8,
+    strike: [(3, 4); 4],
+    move_cancel: 6,
+    chain: 7,
+    row_grace: 0.24,
+    reach: 56.0,
+    half_angle: 105.0,
+    move_scale: 0.45,
+    lunge: Lunge {
+        distance: [16.0; 4],
+        frames: (2, 3),
+        along_aim: true,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(18.0, 23.0),
+    },
+    impact: Impact {
+        knockback: 42.0,
+        stagger: 0.45,
+        hit_stop: 0.13,
+        shake: 4.0,
+        is_heavy: true,
+        breaks: true,
+        ..KNIGHT_SWIPE.impact
+    },
+    in_a_row: false,
+    holds: Some(2),
+    leads_to: 2,
+    ..KNIGHT_SWIPE
+};
+
+/// Up off his knees, all around. It hurts little and throws everyone back, whatever they were
+/// doing.
+const KNIGHT_RISING: SwingSpec = SwingSpec {
+    frames: &[0.05, 0.06, 0.05, 0.05, 0.1, 0.16],
+    commit: 6,
+    strike: [(2, 3); 4],
+    move_cancel: 4,
+    chain: 5,
+    row_grace: 0.24,
+    reach: 50.0,
+    half_angle: 125.0,
+    damage: Damage::Range {
+        amount: Interval::new(5.0, 7.0),
+    },
+    impact: Impact {
+        knockback: 40.0,
+        stagger: 0.4,
+        hit_stop: 0.1,
+        shake: 3.0,
+        is_heavy: true,
+        breaks: true,
+        ..KNIGHT_SWIPE.impact
+    },
+    in_a_row: false,
+    leads_to: 2,
+    ..KNIGHT_SWIPE
+};
+
+/// After blades have met: the other one's own blow, given back to him.
+const KNIGHT_GIVEN_BACK: SwingSpec = SwingSpec {
+    frames: &[0.04, 0.06, 0.05, 0.05, 0.12, 0.16],
+    commit: 6,
+    strike: [(2, 3); 4],
+    move_cancel: 4,
+    chain: 5,
+    row_grace: 0.24,
+    reach: 54.0,
+    half_angle: 80.0,
+    lunge: Lunge {
+        distance: [18.0; 4],
+        frames: (1, 2),
+        along_aim: true,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(22.0, 28.0),
+    },
+    impact: Impact {
+        knockback: 40.0,
+        stagger: 0.5,
+        hit_stop: 0.15,
+        shake: 5.0,
+        is_heavy: true,
+        breaks: true,
+        ..KNIGHT_SWIPE.impact
+    },
+    in_a_row: false,
+    leads_to: 1,
+    ..KNIGHT_SWIPE
+};
+
+/// A sword that comes down on another in the last moment before it would have cut stops it: seconds
+/// before the cut from which it does.
+pub const CLASH_SECONDS: f32 = 0.17;
+/// How long that leaves the other one open, how far it throws him back, and how long time stands
+/// still.
+pub const CLASH_STAGGER: f32 = 0.75;
+pub const CLASH_SHOVE: f32 = 16.0;
+pub const CLASH_HIT_STOP: f32 = 0.13;
+pub const CLASH_SHAKE: f32 = 4.0;
+/// Seconds in which the knight's next blow is the one that gives it back.
+pub const CLASH_ANSWER_SECONDS: f32 = 0.7;
+/// He may hold the scythe this long before it goes by itself.
+pub const LONGEST_HOLD: f32 = 1.4;
+/// How far off the way he dodges the reticle may be, in degrees, for a thrust.
+pub const THRUST_WITHIN: f32 = 65.0;
 
 /// The knight's axe: half again as slow, twice as heavy, and it opens up a crowd. The third in a
 /// row throws them farther.
@@ -140,14 +307,26 @@ const AXE_BLOW: SwingSpec = SwingSpec {
         hit_stop: 0.1,
         shake: 3.0,
         is_heavy: true,
+        breaks: false,
         mark: HitMark::Slash,
     },
     ends_in_ground: false,
+    in_a_row: true,
+    along_aim: false,
+    aims_until: 0,
+    holds: None,
+    leads_to: 0,
 };
 
 /// The Kingdom warrior's long sword: drawn back, up, held there with a glint, and down. Only a blow
 /// in the first frame stops it.
-pub static WARRIOR_SWORD: [SwingSpec; 1] = [WARRIOR_CHOP];
+/// Raised means step back; level at his hip means step aside.
+pub static WARRIOR_SWORD: [SwingSpec; 3] = [WARRIOR_CHOP, WARRIOR_THRUST, WARRIOR_AGAIN];
+/// How often he goes for each when it is his turn, and how often the chop goes on into the third:
+/// that one is for after it. Badly hurt he does so twice as often.
+pub const WARRIOR_CHOICES: [f32; 3] = [0.6, 0.4, 0.0];
+pub const WARRIOR_GOES_ON: f32 = 0.3;
+pub const WARRIOR_GOES_ON_INTO: usize = 2;
 
 const WARRIOR_CHOP: SwingSpec = SwingSpec {
     frames: &[0.14, 0.14, 0.12, 0.04, 0.05, 0.05, 0.18, 0.1, 0.1, 0.22],
@@ -175,15 +354,71 @@ const WARRIOR_CHOP: SwingSpec = SwingSpec {
         hit_stop: 0.1,
         shake: 4.0,
         is_heavy: false,
+        breaks: false,
         mark: HitMark::WhiteOut,
     },
     ends_in_ground: true,
+    in_a_row: true,
+    along_aim: false,
+    aims_until: 0,
+    holds: None,
+    leads_to: 0,
+};
+
+/// From farther off: the blade level at his hip, the free hand aiming, and once he is dead still he
+/// has made up his mind where.
+const WARRIOR_THRUST: SwingSpec = SwingSpec {
+    frames: &[0.16, 0.1, 0.24, 0.05, 0.05, 0.24, 0.12, 0.18],
+    commit: 2,
+    strike: [(3, 4); 4],
+    move_cancel: 7,
+    chain: 7,
+    reach: 60.0,
+    half_angle: 15.0,
+    engage_distance: 64.0,
+    lunge: Lunge {
+        distance: [20.0; 4],
+        frames: (3, 4),
+        along_aim: true,
+        held_back_until: None,
+    },
+    impact: Impact {
+        knockback: 30.0,
+        ..WARRIOR_CHOP.impact
+    },
+    ends_in_ground: false,
+    in_a_row: false,
+    along_aim: true,
+    aims_until: 2,
+    ..WARRIOR_CHOP
+};
+
+/// On from the chop: he stays down there a moment and comes back up.
+const WARRIOR_AGAIN: SwingSpec = SwingSpec {
+    frames: &[0.1, 0.08, 0.2, 0.05, 0.05, 0.12, 0.14, 0.2],
+    commit: 2,
+    strike: [(3, 4); 4],
+    move_cancel: 7,
+    chain: 7,
+    reach: 42.0,
+    half_angle: 70.0,
+    lunge: Lunge {
+        distance: [12.0; 4],
+        frames: (3, 4),
+        along_aim: false,
+        held_back_until: None,
+    },
+    ends_in_ground: false,
+    in_a_row: false,
+    ..WARRIOR_CHOP
 };
 
 /// The Risen's heavy swing. For 0.95 s he writhes and is flung about, his sword up from the second
 /// frame on, and hangs there for the last of them; then all of him goes into one cut that carries
 /// him forward, and for half a second he can only drag the blade back. Nothing stops it.
-pub static RISEN_SWORD: [SwingSpec; 1] = [RISEN_BLOW];
+pub static RISEN_SWORD: [SwingSpec; 4] = [RISEN_BLOW, RISEN_ARM_FIRST, RISEN_DRILL, RISEN_FURROW];
+/// How often he goes for each.
+pub const RISEN_CHOICES: [f32; 4] = [0.25, 0.3, 0.25, 0.2];
 
 const RISEN_BLOW: SwingSpec = SwingSpec {
     frames: &[0.16, 0.14, 0.13, 0.15, 0.11, 0.26, 0.07, 0.07, 0.2, 0.24],
@@ -211,9 +446,73 @@ const RISEN_BLOW: SwingSpec = SwingSpec {
         hit_stop: 0.09,
         shake: 4.0,
         is_heavy: true,
+        breaks: false,
         mark: HitMark::WhiteOut,
     },
     ends_in_ground: false,
+    in_a_row: true,
+    along_aim: false,
+    aims_until: 0,
+    holds: None,
+    leads_to: 0,
+};
+
+/// His arm points, keeps still, and strikes without him, much too long; then he is dragged after
+/// it.
+const RISEN_ARM_FIRST: SwingSpec = SwingSpec {
+    frames: &[0.16, 0.16, 0.18, 0.32, 0.07, 0.1, 0.1, 0.2, 0.2, 0.2],
+    strike: [(4, 5); 4],
+    reach: 68.0,
+    half_angle: 15.0,
+    engage_distance: 70.0,
+    lunge: Lunge {
+        distance: [26.0; 4],
+        frames: (6, 6),
+        along_aim: true,
+        held_back_until: None,
+    },
+    in_a_row: false,
+    along_aim: true,
+    aims_until: 3,
+    ..RISEN_BLOW
+};
+
+/// The chop he was drilled in when he lived: begun, forgotten halfway, and then done after all.
+const RISEN_DRILL: SwingSpec = SwingSpec {
+    frames: &[0.14, 0.14, 0.2, 0.24, 0.1, 0.28, 0.06, 0.35, 0.25, 0.2],
+    strike: [(6, 6); 4],
+    reach: 48.0,
+    half_angle: 50.0,
+    engage_distance: 44.0,
+    lunge: Lunge {
+        distance: [10.0; 4],
+        frames: (6, 7),
+        along_aim: false,
+        held_back_until: None,
+    },
+    ends_in_ground: true,
+    in_a_row: false,
+    ..RISEN_BLOW
+};
+
+/// He has dragged his sword behind him. It stops, and comes up through the earth.
+const RISEN_FURROW: SwingSpec = SwingSpec {
+    frames: &[0.16, 0.18, 0.32, 0.07, 0.07, 0.32, 0.26],
+    strike: [(3, 4); 4],
+    move_cancel: 7,
+    chain: 7,
+    reach: 50.0,
+    half_angle: 80.0,
+    engage_distance: 48.0,
+    lunge: Lunge {
+        distance: [18.0; 4],
+        frames: (3, 4),
+        along_aim: false,
+        held_back_until: None,
+    },
+    ends_in_ground: true,
+    in_a_row: false,
+    ..RISEN_BLOW
 };
 
 /// How long the shake of a landed blow takes to fade.
@@ -297,6 +596,28 @@ pub const REMAINS_RISE_SECONDS: f32 = 8.0;
 /// Seconds of each frame of that, before the one he stands on (`tools/sprites/rise.py`): flat on
 /// his back, bolt upright, a shiver, slumped forward, and up.
 pub static RISEN_RISE: [f32; 7] = [0.14, 0.16, 0.12, 0.2, 0.18, 0.14, 0.16];
+/// The fallen can be tended before that, so that they stay down: kneel by one and hold interact. It
+/// takes this many breaths, and only a whole one counts, for good. On his way down and up he can't
+/// fight.
+pub const TEND_BREATHS: usize = 3;
+pub const BREATH_SECONDS: f32 = 0.42;
+pub const KNEEL_SECONDS: f32 = 0.12;
+/// How far from the trunk of the fallen he can start, and where he then kneels, seen from it.
+pub const TEND_REACH: f32 = 38.0;
+pub const TEND_SIDE: f32 = 17.0;
+/// What the last breath does to every enemy near: how near, how far it throws them, and seconds
+/// they need to find their feet. Other fallen near get that many seconds more.
+pub const RELEASE_RANGE: f32 = 78.0;
+pub const RELEASE_SHOVE: f32 = 34.0;
+pub const RELEASE_STAGGER: f32 = 0.5;
+pub const RELEASE_CALMS: f32 = 2.0;
+/// Once no enemy is near, one tended gives rest to all within this distance.
+pub const REST_FOR_ALL: f32 = 130.0;
+/// What the knight gets back: Breath (mana), and health.
+pub const TEND_MANA: f32 = 10.0;
+pub const TEND_HEALTH: f32 = 8.0;
+/// Share of a Risen's health that every breath the body had takes from him.
+pub const BREATH_WEAKENS: f32 = 0.2;
 /// Fraction of a blow's knockback and stagger the Risen feels.
 pub const RISEN_FLINCH: f32 = 0.4;
 /// Seconds a Risen drags its blade before the next swing. Blows don't hurry it.

@@ -1,20 +1,21 @@
-//! A fallen warrior doesn't stay down. His body stirs, more and more, and then he stands up as a
-//! Risen.
+//! A fallen warrior doesn't stay down. What he lost comes back to him, his body stirs, more and
+//! more, and then he stands up as a Risen; unless someone gives him rest before that.
 //!
 //! ```text
 //! Defeated ─▶ Remains on the body ─▶ stir_remains ─▶ StandUp ─▶ spawn.rs: a Risen with Rising
-//!                 ├▶ animation.rs jerks it               Rising ─┬▶ kinematics.rs holds it still
-//!                 └▶ vfx/remains.rs, motes                       └▶ animation.rs, vfx/remains.rs
+//!                 ├▶ player/tending.rs ─▶ GivenRest ─▶ AtRest, for good
+//!                 ├▶ vfx/unreturned.rs: how it looks       Rising ─┬▶ kinematics.rs holds it still
+//!                 └▶ vfx/remains.rs: what is seen around it       └▶ animation.rs, vfx/remains.rs
 //! ```
 //!
 //! [`Remains`] is the only clock of the stirring, so what the player sees tells how long is left.
 
 use bevy::prelude::*;
 
-use super::EnemyKind;
+use super::{EnemyKind, Experience};
 use crate::character::perception::Camp;
 use crate::prelude::*;
-use crate::tuning::{REMAINS_RISE_SECONDS, RISEN_RISE};
+use crate::tuning::{REMAINS_RISE_SECONDS, RISEN_RISE, TEND_BREATHS};
 
 impl EnemyKind {
     /// What one of these stands up as once it has fallen.
@@ -26,52 +27,46 @@ impl EnemyKind {
     }
 }
 
-/// How restless a body is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Unrest {
-    /// Lies still but for a twitch now and then.
-    Twitching,
-    /// Tears and jumps, worse all the time.
-    Stirring,
-    /// Dead still again, for the blink before it stands up.
-    Held,
-}
-
 /// On a body that will stand up again.
 #[derive(Component, Clone, Debug, Default)]
 pub struct Remains {
     age: f32,
     previous: f32,
+    /// Whole breaths someone has given it.
+    breaths: usize,
+    /// Whether someone kneels by it in this frame, so that its time stands still.
+    is_calmed: bool,
+    /// How far it has been brought back to rest, from 0 to 1. It follows the breaths and slips
+    /// back.
+    rest: f32,
 }
 
 /// Shares of the time it lies there at which it starts to stir, and stops.
-const STIRS_FROM: f32 = 0.5;
-const HELD_FROM: f32 = 0.97;
-/// Shares at which it twitches before that, and seconds that takes.
-const TWITCHES: [f32; 3] = [0.2, 0.31, 0.42];
-const TWITCH_SECONDS: f32 = 0.16;
-/// Seconds from one jump of the picture to the next.
-const JUMP_SECONDS: f32 = 0.05;
-/// Shares of its time at which the infection starts to show, and has spread all over.
-const SHOWS_FROM: f32 = 0.08;
-const SPREAD_BY: f32 = 0.85;
-/// Motes that rise off it a second as it starts to stir and as it stops, and the same for specks
-/// that get away and leave a trail.
-const MOTES: (f32, f32) = (3.0, 14.0);
-const TRAILS: (f32, f32) = (0.3, 5.0);
+const STIRS_FROM: f32 = 0.42;
+const HELD_FROM: f32 = 0.965;
+/// Shares at which it jerks once before that.
+const TWITCHES: [f32; 2] = [0.2, 0.32];
+/// Seconds of a jerk, and from one to the next as it starts to stir and just before it stops.
+const JERK_SECONDS: f32 = 0.17;
+const JERK_EVERY: (f32, f32) = (0.85, 0.2);
+/// Shares of its time at which what it lost starts to come back, and all of it has.
+const CALLS_FROM: f32 = 0.12;
+const CALLED_BY: f32 = 0.8;
+/// How fast it finds rest while someone kneels there, and loses it again, per second.
+const EASES: f32 = 3.0;
+const SLIPS: f32 = 0.8;
+
+/// A jerk of a body: how much of it is over, and which one it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Jerk {
+    pub share: f32,
+    pub nth: usize,
+}
 
 impl Remains {
     /// The share of its time that is over.
-    fn fraction(&self) -> f32 {
-        self.age / REMAINS_RISE_SECONDS
-    }
-
-    fn unrest(&self) -> Unrest {
-        match self.fraction() {
-            fraction if fraction < STIRS_FROM => Unrest::Twitching,
-            fraction if fraction < HELD_FROM => Unrest::Stirring,
-            _ => Unrest::Held,
-        }
+    pub fn fraction(&self) -> f32 {
+        (self.age / REMAINS_RISE_SECONDS).min(1.0)
     }
 
     fn is_over(&self) -> bool {
@@ -80,82 +75,127 @@ impl Remains {
 
     fn tick(&mut self, delta_secs: f32) {
         self.previous = self.age;
-        self.age += delta_secs;
+        let is_calmed = std::mem::take(&mut self.is_calmed);
+        if is_calmed {
+            self.rest = (self.rest + EASES * delta_secs).min(1.0);
+        } else {
+            let held = self.breaths as f32 / TEND_BREATHS as f32;
+            self.rest = (self.rest - SLIPS * delta_secs).max(held);
+            self.age += delta_secs;
+        }
     }
 
-    fn is_twitching(&self) -> bool {
-        self.unrest() == Unrest::Twitching
-            && TWITCHES.iter().any(|share| {
-                let since = self.age - share * REMAINS_RISE_SECONDS;
-                (0.0..TWITCH_SECONDS).contains(&since)
-            })
+    /// Whether it reaches `share` of its time in this frame.
+    pub fn passes(&self, share: f32) -> bool {
+        let at = share * REMAINS_RISE_SECONDS;
+        self.previous < at && at <= self.age
     }
 
-    /// How far the infection has spread in it, from 0 to 1.
-    pub fn infection(&self) -> f32 {
-        ((self.fraction() - SHOWS_FROM) / (SPREAD_BY - SHOWS_FROM)).clamp(0.0, 1.0)
+    /// Someone kneels by it.
+    pub fn calm(&mut self) {
+        self.is_calmed = true;
+    }
+
+    /// Takes a whole breath, and returns how many it has had.
+    pub fn breathe(&mut self) -> usize {
+        self.breaths += 1;
+        self.breaths
+    }
+
+    pub fn breaths(&self) -> usize {
+        self.breaths
+    }
+
+    /// Has it wait that many seconds more.
+    pub fn set_back(&mut self, seconds: f32) {
+        self.age = (self.age - seconds).max(0.0);
+        self.previous = self.age;
+    }
+
+    /// How much of what it lost has come back into it, from 0 to 1. Whoever tends it has it let go
+    /// of that again.
+    pub fn called_back(&self) -> f32 {
+        let share = (self.fraction() - CALLS_FROM) / (CALLED_BY - CALLS_FROM);
+        share.clamp(0.0, 1.0) * (1.0 - self.rest)
     }
 
     /// How far it is on the way from its first stirring to the last, from 0 to 1.
-    fn restlessness(&self) -> f32 {
+    pub fn restlessness(&self) -> f32 {
         ((self.fraction() - STIRS_FROM) / (HELD_FROM - STIRS_FROM)).clamp(0.0, 1.0)
+            * (1.0 - self.rest)
     }
 
-    /// How broken it looks: 1 is badly torn, and it ends beyond that. In the last quiet moment only
-    /// the specks are left.
-    pub fn distortion(&self) -> f32 {
-        match self.unrest() {
-            Unrest::Twitching if self.is_twitching() => 0.6,
-            Unrest::Twitching | Unrest::Held => 0.0,
-            Unrest::Stirring => 0.15 + 1.05 * self.restlessness().powf(1.4),
+    /// Dead still again, for the blink before it stands up.
+    pub fn is_held(&self) -> bool {
+        self.fraction() >= HELD_FROM
+    }
+
+    /// The jerk it is in: one now and then, then ever quicker ones. None in the last quiet moment,
+    /// nor while someone kneels by it.
+    pub fn jerk(&self) -> Option<Jerk> {
+        if self.is_held() || self.rest > 0.6 {
+            return None;
         }
-    }
-
-    /// How far its picture is off where it lies, in whole pixels. It jumps there and back, more
-    /// often and farther all the time.
-    pub(in crate::character) fn jerk(&self) -> Vec2 {
-        match self.unrest() {
-            Unrest::Twitching if self.is_twitching() => Vec2::new(1.0, 2.0),
-            Unrest::Stirring => {
-                let step = (self.age / JUMP_SECONDS).floor();
-                let roll = |salt: f32| ((step * 12.9898 + salt).sin().abs() * 437.585).fract();
-                let restless = self.restlessness();
-                if roll(1.0) > 0.15 + 0.8 * restless {
-                    return Vec2::ZERO;
-                }
-                let side = if roll(2.0) < 0.5 { -1.0 } else { 1.0 };
-                let far = 1.0 + 3.0 * restless * roll(3.0);
-                Vec2::new(side * far, 4.0 * restless * roll(4.0)).round()
+        let since = |start: f32| (self.age - start) / JERK_SECONDS;
+        for (nth, share) in TWITCHES.iter().enumerate() {
+            let share = since(share * REMAINS_RISE_SECONDS);
+            if (0.0..1.0).contains(&share) {
+                return Some(Jerk { share, nth });
             }
-            Unrest::Twitching | Unrest::Held => Vec2::ZERO,
         }
-    }
-
-    /// Whether something happens in this frame that does so `rate` times a second, from the first
-    /// to the second as it gets more restless.
-    fn is_due(&self, rate: (f32, f32)) -> bool {
-        // How often it has by `age`.
-        let count = |age: f32| {
-            let since = (age - STIRS_FROM * REMAINS_RISE_SECONDS).max(0.0);
-            let span = (HELD_FROM - STIRS_FROM) * REMAINS_RISE_SECONDS;
-            (rate.0 * since + (rate.1 - rate.0) * since * since / (2.0 * span)).floor()
-        };
-        self.unrest() == Unrest::Stirring && count(self.age) > count(self.previous)
-    }
-
-    /// Whether a mote rises off it in this frame.
-    pub fn lets_out_mote(&self) -> bool {
-        self.is_due(MOTES)
-    }
-
-    /// Whether a speck gets away from it in this frame that leaves a trail.
-    pub fn lets_out_trail(&self) -> bool {
-        self.is_due(TRAILS)
+        let span = (HELD_FROM - STIRS_FROM) * REMAINS_RISE_SECONDS;
+        let mut start = STIRS_FROM * REMAINS_RISE_SECONDS;
+        let mut nth = TWITCHES.len();
+        while start <= self.age {
+            let share = since(start);
+            if share < 1.0 {
+                return Some(Jerk { share, nth });
+            }
+            let far = (start / REMAINS_RISE_SECONDS - STIRS_FROM) * REMAINS_RISE_SECONDS / span;
+            start += JERK_EVERY.0.lerp(JERK_EVERY.1, far);
+            nth += 1;
+        }
+        None
     }
 }
 
-/// On one that was a warrior before. It was paid for when that one fell, so it leaves nothing and
-/// stays down.
+/// A body that was given rest. It stays where it lies.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct AtRest {
+    pub age: f32,
+}
+
+/// The last breath was given to a body.
+#[derive(EntityEvent, Clone, Copy, Debug)]
+pub struct GivenRest {
+    pub entity: Entity,
+}
+
+/// It stays down, and only now it pays: nothing does for a kill.
+pub(super) fn on_given_rest(
+    rest: On<GivenRest>,
+    mut commands: Commands,
+    bodies: Query<&Experience, With<Remains>>,
+    mut player: Single<&mut Player>,
+) {
+    let Ok(experience) = bodies.get(rest.entity) else {
+        return;
+    };
+    player.experience += **experience;
+    commands
+        .entity(rest.entity)
+        .try_remove::<Remains>()
+        .try_insert(AtRest::default());
+}
+
+pub(super) fn lie_at_rest(time: Res<Time>, mut bodies: Query<&mut AtRest>) {
+    for mut body in &mut bodies {
+        body.age += time.delta_secs();
+    }
+}
+
+/// On one that was a warrior before. It leaves nothing: what stands up has nothing left to give
+/// back. And it stays down.
 #[derive(Component, Clone, Copy, Debug)]
 pub(super) struct Raised;
 
@@ -163,6 +203,24 @@ pub(super) struct Raised;
 #[derive(Component, Clone, Debug, Default)]
 pub struct Rising {
     age: f32,
+}
+
+impl Rising {
+    pub fn age(&self) -> f32 {
+        self.age
+    }
+
+    /// The frame he is in, and for how long.
+    pub fn frame(&self) -> (usize, f32) {
+        let mut since = self.age;
+        for (frame, seconds) in RISEN_RISE.iter().enumerate() {
+            if since < *seconds {
+                return (frame, since);
+            }
+            since -= seconds;
+        }
+        (RISEN_RISE.len(), since)
+    }
 }
 
 /// Has a new enemy stand up where a body lay.
@@ -173,6 +231,8 @@ pub(super) struct StandUp {
     pub facing: FacingDirection,
     /// That of the fallen one.
     pub camp: Camp,
+    /// How many whole breaths the body had. Each has weakened it.
+    pub breaths: usize,
 }
 
 /// Runs down the time of every body, and swaps it for the one that stands up.
@@ -199,6 +259,7 @@ pub(super) fn stir_remains(
                 position: transform.translation.xy(),
                 facing,
                 camp,
+                breaths: remains.breaths,
             });
         }
     }
@@ -239,39 +300,50 @@ mod tests {
     }
 
     #[test]
-    fn a_body_moves_more_and_more_and_then_holds_still() {
-        // Frames in each quarter in which it is off its place.
+    fn a_body_jerks_more_and_more_and_then_holds_still() {
+        // Frames in each quarter in which it is in a jerk.
         let mut moved = [0; 4];
         let mut held = 0;
+        let mut last = 0;
         lie(|remains| {
-            if remains.jerk() == Vec2::ZERO {
-                held += 1;
-            } else {
+            if let Some(jerk) = remains.jerk() {
+                assert!(jerk.nth >= last, "one after the other");
+                last = jerk.nth;
                 held = 0;
                 moved[((remains.fraction() * 4.0) as usize).min(3)] += 1;
+            } else {
+                held += 1;
             }
         });
         assert!(0 < moved[0] + moved[1], "it twitches early on");
         assert!(moved[1] < moved[2] && moved[2] < moved[3], "{moved:?}");
-        assert!((10..20).contains(&held), "a last moment of quiet, {held}");
+        assert!((10..25).contains(&held), "a last moment of quiet, {held}");
+        assert!(last > 8, "many, {last}");
     }
 
     #[test]
-    fn it_tears_more_and_more_and_motes_come_faster() {
-        let (mut last, mut motes, mut trails) = (0.0, [0; 4], 0);
-        lie(|remains| {
-            if remains.unrest() == Unrest::Stirring {
-                assert!(remains.distortion() >= last, "it never gets better");
-                last = remains.distortion();
-            }
-            let quarter = ((remains.fraction() * 4.0) as usize).min(3);
-            motes[quarter] += u32::from(remains.lets_out_mote());
-            trails += u32::from(remains.lets_out_trail());
-        });
-        assert!(last > 1.0, "badly torn at the end, {last}");
-        assert_eq!(motes[..2], [0, 0], "none while it lies still");
-        assert!(0 < motes[2] && motes[2] < motes[3], "{motes:?}");
-        assert!((5..15).contains(&trails), "a few, {trails}");
+    fn what_it_lost_comes_back_until_someone_tends_it() {
+        let mut remains = Remains::default();
+        let step = 1.0 / 60.0;
+        while remains.fraction() < 0.7 {
+            remains.tick(step);
+        }
+        let before = remains.called_back();
+        assert!(before > 0.6, "most of it, {before}");
+        let age = remains.age;
+        for _ in 0..30 {
+            remains.calm();
+            remains.tick(step);
+        }
+        assert!(remains.called_back() < 0.1, "it lets go of it");
+        assert!((remains.age - age).abs() < 0.001, "its time stands still");
+        remains.breathe();
+        for _ in 0..120 {
+            remains.tick(step);
+        }
+        let after = remains.called_back();
+        assert!(after > 0.3, "left alone it goes on, {after}");
+        assert!(after < 0.75, "but the breath it had counts, {after}");
     }
 
     #[test]

@@ -11,7 +11,8 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
 use super::blood::{Dripping, Filling, bleeding};
-use super::infection::{Condition, Symptoms};
+use super::rest::Moss;
+use super::unreturned::{Condition, ShownLook, Symptoms};
 use crate::prelude::*;
 use crate::tuning::PLAYER_GORE;
 
@@ -38,11 +39,13 @@ struct Look {
     /// Where each cut is in the picture, and how far blood runs down from it; zero for a sheet
     /// without a [`places_on`].
     cuts: [Vec4; CUTS],
-    /// How broken the picture is, how many pixels the body writhes, a number that sets it apart
-    /// from others, and seconds. All zero without the infection, so that nothing changes.
-    glitch: Vec4,
-    /// How far the infection has spread.
-    infection: Vec4,
+    /// How far its head is pulled from its place, and its chest, in pixels.
+    pull: Vec4,
+    /// How high something has soaked into it, whether that runs up, a number that sets it apart
+    /// from others, and seconds. All zero without any, so that nothing changes.
+    soak: Vec4,
+    /// The tones of it: dark, middle, light and its glint.
+    soak_tones: [Vec4; 4],
 }
 
 /// Most cuts open at once.
@@ -145,8 +148,8 @@ const OPENS: f32 = 0.55;
 const OPENS_DYING: f32 = 4.0;
 /// Steps in which it does.
 const STEPS: f32 = 40.0;
-/// How often a second a glitching body is drawn anew.
-const GLITCH_FPS: f32 = 30.0;
+/// How often a second a body with something in it is drawn anew.
+const SOAK_FPS: f32 = 30.0;
 
 impl Recoil {
     /// Lean, press and shudder in whole pixels; `None` once it is over.
@@ -211,13 +214,19 @@ fn show_wounds(
         Option<&Health>,
         Option<&EnemyKind>,
         Option<&Corpse>,
-        (Option<&Remains>, Option<&Swing>, Has<Rising>),
+        (
+            Option<&Remains>,
+            Option<&Swing>,
+            Option<&Rising>,
+            Option<&AtRest>,
+        ),
         &Sprite,
     )>,
     layouts: Res<Assets<TextureAtlasLayout>>,
     sprites: Res<SpriteAssets>,
+    shown_look: Res<ShownLook>,
 ) {
-    let clock = (time.elapsed_secs_wrapped() * GLITCH_FPS).floor() / GLITCH_FPS;
+    let clock = (time.elapsed_secs_wrapped() * SOAK_FPS).floor() / SOAK_FPS;
     for (mut wounds, mut material, own, health, kind, corpse, doing, sprite) in &mut fighters {
         // The dying keep the wounds they have; the player's health is gone by then.
         let worst = if kind.is_some() { 1.0 } else { PLAYER_GORE };
@@ -261,21 +270,29 @@ fn show_wounds(
         {
             next.look.cuts = cuts_on(places, atlas.index, wounds.seed);
         }
-        let (remains, swing, is_rising) = doing;
+        let (remains, swing, rising, at_rest) = doing;
         let condition = Condition {
             kind,
             corpse,
             remains,
             swing,
-            is_rising,
-            is_hurt: next.recoil.is_some(),
+            rising,
         };
-        next.look.infect(
-            Symptoms::of(condition, clock, wounds.seed),
-            wounds.seed,
-            clock,
-        );
-        // The ground is where one on it writhes.
+        let shown_look = shown_look.get();
+        let symptoms = Symptoms::of(condition, shown_look, clock, wounds.seed);
+        let head = symptoms.head;
+        let chest = symptoms.chest;
+        next.look.pull = Vec4::new(head.x, head.y, chest.x, chest.y);
+        if symptoms.soaked > 0.0 {
+            let runs_up = f32::from(u8::from(shown_look.runs_up));
+            next.look.soak = Vec4::new(symptoms.soaked, runs_up, wounds.seed, clock);
+            next.look.soak_tones = shown_look.tones.map(tone);
+        } else if let Some(at_rest) = at_rest {
+            let moss = Moss::after(at_rest.age);
+            next.look.soak = Vec4::new(moss.height, 1.0, wounds.seed, 0.0);
+            next.look.soak_tones = Moss::TONES.map(tone);
+        }
+        // The shader needs to know that it lies.
         if let Some(trunk) = trunk {
             next.look.wounds.z = trunk.x;
             next.look.wounds.w = trunk.y;
@@ -307,7 +324,7 @@ impl Look {
             Filling::Ichor => [0x0C_0A0E, 0x20_1A21, 0x3B_3237],
             Filling::Bat => [0x13_0B1C, 0x13_0B1C, 0x33_223E],
         }
-        .map(|color| Color::srgb_u32(color).to_linear().to_vec4());
+        .map(tone);
         Self {
             bend,
             wounds: Vec4::new(shown, wounds.seed, trunk.x, trunk.y),
@@ -317,13 +334,11 @@ impl Look {
             ..default()
         }
     }
+}
 
-    fn infect(&mut self, symptoms: Symptoms, seed: f32, clock: f32) {
-        if symptoms != Symptoms::default() {
-            self.glitch = Vec4::new(symptoms.broken, symptoms.writhing, seed, clock);
-            self.infection.x = symptoms.spread;
-        }
-    }
+/// A color as the shader takes it.
+fn tone(color: u32) -> Vec4 {
+    Color::srgb_u32(color).to_linear().to_vec4()
 }
 
 #[cfg(test)]

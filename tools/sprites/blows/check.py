@@ -25,7 +25,6 @@ from pixels import AROUND
 from sword import clean, tip
 
 MOST_LAG = 20        # degrees, of which the slopes the sword snaps to take up to 8
-MOST_BEND = 60       # of an elbow in a swing; a real one stops at about 145
 MOST_JUMP = 30       # of the sword from the end of a blow to the start of the next
 MOST_ASIDE = 25      # degrees the middle of a swipe's smear may be off straight ahead
 LEAST_COVER = 0.85   # of the reach in tuning.rs that the smear must cover, straight ahead
@@ -69,7 +68,7 @@ def posed(who, name, blow, notes):
             bend = turn(upper, fore)
             notes["bend"].append(abs(bend))
             # Seen from his side an elbow bends one way only, the forearm forward and up.
-            if abs(bend) > MOST_BEND or (facing in ("east", "west") and bend < 0):
+            if abs(bend) > blow.bends or (facing in ("east", "west") and bend < 0):
                 yield f"{place}: elbow at {bend:.0f} degrees"
             if i not in blow.hidden:
                 off = abs(turn(fore, clean(fore + (lag[0] if lag else 0))))
@@ -80,7 +79,7 @@ def posed(who, name, blow, notes):
 
 def in_a_row(who, notes):
     """Whether each blow goes on from the last, on the frame it may be cut short from."""
-    names = list(who.blows)
+    names = [name for name, blow in who.blows.items() if blow.in_a_row]
     for before, after in zip(names, names[1:]):
         last = int(rules.spec(who.blows[before].spec)["chain"]) - 1
         for facing in FACINGS:
@@ -105,7 +104,7 @@ def smeared(name, blow, facing, row, notes):
     notes["cover"].append(cover)
     if cover < LEAST_COVER:
         yield f"smear of {name} {blow} {facing}: covers {cover:.0%} of the reach straight ahead"
-    if this.way != "chop":
+    if this.way in ("across", "back"):
         off = abs(turn(np.degrees(np.arctan2(-dy.mean(), dx.mean())), AHEAD[facing]))
         notes["aside"].append(off)
         if off > MOST_ASIDE:
@@ -124,6 +123,8 @@ def agreeing(who):
             if count != len(spec["frames"]):
                 yield f"{who.name} {name} {facing}: {count} frames, {blow.spec} times " \
                       f"{len(spec['frames'])}"
+            if bool(spec.get("in_a_row", True)) != blow.in_a_row:
+                yield f"{who.name} {name}: only one of the art and {blow.spec} has it in the row"
             if strike[0] != blow.hit:
                 yield f"{who.name} {name} {facing}: drawn to hurt on {blow.hit}, {blow.spec} on " \
                       f"{strike[0]}"
@@ -132,16 +133,18 @@ def agreeing(who):
 def rows_agree():
     import sheet34
     count, first = 0, {}
-    for name, _, _, row in smears.rows():
-        first.setdefault(name, count)
-        count += 1
-    for name, row in first.items():
-        if rules.smear_row(name) != row:
-            yield f"{name.upper()}_SMEARS in animation.rs is {rules.smear_row(name)}, not {row}"
-    if rules.layout("swings") != (smears.SIZE, smears.COLUMNS, count):
-        yield f"swings in assets.rs is {rules.layout('swings')}, the sheet has {count} rows"
-    for name, field, last in (("knight", "knight_sword", "dodge"), ("warrior", "three_quarter", "chop"),
+    for name in ROSTER:
+        first[name] = count
+        count += len(kit.fighter(name).blows)
+    for name, blow in first.items():
+        if rules.smear_row(name) != blow:
+            yield f"{name.upper()}_SMEARS in animation.rs is {rules.smear_row(name)}, not {blow}"
+    down = -(-count // smears.ACROSS) * 4
+    if rules.layout("swings") != (smears.SIZE, smears.COLUMNS * smears.ACROSS, down):
+        yield f"swings in assets.rs is {rules.layout('swings')}, the sheet has {down} rows"
+    for name, field, last in (("knight", "knight_sword", "dodge"), ("warrior", "three_quarter", None),
                               ("risen", "risen", "rise")):
+        last = last or list(kit.fighter(name).blows)[-1]
         count = sheet34.row_of(name, last, "west") + 1
         if rules.layout(field) != (sheet34.CELL, sheet34.COLUMNS, count):
             yield f"{field} in assets.rs is {rules.layout(field)}, {name}'s sheet has {count} rows"

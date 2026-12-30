@@ -12,7 +12,7 @@ Every body frame goes into a 96x96 cell, centred: PixelLab draws south on 96px a
 directions on 80px, and the feet only line up when the canvases share a centre (Game Bible, Art
 pipeline 8). A sheet is 10 columns wide. Its rows are the same for every fighter: idle and walk, four
 each in the order down, right, up, left, then the one-direction death, then four for each blow, and
-last what only some have: the knight's dodge, and the Risen standing up (rise.py) facing right and
+last what only some have: the knight's dodge with him on his knees (kneel.py) after it, and the Risen standing up (rise.py) facing right and
 left. `AnimationSheet` in src/character/animation.rs counts them the same way.
 """
 import argparse
@@ -23,7 +23,9 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
+import kneel  # noqa: E402
 import rise  # noqa: E402
+import worn  # noqa: E402
 
 HEADER = 18
 SLATE = (31, 37, 44)
@@ -107,8 +109,16 @@ def finished(who, frames, naked=False):
                 for facing in DIRECTIONS for i, frame in enumerate(mend.clip(who, state, facing))}
     else:
         out |= mend.frames(who)
-    return out | {(blow, facing, i): drawn.naked if naked else drawn.px for blow in blows(who)
-                  for facing in DIRECTIONS for i, drawn in enumerate(kit().frames(who, blow, facing))}
+    out |= {(blow, facing, i): drawn.naked if naked else drawn.px for blow in blows(who)
+            for facing in DIRECTIONS for i, drawn in enumerate(kit().frames(who, blow, facing))}
+    if who == "risen" and not naked:
+        out = {key: worn.worn(px, is_down(*key)) for key, px in out.items()}
+    return out
+
+
+def is_down(state, _, index):
+    """Whether a Risen lies or sits on a frame."""
+    return (state == "death" and index > 1) or (state == "rise" and index < 5)
 
 
 def pack(frames, who):
@@ -123,6 +133,8 @@ def pack(frames, who):
 def approved(who, source):
     """The strips of `who`, and for the Risen what he takes from the warrior's."""
     frames = load_bodies(os.path.join(source, who), BODIES[who])
+    if who == "knight":
+        frames |= kneel.frames(frames)
     if who == "risen":
         warrior = load_bodies(os.path.join(source, "warrior"), BODIES["warrior"])
         frames |= rise.frames(warrior, frames)

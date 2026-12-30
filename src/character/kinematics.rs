@@ -154,8 +154,8 @@ impl Default for Kinematics {
 }
 
 /// Converts [`Kinematics`] into avian's `LinearVelocity`, along with what a fight adds: no walking
-/// while staggered or [`Rising`], slow footwork and a step forward during a [`Swing`], the dash of
-/// a [`Dodge`], and any [`KnockedBack`] shove. A dodge ends here too.
+/// while staggered, [`Rising`] or [`Tending`], slow footwork and a step forward during a [`Swing`],
+/// the dash of a [`Dodge`], and any [`KnockedBack`] shove. A dodge ends here too.
 pub(super) fn kinematics_to_velocity(
     time: Res<Time>,
     mut commands: Commands,
@@ -168,6 +168,7 @@ pub(super) fn kinematics_to_velocity(
         Option<&mut Swing>,
         Option<&mut Dodge>,
         Has<Rising>,
+        Option<(&Tending, &Transform)>,
     )>,
 ) {
     let delta_secs = time.delta_secs();
@@ -180,10 +181,13 @@ pub(super) fn kinematics_to_velocity(
         swing,
         dodge,
         is_rising,
+        tending,
     ) in &mut query
     {
         let mut walking_velocity = if is_rising {
             Vec2::ZERO
+        } else if let Some((tending, transform)) = tending {
+            tending.velocity(transform.translation.xy(), delta_secs)
         } else {
             kinematics.velocity(stat_multipliers.speed)
         };

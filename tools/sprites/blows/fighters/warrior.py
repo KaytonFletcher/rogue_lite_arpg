@@ -107,8 +107,39 @@ CHOP = {
 }
 CHOP["west"] = [("rest", 214, 226, -8), ("up", 118, 130), ("up", 122, 140), *CHOP["east"][3:]]
 
+# From farther away: the blade level at his hip, the free hand aiming, dead still, and he is there.
+THRUST = {
+    "south": [("rest", 200, 262), ("up", 196, 280), ("up", 192, 278),
+              ("lunge", 310, 270), ("lunge", 310, 270), ("lunge", 308, 270), ("low", 290, 272),
+              ("rest", 252, 246)],
+    "east": [("rest", 236, 340), ("up", 222, 356), ("up", 218, 360),
+             ("lunge", 0, 0), ("lunge", 0, 0), ("lunge", -4, -2), ("low", -44, -36),
+             ("rest", -66, -50)],
+    "north": [("rest", -24, 60), ("up", -18, 78), ("up", -12, 80),
+              ("lunge", 100, 90), ("lunge", 100, 90), ("lunge", 100, 90), ("low", 24, 8),
+              ("rest", -34, -28)],
+}
+THRUST["west"] = THRUST["east"]
+# On from the chop, when it didn't settle things: he stays down there a moment, and comes back up.
+AGAIN = {
+    "south": [("low", 296, 286), ("low", 308, 338), ("low", 310, 342),
+              ("lunge", 280, 270), ("lunge", 236, 214), ("lunge", 208, 186), ("low", 200, 180),
+              ("rest", 252, 246)],
+    "east": [("low", -60, -50), ("low", -72, -60), ("low", -74, -62),
+             ("lunge", -4, 0), ("lunge", 44, 56), ("lunge", 84, 98), ("low", 70, 96),
+             ("rest", -66, -50)],
+    "north": [("low", 196, 184), ("low", 206, 200), ("low", 208, 206),
+              ("lunge", 84, 90), ("lunge", 30, 34), ("lunge", 6, 4), ("low", 2, -2),
+              ("rest", -34, -28)],
+}
+AGAIN["west"] = [("low", -52, -44), ("low", -58, -50), ("low", -60, -52), *AGAIN["east"][3:]]
+
 FIGHTER = Fighter(
     name="warrior", string="WARRIOR_SWORD", sword=warrior.SWORD, torso=torso, arm=arm, stand=stand,
     hold=hold, finish=warrior.finish, warns=True,
     tint=(c("fire", 3), c("fire", 2), c("fire", 1)), glint=6,
-    blows={"chop": Blow("chop", "WARRIOR_CHOP", 4, (3, 4, 5), CHOP, reach=48, width=14)})
+    blows={"chop": Blow("chop", "WARRIOR_CHOP", 4, (3, 4, 5), CHOP, reach=48, width=14),
+           "thrust": Blow("thrust", "WARRIOR_THRUST", 3, (3, 4), THRUST, reach=72, width=11, bends=145,
+                          in_a_row=False, lean=(0, -2, -4, 3, 3, 2, 0, 0)),
+           "again": Blow("back", "WARRIOR_AGAIN", 3, (3, 4), AGAIN, reach=46, width=19,
+                         in_a_row=False, lean=(0, 3, 3, 2, 2, 0, 0, 0))})

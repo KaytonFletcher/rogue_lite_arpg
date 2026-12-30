@@ -1,6 +1,6 @@
 // A fighter's sprite, bent by the blow it just took and with the blood of its wounds on it, and what
-// the infection does to the dead: they writhe, rows of the picture slip out of place, and specks of its
-// colors flicker on it. All of it happens on whole pixels of the picture.
+// happens to the dead: something pulls at their head and chest, and what they lost soaks back into them.
+// All of it happens on whole pixels of the picture.
 import bevy_sprite_render::{
     mesh2d::vertex_output::VertexOutput,
     mesh2d::view_bindings::globals,
@@ -20,11 +20,13 @@ struct Flesh {
     // Each cut's place in the picture, and how far blood runs down from it before the body ends; all
     // zero for a sheet nobody has marked.
     cuts: array<vec4<f32>, 7>,
-    // How broken the picture is, from 0 to 1; how many pixels the body writhes; a number that sets one
-    // body apart from the next; and seconds.
-    glitch: vec4<f32>,
-    // How far the infection has spread, from 0 to 1.
-    infection: vec4<f32>,
+    // How far the head is pulled from its place, and the chest, in pixels.
+    pull: vec4<f32>,
+    // How high something has soaked into it, in pixels; whether that runs up it rather than down; a number
+    // that sets one body apart from the next; and seconds.
+    soak: vec4<f32>,
+    // The tones of what has: dark, middle, light and its glint.
+    soak_tones: array<vec4<f32>, 4>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(20) var<uniform> flesh: Flesh;
 
@@ -91,12 +93,6 @@ fn blood_at(pixel: vec2<f32>, cell: f32) -> i32 {
     return tone;
 }
 
-// The infection's own colors, which nothing else in the world has. Only ever single specks.
-const PURPLE: vec3<f32> = vec3(0.468, 0.018, 1.0);
-const GREEN: vec3<f32> = vec3(0.045, 1.0, 0.107);
-// How often a second the picture breaks anew.
-const BREAKS: f32 = 20.0;
-
 // The pixel of the picture, clear outside of it. It samples, so never call it inside a branch or
 // after && and ||: browsers refuse that.
 fn picture(pixel: vec2<f32>, cell: vec2<f32>, instance: u32) -> vec4<f32> {
@@ -105,49 +101,57 @@ fn picture(pixel: vec2<f32>, cell: vec2<f32>, instance: u32) -> vec4<f32> {
     return select(color, vec4(0.0), is_outside);
 }
 
-// How far off a pixel is read: the body winds like a snake, and rows of the picture slip sideways, other
-// ones every time.
-fn slip(shown: vec2<f32>, cell: vec2<f32>) -> vec2<f32> {
-    let seed = flesh.glitch.z;
-    let clock = flesh.glitch.w;
-    // The feet wind least.
-    let free = clamp((0.83 * cell.y - shown.y) / (0.3 * cell.y), 0.0, 1.0);
-    let wave = sin(shown.y * 0.21 - clock * 11.0 + seed) + 0.6 * sin(shown.y * 0.09 + clock * 6.3);
-    var off = vec2(round(flesh.glitch.y * free * wave * 0.65), 0.0);
+// Row of the soles on a sheet of 96 pixel cells, the neck and the waist, as shares of the cell.
+const SOLES: f32 = 0.823;
+const NECK: f32 = 0.42;
+const WAIST: f32 = 0.6;
 
-    let broken = flesh.glitch.x;
-    let tick = floor(clock * BREAKS) + seed;
-    let now = scatter(vec2(tick, 3.0));
-    // Rows hang together in twos to fives, and which do changes too.
-    let strip = floor((shown.y + floor(now.z * 7.0)) / (2.0 + floor(now.y * 4.0)));
-    let roll = scatter(vec2(strip, tick));
-    if roll.x < broken * 0.55 {
-        let far = select(1.0, 2.2, roll.z < 0.14);
-        off.x += round((roll.y * 2.0 - 1.0) * (1.5 + 7.0 * broken) * far);
-    }
-    // One on the ground has few rows, so it also tears from head to foot.
+// How far off a pixel is read: head and chest jerk as one piece each, and one on the ground arches
+// its back.
+fn pulled(shown: vec2<f32>, cell: vec2<f32>) -> vec2<f32> {
     if flesh.wounds.z > 0.0 {
-        let slice = scatter(vec2(floor((shown.x + floor(now.x * 9.0)) / (3.0 + floor(now.z * 5.0))), tick + 9.0));
-        if slice.x < (broken - 0.25) * 0.6 {
-            off.y += round((slice.y * 2.0 - 1.0) * 6.0 * broken);
-        }
+        let along = (shown.x - flesh.wounds.z) / 15.0;
+        let bow = max(1.0 - along * along, 0.0);
+        let head = select(vec2(0.0), flesh.pull.xy, shown.x < flesh.wounds.z - 13.0);
+        return round(vec2(flesh.pull.z * bow, -flesh.pull.w * bow)) + head;
     }
-    return off;
+    if shown.y < NECK * cell.y {
+        return flesh.pull.xy + flesh.pull.zw;
+    }
+    return select(vec2(0.0), flesh.pull.zw, shown.y < WAIST * cell.y);
 }
 
-// Specks on a pixel in this moment: 0 for none, 1 purple, 2 green. They come in a few loose clusters that
-// are somewhere else the next.
-fn speck(shown: vec2<f32>) -> i32 {
-    let tick = floor(flesh.glitch.w * BREAKS) + flesh.glitch.z;
-    let cluster = scatter(floor((shown + floor(scatter(vec2(tick, 5.0)).xy * 9.0)) / 9.0) + tick * 0.37);
-    if cluster.x > 0.3 {
-        return 0;
+// What has soaked into a body, from below up to `soak.x` pixels. 0 is nothing, 1 to 4 its tones from dark
+// to the glint on it.
+fn soaked(pixel: vec2<f32>, cell: vec2<f32>, brightness: f32) -> i32 {
+    let level = flesh.soak.x;
+    let is_lying = flesh.wounds.z > 0.0;
+    let ground = select(SOLES * cell.y, flesh.wounds.w + 9.0, is_lying);
+    let height = ground - pixel.y;
+    let grain = scatter(vec2(floor(pixel.x * 0.5), 3.0 + flesh.soak.z));
+    let edge = level * (0.72 + 0.5 * grain.x);
+    var tone = 0;
+    if height < edge {
+        tone = 1 + i32(brightness > 0.025);
+        if edge - height < 1.0 {
+            tone = 3;
+        }
     }
-    let roll = scatter(shown * vec2(1.3, 1.7) + tick * 0.61);
-    if roll.x > 0.05 * flesh.infection.x + 0.09 * flesh.glitch.x {
-        return 0;
+    // Every few columns one of it runs on ahead, up or down.
+    let run = scatter(vec2(pixel.x, 11.0 + flesh.soak.z));
+    let reach = edge + 4.0 + 13.0 * run.y;
+    if run.x < 0.2 && height < reach && level > 2.0 {
+        let share = fract(flesh.soak.w * (0.35 + 0.3 * run.z) + run.y);
+        let up = select(1.0 - share, share, flesh.soak.y > 0.0);
+        let drop = floor(up * (reach + 3.0));
+        if height >= edge {
+            tone = max(tone, 1);
+        }
+        if abs(height - drop) < 1.0 {
+            tone = 4;
+        }
     }
-    return select(2, 1, roll.y < 0.6);
+    return tone;
 }
 
 @fragment
@@ -162,13 +166,8 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     if shown.y < 0.62 * cell.y {
         pixel.y -= flesh.bend.y;
     }
-    if flesh.glitch.x > 0.0 || flesh.glitch.y > 0.0 {
-        pixel -= slip(shown, cell);
-    }
+    pixel -= pulled(shown, cell);
     var color = picture(pixel, cell, mesh.instance_index);
-    let ahead = picture(pixel + vec2(4.0, 0.0), cell, mesh.instance_index).a;
-    let behind = picture(pixel - vec2(4.0, 0.0), cell, mesh.instance_index).a;
-    let is_near = max(ahead, behind) > 0.5;
 
     let brightness = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
     if flesh.wounds.x > 0.0 && color.a > 0.5 && brightness > OUTLINE {
@@ -182,12 +181,11 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
             color = vec4(select(wet, flesh.dark.rgb, tone < 2), color.a);
         }
     }
-    if flesh.infection.x > 0.0 {
-        // On him, and now and then one just beside him.
-        let is_here = color.a > 0.5 || (is_near && scatter(shown + flesh.glitch.w).z < 0.3);
-        let kind = speck(shown);
-        if is_here && kind > 0 {
-            color = vec4(select(GREEN, PURPLE, kind == 1), 1.0);
+    // The brightest parts, steel and linen, keep their own color, or he can't be read against the ground.
+    if flesh.soak.x > 0.0 && color.a > 0.5 && brightness > OUTLINE && brightness < 0.24 {
+        let tone = soaked(pixel, cell, brightness);
+        if tone > 0 {
+            color = vec4(flesh.soak_tones[tone - 1].rgb, color.a);
         }
     }
     return get_final_color(color, mesh.instance_index);

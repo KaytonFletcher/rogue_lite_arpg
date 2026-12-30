@@ -1,10 +1,11 @@
-"""Runs src/vfx/flesh.wesl on real frames, without building the game: what the infection does to a body.
+"""Runs src/vfx/flesh.wesl on real frames, without building the game: what soaks into a body, and what
+pulls at it.
 
 python3 tools/playtest/flesh.py OUT.mp4 [--sheet enemies/risen_34.png] [--row 0] [--column 0]
 
-Columns are how broken the picture is, 0 to 1; the first row stands still, the second writhes. The
-infection spreads from left to right. Prints what the shader compiler has to say. `render` draws any
-other list of frames.
+Columns are how high blood has soaked into him, 0 to 60 pixels; in the second row his head and chest are
+pulled about as well. Prints what the shader compiler has to say. `render` draws any other list of
+frames, and `stage.py` puts whole scenes together from it.
 
 It samples the sheet the way the game does, on purpose: a shader that does so inside a branch is refused
 by the browser, and the game then quits as soon as a map loads. CI doesn't see that.
@@ -42,26 +43,42 @@ const out=d.createTexture({size:[W,H],format:'rgba8unorm-srgb',usage:17});
 const pl=await d.createRenderPipelineAsync({layout:'auto',vertex:{module:m,entryPoint:'vs'},fragment:{module:m,entryPoint:'fragment',targets:[{format:'rgba8unorm-srgb'}]}});
 const buf=(a,n)=>{const b=d.createBuffer({size:n||a.length*4,usage:72});d.queue.writeBuffer(b,0,new Float32Array(a));return b};
 const sp=buf([96,96,0,0]);const near=d.createSampler();const bpr=Math.ceil(W*4/256)*256;const res=[];
-for(const frame of draws){const rb=d.createBuffer({size:bpr*H,usage:9});const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:out.createView(),loadOp:'clear',storeOp:'store',clearValue:[GR]}]});p.setPipeline(pl);
+for(const frame of draws){const rb=d.createBuffer({size:bpr*H,usage:9});const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:out.createView(),loadOp:'clear',storeOp:'store',clearValue:[1,0,1,1]}]});p.setPipeline(pl);
 frame.forEach(([s,x,y,time,look],k)=>{const bg=d.createBindGroup({layout:pl.getBindGroupLayout(0),entries:[{binding:20,resource:{buffer:buf(look)}},{binding:1,resource:{buffer:buf([time,0,0,0])}},{binding:2,resource:{buffer:sp}},{binding:3,resource:{buffer:buf([x,y,0,0])}},{binding:4,resource:tex[s]},{binding:5,resource:near}]});
 p.setViewport((k%cols)*96,Math.floor(k/cols)*96,96,96,0,1);p.setBindGroup(0,bg);p.draw(3)});
 p.end();e.copyTextureToBuffer({texture:out},{buffer:rb,bytesPerRow:bpr},[W,H]);d.queue.submit([e.finish()]);await rb.mapAsync(1);const a=new Uint8Array(rb.getMappedRange());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));res.push(btoa(s));rb.destroy()}
-return [errs,res,bpr]}""".replace("GR", ",".join(map(str, GROUND)) + ",1")
+return [errs,res,bpr]}"""
 
 
-def look(broken=0.0, writhe=0.0, seed=7.0, clock=0.0, spread=0.0, wounds=(0, 0, 0, 0)):
+def linear(number):
+    """A color as the shader wants it, from 0xRRGGBB."""
+    parts = [(number >> shift & 255) / 255 for shift in (16, 8, 0)]
+    return [p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts] + [1.0]
+
+
+BLOOD = (0x320006, 0x6C000D, 0xA60011, 0xD61E22)
+
+
+def look(clock=0.0, seed=7.0, bend=(0, 0, 0, 0), wounds=(0, 0, 0, 0), filling=BLOOD, pull=(0, 0, 0, 0),
+         soak=0.0, runs_up=True, tones=BLOOD):
     """The uniform of flesh.rs, in its order."""
-    dark, middle, light = (0.004, 0.003, 0.004, 1), (0.014, 0.01, 0.016, 1), (0.044, 0.032, 0.038, 1)
-    values = [0, 0, 0, 0, *wounds, *dark, *middle, *light, *[0] * 28]
-    return [float(v) for v in [*values, broken, writhe, seed, clock, spread, 0, 0, 0]]
+    values = [*bend, *wounds]
+    for tone in filling[:3]:
+        values += linear(tone)
+    values += [0] * 28 + [*pull, soak, float(runs_up), seed, clock]
+    for tone in tones:
+        values += linear(tone)
+    return [float(v) for v in values]
 
 
-def render(sheets, draws, columns):
-    """Pictures of `draws`: for each, a list of (sheet number, cell x, cell y, seconds, look)."""
+def render(sheets, draws, columns, key=None):
+    """Pictures of `draws`: for each, a list of (sheet number, cell x, cell y, seconds, look). Where there
+    is no body they show the ground, or the 8-bit color `key`."""
     source = (REPO / "src/vfx/flesh.wesl").read_text()
     source = re.sub(r"import bevy_sprite_render::\{.*?\n\};", "", source, flags=re.S)
     source = source.replace("constants::MATERIAL_BIND_GROUP", "0")
-    source = HEAD.replace("GROUND", f"vec3{GROUND}") + source
+    ground = GROUND if key is None else tuple(float(one > 127) for one in key)
+    source = HEAD.replace("GROUND", f"vec3{ground}") + source
     packed = []
     for name in sheets:
         image = Image.open(REPO / "assets" / name).convert("RGBA")
@@ -113,9 +130,9 @@ def main():
     at = args.column * CELL, args.row * CELL
     draws = [
         [
-            (0, *at, t / 30, look(level, writhe, 7.0, t / 30, level))
-            for writhe in (0.0, 4.0)
-            for level in (0.0, 0.15, 0.35, 0.6, 1.0)
+            (0, *at, t / 30, look(t / 30, soak=soak, pull=(t // 3 % 5 - 2, -(t // 5 % 3), 0, 0) if pulls else (0, 0, 0, 0)))
+            for pulls in (False, True)
+            for soak in (0, 8, 16, 32, 60)
         ]
         for t in range(120)
     ]

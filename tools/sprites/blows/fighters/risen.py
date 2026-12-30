@@ -1,4 +1,4 @@
-"""The Risen: one slow, wide cut. His bodies are the generated ones, sword and all, so here the sword
+"""The Risen: a slow, wide cut, and the drill he had when he lived, misremembered. His bodies are the generated ones, sword and all, so here the sword
 goes with the arm that held it."""
 import functools
 
@@ -83,8 +83,56 @@ CUT["west"] = [*CUT["east"][:8], ("lunge", -60, -52), ("low", -52, -44)]
 LEAN = (7, -8, 9, -7, 4, -9, 8, 9, 5, 0)
 LONG = (1.0, 1.15, 1.35, 1.2, 1.35, 1.3, 1.5, 1.4, 1.2, 1.0)
 
+# The arm goes first: it points, keeps still, and is there. He is dragged after it.
+ARM_FIRST = {
+    "east": [("low", 236, 250), ("rest", -60, -30), ("rest", -20, -4), ("rest", -6, 0),
+             ("rest", 0, 0), ("rest", 0, 0), ("lunge", -34, -28), ("lunge", -44, -38),
+             ("low", -60, -50), ("low", -72, -62)],
+    "south": [("low", 236, 222), ("rest", 236, 256), ("rest", 262, 272), ("rest", 276, 270),
+              ("rest", 280, 270), ("rest", 280, 270), ("lunge", 296, 304), ("lunge", 298, 310),
+              ("low", 306, 322), ("low", 312, 338)],
+    "north": [("low", -56, -42), ("rest", 10, 40), ("rest", 50, 74), ("rest", 72, 88),
+              ("rest", 76, 90), ("rest", 76, 90), ("lunge", 78, 90), ("lunge", 96, 104),
+              ("low", 180, 180), ("low", 204, 196)],
+}
+ARM_FIRST["west"] = [*ARM_FIRST["east"][:8], ("low", -56, -46), ("low", -52, -44)]
+# The warrior's own chop, begun, forgotten, and done after all.
+DRILL = {
+    "east": [("rest", 214, 226), ("up", 104, 122), ("up", 108, 134), ("rest", -66, -50),
+             ("up", 100, 120), ("up", 122, 152), ("lunge", 0, 0), ("lunge", -28, -24),
+             ("lunge", -34, -30), ("low", -72, -62)],
+    "south": [("rest", 226, 216), ("up", 132, 106), ("up", 124, 92), ("rest", 252, 246),
+              ("up", 140, 112), ("up", 158, 128), ("lunge", 296, 270), ("low", 288, 268),
+              ("low", 286, 272), ("low", 312, 338)],
+    "north": [("rest", -44, -34), ("up", 46, 74), ("up", 54, 90), ("rest", -34, -28),
+              ("up", 40, 68), ("up", 24, 52), ("lunge", 100, 90), ("lunge", 100, 92),
+              ("lunge", 104, 96), ("low", 204, 196)],
+}
+DRILL["west"] = [("rest", 214, 226), ("up", 118, 130), ("up", 122, 140), *DRILL["east"][3:9],
+                 ("low", -52, -44)]
+# The sword has dragged behind him all the way here. It stops, and comes up through the earth.
+FURROW = {
+    "east": [("low", 222, 232), ("low", 216, 226), ("low", 212, 222), ("lunge", -24, -18),
+             ("lunge", 40, 46), ("up", 110, 130), ("low", -72, -62)],
+    "south": [("low", 306, 324), ("low", 316, 344), ("low", 320, 350), ("lunge", 280, 270),
+              ("lunge", 236, 214), ("up", 176, 150), ("low", 312, 338)],
+    "north": [("low", 200, 188), ("low", 208, 204), ("low", 212, 210), ("lunge", 84, 90),
+              ("lunge", 30, 34), ("up", 10, 36), ("low", 204, 196)],
+}
+FURROW["west"] = [*FURROW["east"][:6], ("low", -52, -44)]
+EARTH = (c("earth", 4), c("earth", 3), c("earth", 2))
+
 FIGHTER = Fighter(
     name="risen", string="RISEN_SWORD", sword=SWORD, torso=torso, arm=arm, stand=stand,
     tint=(c("steel", 4), c("steel", 3), c("steel", 3)), glint=0,
     blows={"cut": Blow("across", "RISEN_BLOW", 6, (6, 7), CUT, reach=46, width=23, lean=LEAN,
-                       long=LONG)})
+                       long=LONG),
+           "arm first": Blow("thrust", "RISEN_ARM_FIRST", 4, (4, 5), ARM_FIRST, reach=77, width=10,
+                             in_a_row=False, lean=(6, 0, -3, -6, -6, -4, 2, 3, 4, 2),
+                             long=(1.0, 1.0, 1.1, 1.1, 1.9, 1.9, 1.0, 1.0, 1.0, 1.0)),
+           "drill": Blow("chop", "RISEN_DRILL", 6, (6,), DRILL, reach=58, width=16, in_a_row=False,
+                         lean=(0, 0, 0, 9, -4, -10, 9, 3, 2, 2),
+                         long=(1.0, 1.0, 1.0, 1.2, 1.3, 1.35, 1.5, 1.0, 1.0, 1.0)),
+           "furrow": Blow("back", "RISEN_FURROW", 3, (3, 4), FURROW, reach=58, width=24,
+                          in_a_row=False, lean=(5, 9, 10, -4, -7, -4, 3), tint=EARTH,
+                          long=(1.2, 1.3, 1.35, 1.6, 1.5, 1.05, 1.0))})

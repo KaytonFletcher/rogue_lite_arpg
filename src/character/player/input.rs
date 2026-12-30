@@ -4,8 +4,9 @@ use bevy_enhanced_input::prelude::*;
 
 use super::dodge::DodgeInput;
 use super::interact::PlayerInteractionInput;
+use super::tending::Tending;
 use crate::prelude::*;
-use crate::tuning::ATTACK_BUFFER_SECONDS;
+use crate::tuning::{ATTACK_BUFFER_SECONDS, LONGEST_HOLD, RISING, SCYTHE, THRUST, THRUST_WITHIN};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_input_context::<Player>()
@@ -13,6 +14,7 @@ pub(super) fn plugin(app: &mut App) {
 
     // Use Equipment Logic
     app.add_observer(on_use_mainhand_input)
+        .add_observer(on_use_mainhand_complete)
         .add_observer(on_use_offhand_input)
         .add_observer(on_use_offhand_complete);
 
@@ -25,7 +27,7 @@ pub(super) fn plugin(app: &mut App) {
         Update,
         (
             match_player_controls_to_play,
-            (end_swing_for_the_next, release_buffered_attack).chain(),
+            (hold_attack, end_swing_for_the_next, release_buffered_attack).chain(),
         )
             .in_set(InGameSystems::PlayerInput),
     );
@@ -165,6 +167,12 @@ pub struct UseOffhand;
 #[derive(Component, Debug, Deref, DerefMut)]
 pub(super) struct BufferedAttack(Timer);
 
+impl Default for BufferedAttack {
+    fn default() -> Self {
+        Self(Timer::from_seconds(ATTACK_BUFFER_SECONDS, TimerMode::Once))
+    }
+}
+
 /// Whether waiting a moment would let the press through. No mana or no weapon fails it at once.
 fn is_worth_waiting_for(failure: ActionFailure) -> bool {
     match failure {
@@ -177,20 +185,64 @@ fn is_worth_waiting_for(failure: ActionFailure) -> bool {
     }
 }
 
+/// The attack button is down, for so many seconds of game time.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub(super) struct HeldAttack(f32);
+
 fn on_use_mainhand_input(
     use_mainhand: On<Start<UseMainhand>>,
+    time: Res<Time>,
     mut commands: Commands,
     mut actions: ActionCommands,
     status: ActionStatus,
     dodges: Query<&Dodge>,
+    mut kneeling: Query<&mut Combo, With<Tending>>,
 ) {
     let player = use_mainhand.context;
+    commands.entity(player).insert(HeldAttack::default());
+    // Up off his knees, swinging.
+    if let Ok(mut combo) = kneeling.get_mut(player) {
+        combo.call(RISING, time.elapsed_secs() + ATTACK_BUFFER_SECONDS);
+        commands.entity(player).remove::<Tending>();
+    }
     let result = status.can_start(player, ActionKey::MAINHAND);
     if dodges.contains(player) || result.is_err_and(is_worth_waiting_for) {
-        let timer = Timer::from_seconds(ATTACK_BUFFER_SECONDS, TimerMode::Once);
-        commands.entity(player).insert(BufferedAttack(timer));
+        commands.entity(player).insert(BufferedAttack::default());
     } else {
         actions.start(player, ActionKey::MAINHAND);
+    }
+}
+
+fn on_use_mainhand_complete(use_mainhand: On<Complete<UseMainhand>>, mut commands: Commands) {
+    commands
+        .entity(use_mainhand.context)
+        .try_remove::<HeldAttack>();
+}
+
+/// Holding the button after a blow draws the sword back for the big one, which waits until it is
+/// let go. A click is a plain blow, and never waits for this to tell the two apart.
+fn hold_attack(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut players: Query<(Entity, Option<&mut HeldAttack>, &mut Swing, &mut Combo), Without<Dodge>>,
+    weapons: Query<&WeaponFamily>,
+) {
+    for (player, held, mut swing, mut combo) in &mut players {
+        let Some(mut held) = held else {
+            swing.is_held = false;
+            continue;
+        };
+        held.0 += time.delta_secs();
+        if swing.blow == SCYTHE && !swing.may_chain() {
+            swing.is_held = held.0 < LONGEST_HOLD;
+            continue;
+        }
+        let is_sword = weapons.get(swing.item) == Ok(&WeaponFamily::Sword);
+        if is_sword && swing.may_chain() {
+            combo.call(SCYTHE, time.elapsed_secs() + ATTACK_BUFFER_SECONDS);
+            commands.entity(player).insert(BufferedAttack::default());
+            *held = HeldAttack::default();
+        }
     }
 }
 
@@ -222,12 +274,23 @@ pub(super) fn release_buffered_attack(
     mut commands: Commands,
     mut actions: ActionCommands,
     status: ActionStatus,
-    mut players: Query<(Entity, &mut BufferedAttack, Option<&Dodge>)>,
+    mut players: Query<(
+        Entity,
+        &mut BufferedAttack,
+        Option<&Dodge>,
+        &Vision,
+        &mut Combo,
+    )>,
 ) {
-    for (player, mut buffered_attack, dodge) in &mut players {
+    for (player, mut buffered_attack, dodge, vision, mut combo) in &mut players {
         if let Some(dodge) = dodge {
-            // The press keeps until he lands, and then the swing comes straight out of the dash.
+            // The press keeps until he lands, and then the swing comes straight out of the dash: a
+            // thrust, if that is where he was going.
             if dodge.may_be_cut_short() {
+                let aside = dodge.direction().angle_to(vision.aim_direction).abs();
+                if vision.aim_direction != Vec2::ZERO && aside < THRUST_WITHIN.to_radians() {
+                    combo.call(THRUST, time.elapsed_secs() + ATTACK_BUFFER_SECONDS);
+                }
                 commands.entity(player).remove::<Dodge>();
             }
         } else if status.can_start(player, ActionKey::MAINHAND).is_ok() {

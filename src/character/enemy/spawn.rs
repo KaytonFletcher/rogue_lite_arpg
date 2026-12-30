@@ -13,7 +13,7 @@ use crate::character::perception::{Camp, SightRay, Watching, group_into_camps};
 use crate::character::physical_collider;
 use crate::interval::Interval;
 use crate::prelude::*;
-use crate::tuning::{CAMP_LINK_DISTANCE, ENEMY_SIGHT_RANGE};
+use crate::tuning::{BREATH_WEAKENS, CAMP_LINK_DISTANCE, ENEMY_SIGHT_RANGE, RISEN_HEALTH};
 
 #[derive(Event, Debug)]
 pub struct SpawnEnemies(pub Vec<EnemySpawn>);
@@ -127,9 +127,17 @@ pub(super) fn on_stand_up(
         player.entity(),
         &mut map_rng,
     );
-    commands
-        .entity(riser)
-        .insert((Rising::default(), Raised, stand_up.facing));
+    // Every breath his body had has weakened him.
+    let health = RISEN_HEALTH * (1.0 - BREATH_WEAKENS * stand_up.breaths as f32);
+    commands.entity(riser).insert((
+        Rising::default(),
+        Raised,
+        stand_up.facing,
+        Health {
+            hp: health,
+            max_hp: RISEN_HEALTH,
+        },
+    ));
 }
 
 fn spawn_enemy(
@@ -265,7 +273,9 @@ fn on_enemy_defeated(
         // One that stood up again was paid for the first time.
         let is_worth_something = !was_raised;
 
-        if let Some(experience_to_gain) = experience_to_gain.filter(|_| is_worth_something) {
+        // One that would stand up again pays once it is given rest (`remains.rs`).
+        let pays_now = is_worth_something && kind.rises_as().is_none();
+        if let Some(experience_to_gain) = experience_to_gain.filter(|_| pays_now) {
             player.experience += **experience_to_gain;
         }
 

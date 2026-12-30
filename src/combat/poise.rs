@@ -87,9 +87,13 @@ pub(super) fn on_damage_dealt_knockback(
         ));
         return;
     }
-    let is_committed = swing.is_some_and(Swing::is_committed);
+    let breaks = hit.impact.is_some_and(|impact| impact.breaks);
+    let is_committed = swing.is_some_and(Swing::is_committed) && !breaks;
     let footing = if is_committed { COMMITTED_SHOVE } else { 1.0 };
     let distance = distance * poise.flinch * footing;
+    if breaks {
+        poise.steady_until = 0.0;
+    }
     let stagger = poise.take_blow(stagger, is_committed, time.elapsed_secs());
     // A shove must not cut short the stagger still running.
     if stagger <= 0.0 && knocked_back.is_some_and(KnockedBack::is_staggered) {

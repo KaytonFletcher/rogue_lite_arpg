@@ -149,6 +149,8 @@ pub(super) enum CharacterAnimationState {
     Dodging,
     /// Standing up from the dead.
     Rising,
+    /// On his knees by a body.
+    Tending,
 }
 
 impl CharacterAnimationState {
@@ -161,6 +163,7 @@ impl CharacterAnimationState {
             Self::Dying => 3,
             Self::Dodging => 4,
             Self::Rising => 5,
+            Self::Tending => 6,
         }
     }
 
@@ -169,7 +172,7 @@ impl CharacterAnimationState {
     const fn plays_once(self) -> bool {
         matches!(
             self,
-            Self::Attacking | Self::Dying | Self::Dodging | Self::Rising
+            Self::Attacking | Self::Dying | Self::Dodging | Self::Rising | Self::Tending
         )
     }
 }
@@ -277,13 +280,29 @@ impl Clip {
 /// First row of the blows in a sheet of [`AnimationSheet::three_quarter`], four for each.
 const FIRST_BLOW_ROW: usize = 9;
 
-/// First row of each fighter in `assets/vfx/swings.png`, four for each of its blows. The order is
-/// `ROSTER` in `tools/sprites/blows/kit.py`, and `check.py` there compares them.
+/// Which blow in `assets/vfx/swings.png` is the first of each fighter. The order is `ROSTER` in
+/// `tools/sprites/blows/kit.py`, and `check.py` there compares them.
 const KNIGHT_SMEARS: usize = 0;
-const WARRIOR_SMEARS: usize = 12;
-const RISEN_SMEARS: usize = 16;
-/// Its columns: one for every frame of an attack.
-const SMEAR_COLUMNS: usize = 10;
+const WARRIOR_SMEARS: usize = 7;
+const RISEN_SMEARS: usize = 10;
+/// How that picture is laid out: so many blows side by side, each with four rows and with a cell
+/// for so many frames, from this many before the one that hurts on.
+const BLOWS_ACROSS: usize = 4;
+const SMEAR_COLUMNS: usize = 6;
+const SMEARS_BEFORE: usize = 2;
+/// Most frames of any blow.
+const MOST_BLOW_FRAMES: usize = 10;
+
+/// The cell of `frame` of a fighter's blow, looking `facing`, if it can have a smear.
+fn smear_cell(first: usize, swing: &Swing) -> Option<usize> {
+    let (hits, _) = swing.spec.strike[swing.facing.index()];
+    let column = (swing.frame() + SMEARS_BEFORE).checked_sub(hits)?;
+    let blow = first + swing.blow;
+    let row = blow / BLOWS_ACROSS * 4 + swing.facing.index();
+    let column =
+        (column < SMEAR_COLUMNS).then_some(blow % BLOWS_ACROSS * SMEAR_COLUMNS + column)?;
+    Some(row * BLOWS_ACROSS * SMEAR_COLUMNS + column)
+}
 
 /// Depth behind the swinger that is also behind anyone in his reach: they sort by their height on
 /// the map, all of which is one deep.
@@ -295,13 +314,14 @@ pub(in crate::character) struct AnimationSheet {
     columns: usize,
     /// Width and height of a cell.
     cell: f32,
-    clips: [[Clip; 4]; 6],
+    clips: [[Clip; 4]; 7],
     /// Where the trunk lies on the last frame of the death, from the middle of the cell.
     trunk: Vec2,
     /// How far a flier drops as it dies.
     drop: f32,
     preserve_phase: bool,
-    /// First row of its smears. Only for a sheet with four rows for every blow of its weapon.
+    /// The first of its blows in the picture of smears. Only for a sheet with four rows for every
+    /// blow of its weapon.
     smears: Option<usize>,
 }
 
@@ -321,6 +341,7 @@ impl Default for AnimationSheet {
                 Clip::new(1, 0.1).starting_at(2).in_rows([10, 11, 8, 9]),
                 // Only a Risen is drawn getting up.
                 Clip::new(1, 0.1).in_rows([10, 11, 8, 9]),
+                Clip::new(3, 0.1).starting_at(3).in_rows([2, 3, 0, 1]),
             ],
             trunk: Vec2::new(2.0, -14.0),
             drop: 0.0,
@@ -355,6 +376,7 @@ impl AnimationSheet {
                 Clip::paced(&BAT_FALL).backwards().in_rows([0, 1, 2, 3]),
                 flap,
                 flap,
+                flap,
             ],
             trunk: Vec2::new(0.0, -16.0),
             drop: 7.0,
@@ -366,22 +388,17 @@ impl AnimationSheet {
     /// The 3/4 sheets `tools/sprites/sheet34.py` packs: 96px cells, 10 columns, rows for idle
     /// and walk (down, right, up, left each), one death, then four for each blow. An attack takes
     /// its rows and its frame from its [`Swing`].
-    fn three_quarter(
-        idle: Clip,
-        walk: Clip,
-        attack_frames: usize,
-        pace: &'static [f32],
-        trunk: Vec2,
-    ) -> Self {
+    fn three_quarter(idle: Clip, walk: Clip, pace: &'static [f32], trunk: Vec2) -> Self {
         Self {
             columns: 10,
             cell: 96.0,
             clips: [
                 idle.in_rows([0, 1, 2, 3]),
                 walk.in_rows([4, 5, 6, 7]),
-                Clip::new(attack_frames, 0.1).in_rows([9, 10, 11, 12]),
+                Clip::new(MOST_BLOW_FRAMES, 0.1).in_rows([9, 10, 11, 12]),
                 Clip::paced(pace).in_rows([8; 4]),
                 Clip::new(1, 0.1).in_rows([4, 5, 6, 7]),
+                Clip::new(1, 0.1).in_rows([0, 1, 2, 3]),
                 Clip::new(1, 0.1).in_rows([0, 1, 2, 3]),
             ],
             trunk,
@@ -397,12 +414,15 @@ impl AnimationSheet {
         let mut sheet = Self::three_quarter(
             Clip::new(4, 0.3),
             Clip::new(8, 0.1).with_stride(KNIGHT_STRIDE),
-            8,
             &KNIGHT_FALL,
             Vec2::new(-5.0, -24.0),
         );
         sheet.clips[CharacterAnimationState::Dodging.index()] =
-            Clip::new(DODGE_FRAMES.len(), 0.1).in_rows([21, 22, 23, 24]);
+            Clip::new(DODGE_FRAMES.len(), 0.1).in_rows([37, 38, 39, 40]);
+        // Drawn from the side only, in the same rows.
+        sheet.clips[CharacterAnimationState::Tending.index()] = Clip::new(3, 0.1)
+            .starting_at(DODGE_FRAMES.len())
+            .in_rows([38, 38, 38, 40]);
         sheet.smears = Some(KNIGHT_SMEARS);
         sheet
     }
@@ -413,7 +433,6 @@ impl AnimationSheet {
         let mut sheet = Self::three_quarter(
             Clip::new(4, 0.3),
             walk,
-            10,
             &WARRIOR_FALL,
             Vec2::new(-6.0, -24.0),
         );
@@ -426,9 +445,9 @@ impl AnimationSheet {
     pub(super) fn risen() -> Self {
         let idle = Clip::new(8, 0.15).with_opening_hold(Interval::new(0.3, 1.5));
         let walk = Clip::new(8, 0.15).with_stride(RISEN_STRIDE);
-        let mut sheet = Self::three_quarter(idle, walk, 10, &RISEN_FALL, Vec2::new(12.0, -23.0));
+        let mut sheet = Self::three_quarter(idle, walk, &RISEN_FALL, Vec2::new(12.0, -23.0));
         sheet.clips[CharacterAnimationState::Rising.index()] =
-            Clip::paced(&RISEN_RISE).in_rows([13, 13, 13, 14]);
+            Clip::paced(&RISEN_RISE).in_rows([25, 25, 25, 26]);
         sheet.smears = Some(RISEN_SMEARS);
         sheet
     }
@@ -465,7 +484,7 @@ fn update_animation_state(
         &Kinematics,
         &StatMultipliers,
         Option<&KnockedBack>,
-        Option<&Dodge>,
+        (Option<&Dodge>, Option<&Tending>),
         &Vision,
         Option<&Health>,
         Option<&FacesTarget>,
@@ -482,7 +501,7 @@ fn update_animation_state(
         kinematics,
         stat_multipliers,
         knocked_back,
-        dodge,
+        (dodge, tending),
         vision,
         health,
         faces_target,
@@ -504,6 +523,12 @@ fn update_animation_state(
         if let Some(dodge) = dodge {
             state.set_if_neq(CharacterAnimationState::Dodging);
             facing.set_if_neq(dodge.facing());
+            continue;
+        }
+
+        if let Some(tending) = tending {
+            state.set_if_neq(CharacterAnimationState::Tending);
+            facing.set_if_neq(tending.facing);
             continue;
         }
 
@@ -617,8 +642,8 @@ fn play_animations(
         &Kinematics,
         &StatMultipliers,
         Option<&Swing>,
-        Option<&Dodge>,
-        Option<(&Corpse, Option<&Remains>)>,
+        (Option<&Dodge>, Option<&Tending>),
+        Option<&Corpse>,
         &mut FrameCursor,
         &mut Sprite,
         &mut Anchor,
@@ -632,7 +657,7 @@ fn play_animations(
         kinematics,
         stat_multipliers,
         swing,
-        dodge,
+        (dodge, tending),
         corpse,
         mut cursor,
         mut sprite,
@@ -647,9 +672,7 @@ fn play_animations(
         }
 
         cursor.select(*state, *facing, &clip, sheet.preserve_phase, roll);
-        let mut sprite_offset = corpse.map_or(Vec2::ZERO, |(corpse, remains)| {
-            corpse.sprite_offset() + remains.map_or(Vec2::ZERO, Remains::jerk)
-        });
+        let mut sprite_offset = corpse.map_or(Vec2::ZERO, Corpse::sprite_offset);
         if is_attacking && let Some(swing) = swing {
             cursor.frame = swing.frame().min(clip.frame_count - 1);
             if sheet.smears.is_some() {
@@ -660,6 +683,10 @@ fn play_animations(
             && let Some(dodge) = dodge
         {
             cursor.frame = dodge.frame().min(clip.frame_count - 1);
+        } else if *state == CharacterAnimationState::Tending
+            && let Some(tending) = tending
+        {
+            cursor.frame = tending.frame().min(clip.frame_count - 1);
         } else {
             let speed = kinematics.velocity(stat_multipliers.speed).length();
             cursor.advance(
@@ -750,18 +777,26 @@ fn show_swing_effects(
         let Ok((swing, sheet)) = fighters.get(fighter) else {
             continue;
         };
-        let (Some(first_row), Some(atlas)) = (sheet.smears, &mut sprite.texture_atlas) else {
+        let (Some(first), Some(atlas)) = (sheet.smears, &mut sprite.texture_atlas) else {
             continue;
         };
-        let row = first_row + swing.blow * 4 + swing.facing.index();
-        atlas.index = row * SMEAR_COLUMNS + swing.frame();
+        let Some(cell) = smear_cell(first, swing) else {
+            visibility.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        atlas.index = cell;
         let depth = match swing.facing {
             FacingDirection::Down => ZLayer::AboveSprite.z(),
             FacingDirection::Up | FacingDirection::Left | FacingDirection::Right => {
                 BEHIND_THE_STRUCK
             }
         };
-        transform.translation = swing.sprite_offset().extend(depth);
+        // A thrust goes where it is aimed, round the chest it comes from.
+        let turn = swing.turned();
+        let chest = Vec2::new(0.0, -8.0);
+        let place = swing.sprite_offset() + chest - Vec2::from_angle(turn).rotate(chest);
+        transform.translation = place.round().extend(depth);
+        transform.rotation = Quat::from_rotation_z(turn);
         visibility.set_if_neq(Visibility::Inherited);
     }
 }
@@ -833,21 +868,21 @@ mod tests {
     }
 
     #[test]
-    fn attack_clips_have_a_frame_for_every_swing_frame() {
-        for (sheet, blows) in [
-            (AnimationSheet::warrior(), &WARRIOR_SWORD[..]),
-            (AnimationSheet::risen(), &RISEN_SWORD[..]),
-            (AnimationSheet::knight_sword(), &KNIGHT_SWORD[..]),
+    fn every_blow_fits_its_sheet_and_shows_a_smear_when_it_hurts() {
+        for (first, blows) in [
+            (KNIGHT_SMEARS, &KNIGHT_SWORD[..]),
+            (WARRIOR_SMEARS, &WARRIOR_SWORD[..]),
+            (RISEN_SMEARS, &RISEN_SWORD[..]),
         ] {
-            let clip = sheet.get(CharacterAnimationState::Attacking, DOWN);
-            for blow in blows {
-                assert_eq!(
-                    clip.frame_count,
-                    blow.frames.len(),
-                    "drawn and timed frames"
-                );
+            for (index, blow) in blows.iter().enumerate() {
+                assert!(blow.frames.len() <= MOST_BLOW_FRAMES);
+                let swing = Swing::new(blow, index, Entity::PLACEHOLDER, DOWN, Vec2::NEG_Y, 1.0);
+                let (hits, _) = blow.strike[0];
+                // It starts more than two frames before that, unless there are no more.
+                assert_eq!(smear_cell(first, &swing).is_some(), hits <= SMEARS_BEFORE);
             }
-            assert!(clip.frame_count <= SMEAR_COLUMNS, "a smear for each");
         }
+        assert_eq!(KNIGHT_SMEARS + KNIGHT_SWORD.len(), WARRIOR_SMEARS);
+        assert_eq!(WARRIOR_SMEARS + WARRIOR_SWORD.len(), RISEN_SMEARS);
     }
 }

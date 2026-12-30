@@ -35,7 +35,7 @@ SINK = 1             # pixels the body drops on the frame that hurts
 class Blow:
     """One blow. A pose is (body, upper arm, forearm[, how far the sword trails it]), by facing. Going
     west the angles are those going east: they are turned round here."""
-    way: str              # "across", "back" the way that came, or "chop"
+    way: str              # "across", "back" the way that came, "chop" or "thrust"
     spec: str             # its SwingSpec in src/tuning.rs
     hit: int              # first frame that hurts, the same in every direction
     hidden: tuple         # frames on which the smear is the sword
@@ -46,6 +46,14 @@ class Blow:
     # many times as long as it should be the arm is.
     lean: tuple = ()
     long: tuple = ()
+    # Whether it goes on from the end of the blow before it. Others start when they are called for.
+    in_a_row: bool = True
+    # The most an elbow bends in it. A swing needs little, a thrust is drawn far back.
+    bends: int = 60
+    # Under the white of its smear, if not what the fighter has there.
+    tint: tuple = ()
+    # How flat its circle lies, 1 for upright.
+    squash: float = 0.88
 
 
 @dataclass(frozen=True)

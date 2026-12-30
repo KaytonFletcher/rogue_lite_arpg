@@ -155,10 +155,75 @@ pub(super) fn hand_out_turns(
     }
 }
 
+/// The blows a melee enemy chooses from when it gets a turn.
+#[derive(Component, Clone, Copy, Debug)]
+pub(in crate::character) struct Choices {
+    /// How often it goes for each, in the order of its [`FightingStyle`].
+    pub chances: &'static [f32],
+    /// The blow its first one may go on into, and how often it does.
+    pub goes_on: Option<(usize, f32)>,
+}
+
+/// Which of `chances` a `roll` from 0 to 1 falls on.
+fn choose(chances: &[f32], roll: f32) -> usize {
+    let mut left = roll * chances.iter().sum::<f32>();
+    for (blow, chance) in chances.iter().enumerate() {
+        left -= chance;
+        if left < 0.0 {
+            return blow;
+        }
+    }
+    0
+}
+
+/// Decides on a blow as soon as it is an enemy's turn, so that it comes as close as that one needs.
+pub(super) fn on_turn_choose_blow(
+    turn: On<Add<AttackTurn>>,
+    time: Res<Time<Virtual>>,
+    mut commands: Commands,
+    mut fighters: Query<(&Choices, &FightingStyle, &mut Combo, Option<&Mainhand>)>,
+) {
+    let Ok((choices, style, mut combo, mainhand)) = fighters.get_mut(turn.entity) else {
+        return;
+    };
+    let blow = choose(choices.chances, rand::random());
+    combo.call(blow, time.elapsed_secs() + TURN_TIMEOUT + TURN_GAP);
+    if let Some(mainhand) = mainhand {
+        commands
+            .entity(mainhand.get())
+            .try_insert(Reach(style.0[blow].engage_distance));
+    }
+}
+
 /// Uses up an enemy's turn when it swings. At the end of the swing would be too late: the brain
 /// decides what comes next in the same moment.
 pub(super) fn on_swing_started_use_turn(started: On<Add<Swing>>, mut commands: Commands) {
     commands.entity(started.entity).try_remove::<AttackTurn>();
+}
+
+/// Has some first blows go on into another, more often from the badly hurt.
+pub(super) fn on_swing_started_go_on(
+    started: On<Add<Swing>>,
+    mut commands: Commands,
+    fighters: Query<(&Swing, &Choices, &FightingStyle, &Health)>,
+) {
+    let Ok((swing, choices, style, health)) = fighters.get(started.entity) else {
+        return;
+    };
+    let Some((blow, chance)) = choices.goes_on.filter(|_| swing.blow == 0) else {
+        return;
+    };
+    let spec = &style.0[blow];
+    let is_badly_hurt = health.fraction().is_some_and(|left| left < 0.5);
+    let chance = if is_badly_hurt { 2.0 * chance } else { chance };
+    if rand::random::<f32>() < chance {
+        let entity = started.entity;
+        commands.queue(move |world: &mut World| {
+            if let Some(mut swing) = world.get_mut::<Swing>(entity) {
+                swing.go_on_into(spec, blow);
+            }
+        });
+    }
 }
 
 /// Has an enemy hold back a while after its swing. One knocked out of it answers the blow.
@@ -219,6 +284,15 @@ mod tests {
             waiting: waiting.to_vec(),
         };
         engagement.pick_next(seconds)
+    }
+
+    #[test]
+    fn a_roll_falls_on_each_choice_as_often_as_it_should() {
+        let chances = [0.6, 0.4, 0.0];
+        assert_eq!(choose(&chances, 0.0), 0);
+        assert_eq!(choose(&chances, 0.59), 0);
+        assert_eq!(choose(&chances, 0.61), 1);
+        assert_eq!(choose(&chances, 0.999), 1, "never the third");
     }
 
     #[test]

@@ -21,6 +21,8 @@ struct Mark {
     // Half its length and width, and which way it lies.
     reach: vec2<f32>,
     turn: f32,
+    // How much of it is left, from 1 to 0, once it goes back into a body or down into the ground.
+    left: f32,
 }
 
 const POOL: i32 = 1;
@@ -42,9 +44,18 @@ fn turned(at: vec2<f32>, by: f32) -> vec2<f32> {
 // How far it has run out, 0 to 1.
 fn spread(mark: Mark, age: f32) -> f32 {
     if mark.kind == POOL {
-        return 0.26 + 0.74 * (1.0 - exp(-age * 0.85));
+        return (0.26 + 0.74 * (1.0 - exp(-age * 0.85))) * mark.left;
     }
-    return min(0.55 + age * 7.0, 1.0);
+    return min(0.55 + age * 7.0, 1.0) * mark.left;
+}
+
+// What is left of one that began to go at `goes_at`, negative for one that goes into the ground.
+fn left_of(goes_at: f32, kind: i32) -> f32 {
+    if goes_at == 0.0 {
+        return 1.0;
+    }
+    let takes = select(0.8, 2.6, kind == POOL) * select(1.0, 1.6, goes_at < 0.0);
+    return 1.0 - clamp((globals.time - abs(goes_at)) / takes, 0.0, 1.0);
 }
 
 // Where on its way from the middle (0) to the edge (1) this pixel lies; over 1 is dry ground.
@@ -85,6 +96,9 @@ fn is_wet(mark: Mark, pixel: vec2<f32>, run: f32) -> bool {
 
 fn tone_of(mark: Mark, pixel: vec2<f32>, age: f32) -> vec4<f32> {
     let run = spread(mark, age);
+    if run < 0.04 {
+        discard;
+    }
     if !is_wet(mark, pixel, run) {
         discard;
     }
@@ -143,6 +157,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         i32(round(in.color.w)),
         in.world_tangent.xy,
         in.world_tangent.z,
+        left_of(in.world_tangent.w, i32(round(in.color.w))),
     );
     let color = tone_of(mark, floor(in.uv), max(globals.time - mark.born, 0.0));
 @if(SRGB_OUTPUT)

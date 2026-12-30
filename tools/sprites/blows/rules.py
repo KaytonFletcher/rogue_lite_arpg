@@ -37,6 +37,8 @@ def spec(name):
     for field in ("commit", "move_cancel", "chain", "reach", "half_angle", "row_grace"):
         if value := numbers(rf"\n    {field}: ([\d.]+)"):
             out[field] = value[0]
+    if row := re.search(r"\n    in_a_row: (true|false)", body):
+        out["in_a_row"] = row.group(1) == "true"
     if frames := re.search(r"\n    frames: &\[(.*?)\]", body, re.S):
         every = re.fullmatch(r"([\d.]+); (\d+)", frames.group(1))
         out["frames"] = ([float(every.group(1))] * int(every.group(2)) if every
@@ -54,7 +56,7 @@ def string(name):
 
 
 def smear_row(name):
-    """Where a fighter's rows start in assets/vfx/swings.png."""
+    """Which blow in assets/vfx/swings.png is a fighter's first."""
     return int(re.search(rf"const {name.upper()}_SMEARS: usize = (\d+);",
                          source("character/animation.rs")).group(1))
 

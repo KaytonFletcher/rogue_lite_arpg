@@ -1,7 +1,7 @@
 use avian2d::prelude::Mass;
 use bevy::prelude::*;
 
-use super::pack::TakesTurns;
+use super::pack::{Choices, TakesTurns};
 use super::{
     Experience, HAS_TURN, WAITING_FOR_TURN, enemy_children, enemy_motion_sources, ground_sight_ray,
     spawn_enemy_with_equipment,
@@ -15,8 +15,8 @@ use crate::character::motion::{CrowdSense, Idle, KeepDistance, MotionKey, Motion
 use crate::character::{CharacterSheet, FacesTarget, WeaponSheets};
 use crate::prelude::*;
 use crate::tuning::{
-    RISEN_FLINCH, RISEN_HEALTH, RISEN_HOVER_RANGE, RISEN_REST, RISEN_SPEED, RISEN_SWORD,
-    TURN_DISTANCE,
+    RISEN_CHOICES, RISEN_FLINCH, RISEN_HEALTH, RISEN_HOVER_RANGE, RISEN_REST, RISEN_SPEED,
+    RISEN_SWORD, TURN_DISTANCE,
 };
 
 /// Shambles straight in once it may.
@@ -94,6 +94,8 @@ fn risen(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Sc
         Mass(400.0)
         ~Poise::heavy(RISEN_FLINCH)
         ~{FightingStyle(&RISEN_SWORD)}
+        ~{Choices { chances: &RISEN_CHOICES, goes_on: None }}
+        ~{Combo::default()}
         ~{FacesTarget { within: TURN_DISTANCE }}
         ~{TakesTurns::new(RISEN_REST)}
         ~{CrowdSense::default()}

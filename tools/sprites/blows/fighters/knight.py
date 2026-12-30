@@ -119,6 +119,52 @@ SECOND["west"] = [("low", -58, -52), ("low", -62, -56), ("low", -62, -58),
 THIRD["west"] = [("up", 126, 138), ("up", 130, 148), ("up", 132, 156),
                  *THIRD["east"][3:7], ("low", -40, -32)]
 
+# Called for by what he does, not by the row.
+# Out of a dodge: all of him behind the point.
+THRUST = {
+    "east": [("low", 230, 352), ("low", 222, 358),
+             ("lunge", 0, 0), ("lunge", 0, 0), ("lunge", -4, -2), ("low", -50, -34)],
+    "south": [("low", 196, 282), ("low", 188, 276),
+              ("lunge", 296, 270), ("lunge", 296, 270), ("lunge", 294, 270), ("low", 270, 262)],
+    "north": [("low", -16, 74), ("low", -8, 82),
+              ("lunge", 104, 90), ("lunge", 104, 90), ("lunge", 104, 90), ("low", -40, -45)],
+}
+THRUST["west"] = [*THRUST["east"][:5], ("low", -40, -32)]
+# The button held: low behind him, and round like a scythe through grass.
+SCYTHE = {
+    "east": [("low", 236, 244), ("up", 214, 222), ("up", 206, 212),
+             ("lunge", -20, -14), ("lunge", 30, 40), ("lunge", 84, 96), ("lunge", 112, 124),
+             ("low", 104, 120)],
+    "south": [("low", 316, 350), ("low", 324, 366), ("low", 328, 374),
+              ("lunge", 280, 270), ("lunge", 236, 214), ("lunge", 208, 186), ("lunge", 200, 180),
+              ("low", 186, 164)],
+    "north": [("low", 206, 200), ("low", 212, 212), ("low", 216, 218),
+              ("lunge", 84, 90), ("lunge", 30, 34), ("lunge", 6, 4), ("lunge", 2, -2),
+              ("low", -2, 8)],
+}
+SCYTHE["west"] = [*SCYTHE["east"][:5], *SECOND["west"][5:]]
+# Up off his knees, the sword snatched from the ground.
+RISING = {
+    "east": [("low", 262, 274), ("low", 244, 256),
+             ("lunge", -20, -10), ("lunge", 40, 52), ("lunge", 84, 98), ("low", 104, 120)],
+    "south": [("low", 312, 344), ("low", 322, 366),
+              ("lunge", 280, 270), ("lunge", 236, 214), ("lunge", 208, 186), ("low", 186, 164)],
+    "north": [("low", 206, 200), ("low", 210, 212),
+              ("lunge", 84, 90), ("lunge", 30, 34), ("lunge", 6, 4), ("low", -2, 8)],
+}
+RISING["west"] = [*RISING["east"][:4], ("lunge", 110, 122), ("low", 124, 134)]
+# After blades have met: the other one's own blow, given back.
+GIVEN_BACK = {
+    "east": [("up", 40, 96), ("up", 100, 128),
+             ("lunge", -6, 0), ("lunge", -30, -24), ("lunge", -60, -52), ("low", -72, -64)],
+    "south": [("up", 150, 104), ("up", 150, 128),
+              ("lunge", 292, 290), ("lunge", 306, 330), ("lunge", 318, 350), ("low", 312, 340)],
+    "north": [("up", 30, 76), ("up", 30, 54),
+              ("lunge", 78, 90), ("lunge", 150, 160), ("lunge", 196, 186), ("low", 204, 196)],
+}
+GIVEN_BACK["west"] = [*GIVEN_BACK["east"][:4], ("lunge", -64, -58), ("low", -56, -50)]
+GOLD = (c("gold", 4), c("gold", 3), c("gold", 2))
+
 FIGHTER = Fighter(
     name="knight", string="KNIGHT_SWORD", sword=knight.SWORD, torso=torso, arm=arm, stand=stand,
     tint=(c("river", 6), c("river", 5), c("river", 4)), glint=4,
@@ -126,4 +172,12 @@ FIGHTER = Fighter(
         "first": Blow("across", "KNIGHT_SWIPE", 3, (3, 4, 5), FIRST, reach=50, width=23),
         "second": Blow("back", "KNIGHT_SWIPE", 3, (3, 4, 5), SECOND, reach=50, width=23),
         "third": Blow("chop", "KNIGHT_CHOP", 3, (3, 4), THIRD, reach=57, width=20),
+        "thrust": Blow("thrust", "KNIGHT_THRUST", 2, (2, 3), THRUST, reach=74, width=12, in_a_row=False,
+                       bends=145, lean=(-4, -6, 4, 4, 2, 0)),
+        "scythe": Blow("back", "KNIGHT_SCYTHE", 3, (3, 4, 5), SCYTHE, reach=62, width=27, in_a_row=False,
+                       lean=(0, -4, -7, 6, 6, 4, 2, 0), squash=0.82),
+        "rising": Blow("back", "KNIGHT_RISING", 2, (2, 3), RISING, reach=50, width=23, in_a_row=False,
+                       lean=(5, 4, 3, -2, -3, 0)),
+        "given back": Blow("across", "KNIGHT_GIVEN_BACK", 2, (2, 3), GIVEN_BACK, reach=58, width=28,
+                           in_a_row=False, bends=60, lean=(-3, -7, 7, 6, 3, 0), tint=GOLD),
     })

@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn a_dodge_outlasts_a_warriors_cut() {
-        let [chop] = &WARRIOR_SWORD;
+        let chop = &WARRIOR_SWORD[0];
         let cut = chop
             .strike
             .map(|(first, last)| chop.start_of(last + 1) - chop.start_of(first));

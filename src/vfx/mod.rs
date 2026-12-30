@@ -4,13 +4,15 @@
 //! DamageDealt ─▶ blows.rs (sparks, threads) ┐
 //! DamageDealt, Corpse ─▶ blood.rs ──────────┤   (where it lands: stains.rs)
 //! Remains, Rising ─▶ remains.rs ────────────┤
+//! Tending, AtRest ─▶ rest.rs ───────────────┤
 //! steps, dodges, falls ─▶ dust.rs           ├─▶ Particles::throw ─▶ particles.rs ─┐
 //! spells ─▶ spells.rs (trail, impact)       │                                     ├─▶ specks.rs
 //! Emitter on any entity ────────────────────┘                                     │   (sprites)
 //! water, ash, petals, smoke, critters (world/map) ─▶ Specks::draw ────────────────┘
 //! DamageDealt, Healed ─▶ numbers.rs    drops ─▶ toss.rs
 //! DamageDealt, Health ─▶ flesh.rs (wounds and recoil on the sprite), star.rs, red_edge.rs
-//! Remains, Rising, Swing of a Risen ─▶ infection.rs ─▶ flesh.rs (glitches)
+//! Remains, Rising, Swing of a Risen ─▶ unreturned.rs ─▶ flesh.rs (what soaks into him, jerks)
+//!                                                    └▶ his shadow
 //! ```
 //!
 //! Nothing here changes what the rules do. Colors come from the 81 of `tools/art/palette.py`.
@@ -19,16 +21,17 @@ mod blood;
 mod blows;
 mod dust;
 mod flesh;
-mod infection;
 mod numbers;
 mod particles;
 mod red_edge;
 mod remains;
+mod rest;
 mod specks;
 mod spells;
 mod stains;
 mod star;
 mod toss;
+mod unreturned;
 
 use bevy::prelude::*;
 
@@ -47,11 +50,12 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<Specks>()
         .init_resource::<Particles>()
         .init_resource::<numbers::WaitingNumbers>()
-        .init_resource::<infection::Strays>()
+        .init_resource::<remains::Threads>()
+        .init_resource::<unreturned::ShownLook>()
         .add_systems(Startup, spells::make_glow)
         .add_systems(
             OnEnter(AppState::Playing),
-            (particles::clear_particles, infection::clear_strays),
+            (particles::clear_particles, remains::clear_threads),
         )
         .add_systems(
             Update,
@@ -63,9 +67,14 @@ pub(super) fn plugin(app: &mut App) {
                 blows::chop_the_ground,
                 blood::spill_from_the_fallen,
                 blood::drip,
-                remains::stir,
-                infection::shed,
-                infection::move_strays,
+                (
+                    remains::call_back,
+                    remains::crawl,
+                    unreturned::shed,
+                    rest::lift_off,
+                    rest::grow_reeds,
+                )
+                    .chain(),
                 spells::dress_spells,
                 particles::run_emitters,
                 numbers::show_numbers,
@@ -78,6 +87,15 @@ pub(super) fn plugin(app: &mut App) {
                 .in_set(VfxSystems::Particles),
         )
         .add_systems(Update, specks::follow_camera.in_set(VfxSystems::Select))
+        .add_systems(
+            Update,
+            (
+                unreturned::go_through_looks.in_set(InGameSystems::PlayerInput),
+                (unreturned::cast_shadows, unreturned::move_shadows)
+                    .chain()
+                    .in_set(VfxSystems::Tint),
+            ),
+        )
         .add_systems(Startup, red_edge::spawn_edge)
         .add_systems(
             Update,
@@ -87,7 +105,10 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(blood::on_hurt_spray)
         .add_observer(star::on_blow_landed)
         .add_observer(red_edge::on_player_hurt)
+        .add_observer(blows::on_clash)
         .add_observer(remains::on_rising)
+        .add_observer(rest::on_breath)
+        .add_observer(rest::on_at_rest)
         .add_observer(numbers::on_damage_dealt)
         .add_observer(numbers::on_healed)
         .add_observer(spells::on_cast)

@@ -159,6 +159,11 @@ impl Mana {
         self.current = (self.current - *cost).max(0.0);
     }
 
+    /// Adds `amount`, up to the maximum.
+    pub fn give(&mut self, amount: f32) {
+        self.current = (self.current + amount).min(self.max);
+    }
+
     pub fn regenerate(&mut self, delta_time: f32) {
         self.current = (self.current + self.regen_rate * delta_time).min(self.max);
     }

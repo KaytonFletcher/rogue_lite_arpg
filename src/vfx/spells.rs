@@ -175,9 +175,9 @@ static HEALING: Burst = Burst {
     count: 14,
     shapes: &[Shape::Dot, Shape::Glint2, Shape::Glint2, Shape::Dot],
     colors: &[
-        Color::srgb_u32(0xCA_DC7F),
-        Color::srgb_u32(0x99_B05C),
-        Color::srgb_u32(0x6B_853F),
+        Color::srgb_u32(0xDE_CEBC),
+        Color::srgb_u32(0xAF_9D6C),
+        Color::srgb_u32(0x88_804F),
     ],
     seconds: Interval::new(0.5, 1.0),
     speed: Interval::new(0.0, 8.0),

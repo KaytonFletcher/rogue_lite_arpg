@@ -33,7 +33,7 @@ pub mod prelude {
     pub use super::status_effects::{
         ApplyEffects, Effects, Frozen, Rallied, Stat, StatMultipliers, stat_modifier,
     };
-    pub use super::swing::{Combo, FightingStyle, HitMark, Impact, Lunge, Swing, SwingSpec};
+    pub use super::swing::{Clash, Combo, FightingStyle, HitMark, Impact, Lunge, Swing, SwingSpec};
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -75,6 +75,7 @@ pub(super) fn plugin(app: &mut App) {
     .add_observer(damage::on_attempt_damage)
     .add_observer(damage::on_damage_dealt_flash)
     .add_observer(poise::on_damage_dealt_knockback)
+    .add_observer(swing::on_clash)
     .add_observer(swing::on_blow_landed_give_weight)
     .add_observer(hitbox::on_damage_dealt_life_steal);
 }

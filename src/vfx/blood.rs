@@ -19,7 +19,7 @@ use crate::tuning::{BLEEDS_BELOW, DRIP_SPACING, PLAYER_GORE};
 pub enum Filling {
     #[default]
     Blood,
-    /// Grave water and ash, in those that died before.
+    /// Black water, which wells up under the dead.
     Ichor,
     Bat,
 }
@@ -28,11 +28,9 @@ impl Filling {
     /// What an enemy, or with no kind the player, is full of.
     pub(super) fn of(kind: Option<&EnemyKind>) -> Self {
         match kind {
-            Some(EnemyKind::Risen) => Self::Ichor,
             Some(EnemyKind::Bat) => Self::Bat,
-            Some(EnemyKind::Warrior | EnemyKind::IceMage | EnemyKind::FireMage) | None => {
-                Self::Blood
-            }
+            // A Risen has all of it back that he ever lost.
+            Some(_) | None => Self::Blood,
         }
     }
 

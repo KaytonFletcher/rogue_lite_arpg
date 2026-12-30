@@ -56,6 +56,9 @@ struct Stain {
     /// Half its length and width.
     reach: Vec2,
     turn: f32,
+    /// When it began to go back where it came from; never, if zero. Negative for one that goes into
+    /// the ground, which is slower.
+    goes_at: f32,
 }
 
 /// Every mark on this map, in two rings in which the oldest make room.
@@ -114,6 +117,7 @@ fn stain_of(landed: &Landed, now: f32, rng: &mut impl Rng) -> Stain {
         kind,
         reach,
         turn,
+        goes_at: 0.0,
     }
 }
 
@@ -138,9 +142,44 @@ impl Stains {
             kind: Kind::Pool,
             reach: POOL_REACH * share,
             turn: 0.0,
+            goes_at: 0.0,
         };
         lay(&mut self.pools, &mut self.next_pool, MOST_POOLS, pool);
         self.has_changed = true;
+    }
+}
+
+/// Where blood goes that doesn't stay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Goes {
+    Back,
+    IntoTheGround,
+}
+
+impl Stains {
+    /// Has every mark of blood within `reach` of `trunk` go, and calls `each` with the places of
+    /// those that start to. The ground is seen at a slant, and so is that reach.
+    pub fn let_go(
+        &mut self,
+        trunk: Vec2,
+        reach: f32,
+        goes: Goes,
+        now: f32,
+        mut each: impl FnMut(Vec2),
+    ) {
+        for stain in self.drops.iter_mut().chain(&mut self.pools) {
+            let away = (stain.place - trunk) * Vec2::new(1.0, 1.6);
+            let stays = stain.filling != Filling::Blood || stain.goes_at != 0.0;
+            if stays || away.length() > reach || now - stain.born < 0.5 {
+                continue;
+            }
+            stain.goes_at = match goes {
+                Goes::Back => now,
+                Goes::IntoTheGround => -now,
+            };
+            self.has_changed = true;
+            each(stain.place);
+        }
     }
 }
 
@@ -170,7 +209,7 @@ fn mesh_of(stains: &Stains) -> Mesh {
             pixels.push(corner.to_array());
             let (filling, kind) = (stain.filling as u8, stain.kind as u8);
             lives.push([stain.born, stain.seed, filling.into(), kind.into()]);
-            shapes.push([stain.reach.x, stain.reach.y, stain.turn, 1.0]);
+            shapes.push([stain.reach.x, stain.reach.y, stain.turn, stain.goes_at]);
         }
     }
     Mesh::new(
@@ -302,6 +341,24 @@ mod tests {
         let slow = stain_of(&landed(Mark::Drop, Vec2::X * 20.0), 0.0, &mut rng);
         assert!(slow.reach.x < 3.0, "small and round");
         assert_eq!(slow.place, Vec2::new(3.0, -8.0), "on whole pixels");
+    }
+
+    #[test]
+    fn blood_near_goes_once_and_the_rest_stays() {
+        let mut stains = Stains::default();
+        let mut rng = rand::rng();
+        for x in [5.0, 30.0, 90.0] {
+            let mut near = landed(Mark::Splat, Vec2::ZERO);
+            near.place = Vec2::new(x, 0.0);
+            stains.drops.push(stain_of(&near, 0.0, &mut rng));
+        }
+        let mut gone = Vec::new();
+        for _ in 0..2 {
+            stains.let_go(Vec2::ZERO, 40.0, Goes::Back, 3.0, |place| {
+                gone.push(place.x)
+            });
+        }
+        assert_eq!(gone, [5.0, 30.0]);
     }
 
     #[test]

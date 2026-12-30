@@ -26,7 +26,7 @@ pub mod prelude {
     pub use super::brain::{BehaviorScoreExplanation, ClearBrain, FreezeBrain, StepBrain};
     pub use super::brain::{Brain, ScoreTrace};
     pub use super::corpse::Corpse;
-    pub use super::enemy::{Enemy, EnemyKind, EnemySpawn, Remains, Rising, SpawnEnemies};
+    pub use super::enemy::{AtRest, Enemy, EnemyKind, EnemySpawn, Remains, Rising, SpawnEnemies};
     pub use super::kinematics::{
         FacingDirection, InterruptionState, Kinematics, KnockedBack, Vision,
     };
@@ -41,8 +41,8 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::player::CombatControls;
     pub use super::player::{
-        Attribute, Dodge, GameProgress, InteractionZone, Player, PlayerAim, PlayerAttributes,
-        PlayerInteraction, PlayerInteractionRadius,
+        Attribute, Breathed, Dodge, GameProgress, InteractionZone, Player, PlayerAim,
+        PlayerAttributes, PlayerInteraction, PlayerInteractionRadius, Tending,
     };
     #[cfg(feature = "dev_native")]
     pub use super::player::{PlayerMovement, UseMainhand, UseOffhand, place_player_aim};

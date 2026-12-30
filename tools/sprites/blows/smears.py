@@ -1,4 +1,4 @@
-"""The smears of every blow, one 160px cell for each attack frame, the fighter in the middle.
+"""The smears of every blow, one 160px cell for each frame that has one, the fighter in the middle.
 
 python3 tools/sprites/blows/smears.py assets        writes assets/vfx/swings.png
 
@@ -6,6 +6,9 @@ A crescent is drawn on a circle round the chest, which is where src/combat/swing
 from, so what is covered is what gets hurt. Its angles are degrees past straight ahead along the
 way the sword goes: on the first frame that hurts, its middle is 0. White outside, the fighter's
 tint inside, and it goes in shards.
+
+A blow takes COLUMNS cells side by side, from the second frame before it hurts on, and a row of the sheet
+holds ACROSS blows: in one column it would be too tall for the graphics of a phone.
 """
 import argparse
 import math
@@ -22,7 +25,9 @@ from pixels import AROUND
 from sword import tip
 
 SIZE = 160
-COLUMNS = 10
+COLUMNS = 6
+BEFORE = 2                  # frames before the one that hurts that a smear can start on
+ACROSS = 4
 INSET = (SIZE - 96) // 2
 CHEST = (48, 56)            # in the body's cell
 WHITE = c("steel", 5)
@@ -84,6 +89,18 @@ def strip(a, b, wide, peak=0.5):
     return (along >= 0) & (along <= 1) & (off <= half) & (half > 0.3)
 
 
+def spear(a, b, wide, peak=0.7):
+    """Mask of a long point from `a` to `b`: a thin tail, widest at `peak`, and sharp."""
+    ys, xs = np.mgrid[:SIZE, :SIZE] + 0.5 - INSET
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    long = math.hypot(dx, dy)
+    along = ((xs - a[0]) * dx + (ys - a[1]) * dy) / long ** 2
+    off = np.abs(-(xs - a[0]) * dy + (ys - a[1]) * dx) / long
+    half = wide / 2 * np.where(along < peak, np.clip(along / peak, 0, 1) ** 1.3,
+                               np.clip((1 - along) / (1 - peak), 0, 1) ** 0.9)
+    return (along >= 0) & (along <= 1) & (off <= np.maximum(half, 0.5))
+
+
 def glint(cell, at, size, tone=WHITE):
     """A four-pointed twinkle."""
     x, y = math.floor(at[0]) + INSET, math.floor(at[1]) + INSET
@@ -117,8 +134,8 @@ def swipe(who, name, facing):
     end = ((angle - AHEAD[facing]) * turn + 180) % 360 - 180
     # A swipe that can't reach far round starts that much earlier instead.
     front = min(end + 8, 98)
-    at, r, thick = polar(CHEST, facing, way, 0.88), blow.reach, blow.width / 23
-    light, mid, dark = who.tint
+    at, r, thick = polar(CHEST, facing, way, blow.squash), blow.reach, blow.width / 23
+    light, mid, dark = blow.tint or who.tint
     mask, deep, _ = crescent(at, r, -98, front, 23 * thick)
     paint(cells[blow.hit], mask, WHITE)
     paint(cells[blow.hit], mask & (deep > 0.66), light)
@@ -135,11 +152,13 @@ def chop(who, name, facing):
     blow, drawn = who.blows[name], kit.frames(who.name, name, facing)
     cells = [blank() for _ in drawn]
     hit, r, wide = blow.hit, blow.reach, blow.width
-    light, mid, _ = who.tint
-    raised = drawn[RAISED]
+    light, mid, _ = blow.tint or who.tint
+    # The frame on which the sword is held up: with a trace of it falling between that and the hit, or not.
+    up = hit - (2 if who.warns else 1)
+    raised = drawn[up]
     point = tip(who.sword, raised.at, raised.angle)
     # The point of the raised sword catches the light: this is the moment to move.
-    glint(cells[RAISED], point, who.glint)
+    glint(cells[up], point, who.glint)
     if facing in ("south", "north"):
         # Seen from the front the arc is a line: from the raised sword to the ground straight ahead.
         s = 1 if facing == "south" else -1
@@ -171,13 +190,58 @@ def chop(who, name, facing):
     return cells
 
 
-# The frame on which the sword of a chop is held up.
-RAISED = 2
+def thrust(who, name, facing):
+    """Straight ahead: a needle from the hand to the point, thickest near the point, and then what is
+    left of it flying on."""
+    blow, drawn = who.blows[name], kit.frames(who.name, name, facing)
+    cells = [blank() for _ in drawn]
+    hit, r, wide = blow.hit, blow.reach, blow.width
+    light, mid, dark = blow.tint or who.tint
+    last = drawn[hit - 1]
+    glint(cells[hit - 1], tip(who.sword, last.at, last.angle), who.glint)
+    way = {"east": (1, 0), "west": (-1, 0), "south": (0, 1), "north": (0, -1)}[facing]
+    # It goes out from the hand to a place straight ahead of the chest, as far as the cell lets it.
+    x, y = drawn[hit].at
+    room = {"east": 78, "west": 78, "south": 69, "north": 86}[facing]
+    r = min(r, room - 6)
+    first = (x, CHEST[1]) if way[0] == 0 else (CHEST[0], y)
+    end = CHEST[0] + way[0] * r, CHEST[1] + way[1] * r
+    if way[0]:
+        end = end[0], y
+
+    def out(far):
+        share, past = min(far / r, 1), max(far - r, 0)
+        return (first[0] + (end[0] - first[0]) * share + way[0] * past,
+                first[1] + (end[1] - first[1]) * share + way[1] * past)
+    # It starts at his hand; seen from behind he hides that much more of it.
+    near = 8 if facing != "north" else 16
+    under = np.abs(np.array(way[::-1]))
+    needle = spear(out(near), out(r), wide)
+    paint(cells[hit], needle, WHITE)
+    shade = spear(tuple(out(near) + under * 2.6), tuple(out(r - 4) + under * 2.6), wide * 0.8)
+    paint(cells[hit], needle & shade & ~spear(out(near), out(r), wide * 0.3), light)
+    # The air it has split, on both sides of the point.
+    for side in (-1, 1):
+        a = tuple(out(r - 20) + under * side * (wide / 2 + 5))
+        paint(cells[hit], spear(a, tuple(out(r - 2) + under * side * (wide / 2 + 1)), 2.6), light)
+    paint(cells[hit + 1], spear(out(near + 16), out(r + 4), 3.4, 0.45), WHITE)
+    paint(cells[hit + 1], spear(out(near + 16), out(near + 34), 2.4, 0.45), mid)
+    for k, (start, off) in enumerate(((r - 24, -5), (r - 14, 4), (r - 9, -1))):
+        side = (way[1] * off, way[0] * off)
+        a, b = (tuple(v + w for v, w in zip(out(far), side)) for far in (start, start + 9))
+        paint(cells[hit + 2], strip(a, b, 2.6), mid)
+        if hit + 3 < len(cells):
+            a, b = (tuple(v + w * 1.6 for v, w in zip(out(far + 5), side)) for far in (start, start + 5))
+            paint(cells[hit + 3], strip(a, b, 2.0), dark)
+    return cells
+
+
+SHAPES = {"chop": chop, "thrust": thrust, "across": swipe, "back": swipe}
 
 
 def cells(name, blow, facing):
     who = kit.fighter(name)
-    return (chop if who.blows[blow].way == "chop" else swipe)(who, blow, facing)
+    return SHAPES[who.blows[blow].way](who, blow, facing)
 
 
 def rows():
@@ -189,11 +253,18 @@ def rows():
 
 
 def sheet():
-    every = [row for *_, row in rows()]
-    out = np.zeros((SIZE * len(every), SIZE * COLUMNS, 4), np.uint8)
-    for r, row in enumerate(every):
+    every = [(name, blow, row) for name, blow, _, row in rows()]
+    tall = -(-len(every) // (4 * ACROSS)) * 4
+    out = np.zeros((SIZE * tall, SIZE * COLUMNS * ACROSS, 4), np.uint8)
+    for n, (name, blow, row) in enumerate(every):
+        first = kit.fighter(name).blows[blow].hit - BEFORE
+        block, facing = divmod(n, 4)
+        y, x = block // ACROSS * 4 + facing, block % ACROSS * COLUMNS
         for i, cell in enumerate(row):
-            out[r * SIZE:(r + 1) * SIZE, i * SIZE:(i + 1) * SIZE] = cell
+            if cell[..., 3].any():
+                assert first <= i < first + COLUMNS, f"smear of {name} {blow} on frame {i}"
+                at = (x + i - first) * SIZE
+                out[y * SIZE:(y + 1) * SIZE, at:at + SIZE] = cell
     return out
 
 

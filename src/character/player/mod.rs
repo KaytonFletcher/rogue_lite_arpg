@@ -6,6 +6,7 @@ mod interact;
 mod progression;
 mod spawn;
 mod status_bars;
+mod tending;
 
 use avian2d::prelude::*;
 use bevy::prelude::*;
@@ -19,6 +20,7 @@ pub use self::input::PlayerAim;
 pub use self::input::{PlayerMovement, UseMainhand, UseOffhand, place_player_aim};
 pub use self::interact::{InteractionZone, PlayerInteraction, PlayerInteractionRadius};
 pub use self::progression::{Attribute, GameProgress, PlayerAttributes};
+pub use self::tending::{Breathed, Tending};
 use crate::character::Character;
 use crate::prelude::*;
 use crate::tuning::KNIGHT_SPEED;
@@ -36,6 +38,7 @@ pub(super) fn plugin(app: &mut App) {
         progression::plugin,
         spawn::plugin,
         status_bars::plugin,
+        tending::plugin,
     ));
 
     // Player spawn

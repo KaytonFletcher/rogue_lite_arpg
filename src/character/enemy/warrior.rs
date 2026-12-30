@@ -1,7 +1,7 @@
 use avian2d::prelude::Mass;
 use bevy::prelude::*;
 
-use super::pack::TakesTurns;
+use super::pack::{Choices, TakesTurns};
 use super::{
     Experience, HAS_TURN, WAITING_FOR_TURN, enemy_children, enemy_motion_sources, ground_sight_ray,
     spawn_enemy_with_equipment,
@@ -19,8 +19,9 @@ use crate::character::{CharacterSheet, FacesTarget, WeaponSheets};
 use crate::interval::Interval;
 use crate::prelude::*;
 use crate::tuning::{
-    CIRCLE_PACE, CIRCLE_RING, CIRCLE_RING_SPREAD, STEP_BACK_RANGE, TURN_DISTANCE, WARRIOR_HEALTH,
-    WARRIOR_REST, WARRIOR_SPEED, WARRIOR_SWORD,
+    CIRCLE_PACE, CIRCLE_RING, CIRCLE_RING_SPREAD, STEP_BACK_RANGE, TURN_DISTANCE, WARRIOR_CHOICES,
+    WARRIOR_GOES_ON, WARRIOR_GOES_ON_INTO, WARRIOR_HEALTH, WARRIOR_REST, WARRIOR_SPEED,
+    WARRIOR_SWORD,
 };
 
 const HEAL_KEY: ActionKey = ActionKey::Ability(Ability::Heal);
@@ -265,6 +266,8 @@ fn warrior(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl 
         ~Health::new(WARRIOR_HEALTH)
         Mass(250.0)
         ~{FightingStyle(&WARRIOR_SWORD)}
+        ~{Choices { chances: &WARRIOR_CHOICES, goes_on: Some((WARRIOR_GOES_ON_INTO, WARRIOR_GOES_ON)) }}
+        ~{Combo::default()}
         ~{FacesTarget { within: TURN_DISTANCE }}
         ~{TakesTurns::new(WARRIOR_REST).answering_blows()}
         ~{CrowdSense::default()}

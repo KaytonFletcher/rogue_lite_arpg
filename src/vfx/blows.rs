@@ -4,7 +4,6 @@
 use bevy::prelude::*;
 
 use super::dust::dust_colors;
-use super::infection::PURPLE;
 use super::particles::{Burst, Particles};
 use super::specks::Shape;
 use crate::interval::Interval;
@@ -58,10 +57,10 @@ const FIRE_LIGHT: &[Color] = &[
     Color::srgb_u32(0xF8_B872),
     Color::srgb_u32(0xE3_7845),
 ];
-const INFECTED_LIGHT: &[Color] = &[
+const GRAY_LIGHT: &[Color] = &[
     Color::srgb_u32(0xDF_E5EB),
     Color::srgb_u32(0xAE_B5BD),
-    PURPLE,
+    Color::srgb_u32(0x80_8790),
 ];
 /// The ground where a chop ends.
 static CHOPPED: Burst = Burst {
@@ -88,6 +87,56 @@ static CLODS: Burst = Burst {
 const CHOP_REACH: f32 = 38.0;
 /// How far it throws the camera along, in art pixels.
 const CHOP_KICK: f32 = 2.0;
+
+/// Blades that stopped each other: a ring of light, sparks to all sides, and a glint that hangs
+/// there.
+static CLASH_RING: Burst = Burst {
+    count: 16,
+    shapes: &[Shape::Clod, Shape::Dot],
+    colors: &[
+        Color::srgb_u32(0xFF_F4CD),
+        Color::srgb_u32(0xE2_BF7B),
+        Color::srgb_u32(0xBF_924F),
+    ],
+    seconds: Interval::new(0.2, 0.28),
+    speed: Interval::new(230.0, 260.0),
+    drag: 8.0,
+    ..Burst::NONE
+};
+static CLASH_SPARKS: Burst = Burst {
+    count: 18,
+    seconds: Interval::new(0.2, 0.6),
+    speed: Interval::new(40.0, 230.0),
+    spread: 180.0,
+    rise: Interval::new(20.0, 150.0),
+    ..SPARKS
+};
+static CLASH_GLINT: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Glint1, Shape::Glint1, Shape::Glint2, Shape::Dot],
+    colors: &[Color::WHITE],
+    seconds: Interval::new(0.2, 0.21),
+    ..Burst::NONE
+};
+
+pub(super) fn on_clash(
+    clash: On<Clash>,
+    mut particles: ResMut<Particles>,
+    fighters: Query<&Transform>,
+) {
+    let Ok(transform) = fighters.get(clash.entity) else {
+        return;
+    };
+    let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+    // Halfway between them.
+    let place = feet - clash.direction * CLASH_GAP - Vec2::new(0.0, IN_FRONT);
+    let height = CHEST + IN_FRONT + 4.0;
+    particles.throw(&CLASH_RING, place, height, Vec2::ZERO);
+    particles.throw(&CLASH_SPARKS, place, height, clash.direction);
+    particles.throw(&CLASH_GLINT, place, height, Vec2::ZERO);
+}
+/// How far from the one who is stopped the blades meet.
+const CLASH_GAP: f32 = 18.0;
 
 /// Falls in an arc and lies where it landed.
 const FLECKS: Burst = Burst {
@@ -144,7 +193,7 @@ pub(super) fn on_blow_landed(
             let attacker = hit.attacker.and_then(|by| attackers.get(by).ok());
             let light = match attacker {
                 None => RIVER_LIGHT,
-                Some(EnemyKind::Risen) => INFECTED_LIGHT,
+                Some(EnemyKind::Risen) => GRAY_LIGHT,
                 Some(_) => FIRE_LIGHT,
             };
             particles.throw_colored(&PIXELS, light, bite, height, direction);
