@@ -163,7 +163,7 @@ GIVEN_BACK = {
               ("lunge", 78, 90), ("lunge", 150, 160), ("lunge", 196, 186), ("low", 204, 196)],
 }
 GIVEN_BACK["west"] = [*GIVEN_BACK["east"][:4], ("lunge", -64, -58), ("low", -56, -50)]
-GOLD = (c("gold", 4), c("gold", 3), c("gold", 2))
+DEEP_WATER = (c("river", 4), c("river", 3), c("river", 2))
 
 FIGHTER = Fighter(
     name="knight", string="KNIGHT_SWORD", sword=knight.SWORD, torso=torso, arm=arm, stand=stand,
@@ -179,5 +179,5 @@ FIGHTER = Fighter(
         "rising": Blow("back", "KNIGHT_RISING", 2, (2, 3), RISING, reach=50, width=23, in_a_row=False,
                        lean=(5, 4, 3, -2, -3, 0)),
         "given back": Blow("across", "KNIGHT_GIVEN_BACK", 2, (2, 3), GIVEN_BACK, reach=58, width=28,
-                           in_a_row=False, bends=60, lean=(-3, -7, 7, 6, 3, 0), tint=GOLD),
+                           in_a_row=False, bends=60, lean=(-3, -7, 7, 6, 3, 0), tint=DEEP_WATER),
     })

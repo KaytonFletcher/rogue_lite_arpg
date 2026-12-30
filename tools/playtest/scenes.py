@@ -87,11 +87,21 @@ class Hand:
         for i in range(frames(0.3)):
             self.step(keys(way), also=[" "] if i < 2 else [])
 
-    def cut_down(self, limit=22):
+    def hunt(self, seconds=2.5):
+        """After one who ran out of sight to drink. Whether he is there."""
+        way = keys(self.away)
+        for _ in range(frames(seconds)):
+            self.step(way)
+            if self.gone == 0:
+                return True
+        return False
+
+    def cut_down(self, limit=30):
         """Until nobody stands there any more."""
         for _ in range(limit):
             if self.gone > frames(0.5):
-                break
+                if self.far < 80 or not self.hunt():
+                    break
             if self.far > 44:
                 self.come(limit=1.2)
             self.cut()
