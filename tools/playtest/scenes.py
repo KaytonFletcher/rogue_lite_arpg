@@ -33,7 +33,7 @@ ARENAS = {
     "moves": ("Warrior", "(22,11)"),
     "knees": ("Warrior", "(19,11) (24,13)"),
     "clash": ("Warrior", "(19,11)"),
-    "bats": ("Bat", "(21,13) (12,13)"),
+    "bats": ("Bat", "(19,9) (12,13)"),
     "mage": ("FireMage", "(22,12)"),
     "ice": ("IceMage", "(22,12)"),
     "risen": ("Risen", "(20,11)"),
@@ -47,14 +47,15 @@ class Hand:
     def __init__(self, game):
         self.game, self.marks = game, {"start": game.n}
         self.away, self.gone = np.array([90.0, 0.0]), 0
-        self.click = 0
+        # What to look for, if it isn't the navy of a warrior.
+        self.tones = ()
 
     def step(self, walk=(), press=False, also=()):
         game = self.game
         game.hold([*walk, *also])
         game.mouse(press)
         game.step()
-        seen = foe(game)
+        seen = nearest(game, self.tones, 10) if self.tones else foe(game)
         self.gone = 0 if seen is not None else self.gone + 1
         if seen is not None:
             self.away = seen
@@ -245,10 +246,11 @@ def haul(hand):
 
 
 # Tones that only they have on them: a bat, a fire mage, an ice mage, and the heart of a fire bolt.
-BAT = ("573d5d", "795e7f")
+BAT = ("574b4e", "644b3a", "795e7f")
 FIRE_MAGE = ("67362b", "472019")
 ICE_MAGE = ("486c6e", "2d4953")
 BOLT = ("ffecba", "f8b872")
+RISEN = ("1f2646",)
 
 
 def nearest(game, tones, least, beyond=0):
@@ -273,7 +275,7 @@ def bats(hand):
     while i < frames(24):
         bat = nearest(game, BAT, 40)
         if bat is None:
-            hand.step()
+            hand.step(("d",) if i % 60 < 30 else ("a",))
             i, before = i + 1, None
             continue
         far = np.hypot(*bat)
@@ -350,6 +352,7 @@ def ice(hand):
 
 
 def risen(hand):
+    hand.tones = RISEN
     hand.come(near=70)
     for _ in range(7):
         if hand.gone > frames(0.6):

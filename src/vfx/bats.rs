@@ -55,8 +55,8 @@ static RUSH: Burst = Burst {
     shapes: &[Shape::Streak, Shape::Dot],
     colors: &[
         Color::srgb_u32(0xAE_A39A),
-        Color::srgb_u32(0x79_5E7F),
-        Color::srgb_u32(0x57_3D5D),
+        Color::srgb_u32(0x8F_857D),
+        Color::srgb_u32(0x57_4B4E),
     ],
     seconds: Interval::new(0.14, 0.26),
     speed: Interval::new(8.0, 30.0),
@@ -69,7 +69,7 @@ static RUSH: Burst = Burst {
 static FUR: Burst = Burst {
     count: 6,
     shapes: &[Shape::Blade, Shape::Dot, Shape::Dot],
-    colors: &[Color::srgb_u32(0x57_3D5D), Color::srgb_u32(0x33_223E)],
+    colors: &[Color::srgb_u32(0x72_6862), Color::srgb_u32(0x57_4B4E)],
     seconds: Interval::new(0.5, 1.1),
     speed: Interval::new(15.0, 70.0),
     spread: 70.0,

@@ -50,7 +50,7 @@ impl Filling {
             Color::srgb_u32(0x20_1A21),
             Color::srgb_u32(0x20_1A21),
         ];
-        const BAT: &[Color] = &[Color::srgb_u32(0x57_3D5D), Color::srgb_u32(0x33_223E)];
+        const BAT: &[Color] = &[Color::srgb_u32(0x6C_000D), Color::srgb_u32(0x32_0006)];
         const EARTH: &[Color] = &[Color::srgb_u32(0x49_3326), Color::srgb_u32(0x2F_1D14)];
         match self {
             Self::Blood => BLOOD,

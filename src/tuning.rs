@@ -639,16 +639,16 @@ pub const BREATH_WEAKENS: f32 = 0.2;
 pub const RISES_APART: f32 = 3.0;
 pub const MOST_RISEN: usize = 2;
 
-/// A Risen without a turn hauls a comrade up who has lain for so many seconds within this distance:
-/// it takes him this long on his knees. The other one stands up at once, at that much of his own
-/// health. So much damage, or one hard blow, throws him off it.
-pub const HAUL_WAITS: f32 = 2.5;
-pub const HAUL_REACH: f32 = 120.0;
+/// Between two blows a Risen hauls a comrade up who has lain for so many seconds within this
+/// distance: it takes him this long on his knees. The other one stands up at once, at that much of
+/// his own health. So much damage, or one hard blow, throws him off it.
+pub const HAUL_WAITS: f32 = 3.0;
+pub const HAUL_REACH: f32 = 150.0;
 pub const HAUL_PULLS: f32 = 1.9;
 pub const HAUL_COSTS: f32 = 20.0;
 pub const HAUL_BREAKS_AT: f32 = 15.0;
 /// Seconds after which he gives up on one he can't get to, and until he may try again.
-pub const HAUL_GIVES_UP: f32 = 2.6;
+pub const HAUL_GIVES_UP: f32 = 3.2;
 pub const HAUL_REST: f32 = 8.0;
 
 /// Fraction of a blow's knockback and stagger the Risen feels.

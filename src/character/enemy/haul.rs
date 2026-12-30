@@ -1,4 +1,4 @@
-//! A Risen hauls his comrades up. While others have their turn he shambles to a body nobody has
+//! A Risen hauls his comrades up. Between two blows he shambles to a body nobody has
 //! tended, kneels over it as the knight does, and pulls it to its feet long before its time.
 //!
 //! ```text
@@ -73,7 +73,8 @@ impl Haul {
     }
 }
 
-/// Sends a Risen without a turn to the nearest body that has lain long enough.
+/// Sends a Risen who isn't striking to the nearest body that has lain long enough. That comes
+/// before his turn, which he gives up.
 pub(super) fn choose_bodies(
     time: Res<Time>,
     mut commands: Commands,
@@ -85,12 +86,7 @@ pub(super) fn choose_bodies(
             Option<&HaulsAgain>,
             InterruptionState,
         ),
-        (
-            Without<Haul>,
-            Without<AttackTurn>,
-            Without<Swing>,
-            Without<Corpse>,
-        ),
+        (Without<Haul>, Without<Swing>, Without<Corpse>),
     >,
     standing: Query<(&EnemyKind, &Health)>,
     hauls: Query<&Haul>,
@@ -124,7 +120,7 @@ pub(super) fn choose_bodies(
         } else {
             (BESIDE, FacingDirection::Left)
         };
-        commands.entity(hauler).insert(Haul {
+        commands.entity(hauler).remove::<AttackTurn>().insert(Haul {
             body,
             place: trunk + Vec2::new(side, 4.0) - Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET),
             facing,
