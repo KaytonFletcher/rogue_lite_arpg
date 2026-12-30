@@ -10,6 +10,7 @@ GFPS=30 python3 tools/playtest/scenes.py SCENE OUT [--look N]
     bats      fights two bats
     mage      walks up to a fire mage and breaks a cast
     risen     fights a Risen, dodging what is too close
+    haul      cuts a warrior down with a Risen near, and lets him haul the body up
 
 `--look` presses L that many times first (what the dead come back with). Frames and marks.json land in
 .playtest/OUT; `swings_cut.py` and `film.py` make clips of them. A few minutes each.
@@ -35,6 +36,7 @@ ARENAS = {
     "mage": ("FireMage", "(22,12)"),
     "ice": ("IceMage", "(22,12)"),
     "risen": ("Risen", "(20,11)"),
+    "haul": ("Warrior", "(19,11) (24,8)Risen"),
 }
 
 
@@ -55,9 +57,6 @@ class Hand:
         self.gone = 0 if seen is not None else self.gone + 1
         if seen is not None:
             self.away = seen
-        else:
-            # The view follows him, so what he walks away from slides the other way.
-            pass
 
     @property
     def far(self):
@@ -195,20 +194,31 @@ def clash(hand):
     for _ in range(frames(25)):
         hand.aim()
         badly, _, which = windup(game.im, np.array([320.0, 180.0]))
-        if badly < 3000 and which and which[1] == 2 and hand.far < 60:
+        if badly < 3000 and which and which[1] == 1 and hand.far < 64:
             tries += 1
             hand.marks[f"meets{tries}"] = game.n
-            for _ in range(frames(0.0)):
+            for _ in range(frames(0.07)):
                 hand.step()
-            for i in range(frames(0.34)):
+            for i in range(frames(0.42)):
                 hand.step(press=i < 3)
-            for i in range(frames(0.7)):
+            for i in range(frames(0.8)):
+                hand.aim()
                 hand.step(press=i < 3)
             if hand.gone > frames(0.5) or tries > 4:
                 break
-        walk = keys(-hand.away) if hand.far < 30 else keys(hand.away) if hand.far > 52 else ()
-        hand.step(walk)
+        way = keys(-hand.away) if hand.far < 30 else keys(hand.away) if hand.far > 58 else ()
+        hand.step(way if hand.gone == 0 else ())
     hand.wait(1.0)
+
+
+def haul(hand):
+    hand.come()
+    hand.cut_down()
+    fallen = hand.away.copy()
+    for _ in range(frames(0.9)):
+        hand.step(keys(-fallen) if np.hypot(*fallen) > 1 else ())
+    hand.marks["waits"] = hand.game.n
+    hand.wait(9)
 
 
 def bats(hand):

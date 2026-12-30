@@ -544,10 +544,13 @@ pub(super) fn on_clash(
     if let Ok(swing) = swings.get(clash.entity) {
         commands.trigger(StopAction { source: swing.item });
     }
+    // A Risen is heavier, and open for less long.
+    let is_heavy = kinds.get(clash.entity) == Ok(&EnemyKind::Risen);
+    let share = if is_heavy { 0.7 } else { 1.0 };
     commands.entity(clash.entity).try_insert(KnockedBack::new(
         clash.direction,
-        CLASH_SHOVE,
-        CLASH_STAGGER,
+        CLASH_SHOVE * share,
+        CLASH_STAGGER * share,
     ));
     if let Ok(mut combo) = combos.get_mut(clash.by) {
         combo.call(GIVEN_BACK, time.elapsed_secs() + CLASH_ANSWER_SECONDS);

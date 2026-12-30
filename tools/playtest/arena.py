@@ -42,8 +42,8 @@ def main():
     start = code.find(b'    hub: (\n        name: "HubTown"')
     end = code.find(b"    dungeons: [", start)
     spawns = ",".join(
-        f"(what:Enemy({args.enemy}),at:MapMin({tile}))"
-        for tile in re.findall(r"\(\d+,\s*\d+\)", args.tiles)
+        f"(what:Enemy({kind or args.enemy}),at:MapMin({tile}))"
+        for tile, kind in re.findall(r"(\(\d+,\s*\d+\))(\w*)", args.tiles)
     )
     recipe = (MOOR if args.moor else MEADOW % spawns).encode()
     if start < 0 or len(recipe) > end - start:

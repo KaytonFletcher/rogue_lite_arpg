@@ -67,6 +67,8 @@ mod wind;
 
 use ::bevy::prelude::*;
 
+use crate::prelude::*;
+
 pub use self::blueprint::MapBlueprint;
 pub use self::build::{MapRequest, NextMap};
 pub use self::footing::{Footing, Ground};
