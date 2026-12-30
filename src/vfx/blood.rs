@@ -150,6 +150,9 @@ impl Wound {
     }
 }
 
+/// How much less blood there is in a bat than in a man.
+const BAT_HAS: f32 = 0.35;
+
 pub(super) fn on_hurt_spray(
     hit: On<DamageDealt>,
     mut particles: ResMut<Particles>,
@@ -162,11 +165,16 @@ pub(super) fn on_hurt_spray(
     let missing = 1.0 - health.fraction().unwrap_or(1.0);
     let wound = Wound::new(missing, hit.damage / health.max_hp);
     let filling = Filling::of(kind);
+    let has = if filling == Filling::Bat {
+        BAT_HAS
+    } else {
+        1.0
+    };
     let throw = |amount: f32, force: f32| Throw {
         at: transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET),
         height: CHEST,
         toward: direction,
-        amount,
+        amount: amount * has,
         force,
     };
     particles.spill(&SPRAY, filling, throw(wound.spray, wound.force));
@@ -191,6 +199,11 @@ pub(super) fn spill_from_the_fallen(
 ) {
     for (corpse, transform, sprite, kind) in &fallen {
         let filling = Filling::of(kind);
+        let has = if filling == Filling::Bat {
+            BAT_HAS
+        } else {
+            1.0
+        };
         let center = transform.translation.xy();
         // It falls away from where it was hit.
         let fall = Vec2::new(if sprite.flip_x { 1.0 } else { -1.0 }, 0.2);
@@ -200,7 +213,7 @@ pub(super) fn spill_from_the_fallen(
                     at: center + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET),
                     height: 14.0,
                     toward: fall,
-                    amount,
+                    amount: amount * has,
                     force: 0.8,
                 };
                 particles.spill(&SPRAY, filling, throw);
@@ -220,7 +233,7 @@ pub(super) fn spill_from_the_fallen(
                 at: trunk,
                 height: 3.0,
                 toward: Vec2::ZERO,
-                amount: 9.0,
+                amount: 9.0 * has,
                 force: 0.7,
             };
             particles.spill(&DROPS, filling, throw);

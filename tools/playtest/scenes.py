@@ -273,30 +273,30 @@ def bats(hand):
     game, before, dives = hand.game, None, 0
     i = 0
     while i < frames(24):
-        bat = nearest(game, BAT, 12)
+        bat = nearest(game, BAT, 12, beyond=27)
         if bat is None:
-            hand.step(("d",) if i % 60 < 30 else ("a",))
+            hand.step()
             i, before = i + 1, None
             continue
         far = np.hypot(*bat)
         game.aim_at(bat / max(far, 1) * 60)
         closing = 0 if before is None else before - far
         before = far
-        if far < 125 and closing > 4 * 30 / FPS:
+        if far < 120 and closing > 7 * 30 / FPS:
             dives += 1
             hand.marks[f"dive{dives}"] = game.n
-            if dives % 2:
-                while far > 52 and closing > 0:
+            if dives % 3:
+                while far > 74 and closing > 0:
                     hand.step()
                     i += 1
-                    bat = nearest(game, BAT, 12)
+                    bat = nearest(game, BAT, 12, beyond=27)
                     closing, far = (0, 0) if bat is None else (far - np.hypot(*bat), np.hypot(*bat))
                 way = keys(bat if bat is not None else np.array([1.0, 0.0]))
                 for k in range(frames(0.36)):
                     hand.step(way, also=[" "] if k < 2 else [])
                 # It flaps on the ground behind him.
                 for k in range(frames(1.0)):
-                    bat = nearest(game, BAT, 12)
+                    bat = nearest(game, BAT, 12, beyond=27)
                     if bat is not None:
                         game.aim_at(bat)
                     hand.step(keys(bat) if bat is not None and np.hypot(*bat) > 34 else (),
@@ -307,7 +307,7 @@ def bats(hand):
             while far > 84 and closing > 0:
                 hand.step()
                 i += 1
-                bat = nearest(game, BAT, 12)
+                bat = nearest(game, BAT, 12, beyond=27)
                 closing, far = (0, 0) if bat is None else (far - np.hypot(*bat), np.hypot(*bat))
             for k in range(frames(0.4)):
                 hand.step(press=k < 2)
