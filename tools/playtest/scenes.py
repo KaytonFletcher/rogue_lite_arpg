@@ -361,9 +361,13 @@ def risen(hand):
             hand.step(walk)
             if health(hand.game.im) < full - 3:
                 break
-        hand.come(near=40, limit=1.2)
-        hand.cut()
-        hand.cut()
+        # It has just struck, and takes a while to lift it again.
+        hand.lunge()
+        for _ in range(3):
+            hand.come(near=40, limit=0.6)
+            hand.cut()
+        for i in range(frames(0.5)):
+            hand.step(keys(-hand.away), also=[" "] if i < 2 else [])
     hand.wait(1.0)
 
 
