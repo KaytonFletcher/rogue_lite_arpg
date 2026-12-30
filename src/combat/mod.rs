@@ -18,15 +18,15 @@ pub mod prelude {
     #[cfg(feature = "dev_tools")]
     pub use super::damage::DevMode;
     pub use super::damage::{
-        AttemptDamage, CombatSide, CreditedAttackOf, Damage, DamageDealt, Defeated,
+        AttemptDamage, CombatSide, CreditedAttackOf, Damage, DamageDealt, Defeated, Evaded,
     };
     pub use super::health::{AttemptHeal, Healed, Health, IFrames, Mana, ManaCost, ManaDrainRate};
     pub use super::hitbox::{HitBox, LifeSteal, hurtbox, hurtbox_at};
     pub use super::impact::HitStop;
     pub use super::poise::Poise;
     pub use super::projectile::{
-        FIREBALL_SPEED, FireProjectiles, Projectile, ProjectileReflection, Projectiles, fireball,
-        fireball_with_speed, icebolt, pull_back_from_walls,
+        FIREBALL_SPEED, FireProjectiles, Projectile, ProjectileReflection, Projectiles, bat_spit,
+        fireball, fireball_with_speed, icebolt, pull_back_from_walls,
     };
     #[cfg(feature = "dev_tools")]
     pub use super::status_effects::StatusOf;
@@ -73,6 +73,7 @@ pub(super) fn plugin(app: &mut App) {
     )
     .add_observer(health::on_attempt_heal)
     .add_observer(damage::on_attempt_damage)
+    .add_observer(damage::on_evaded_slow_down)
     .add_observer(damage::on_damage_dealt_flash)
     .add_observer(poise::on_damage_dealt_knockback)
     .add_observer(swing::on_clash)

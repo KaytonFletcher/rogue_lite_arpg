@@ -12,6 +12,7 @@ use crate::prelude::*;
 pub struct HitBox {
     damage: Damage,
     direction: Vec2,
+    impact: Option<Impact>,
     already_hit: HashSet<Entity>,
 }
 
@@ -21,7 +22,15 @@ impl HitBox {
         Self {
             damage,
             direction,
+            impact: None,
             already_hit: HashSet::default(),
+        }
+    }
+
+    pub fn with_impact(self, impact: Impact) -> Self {
+        Self {
+            impact: Some(impact),
+            ..self
         }
     }
 }
@@ -77,6 +86,7 @@ pub(super) fn damage_hitbox_contacts(
                 source_item: Some(hitbox_entity),
                 attacker,
                 direction: Some(hitbox.direction),
+                impact: hitbox.impact,
                 ..default()
             });
         }

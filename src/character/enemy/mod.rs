@@ -8,6 +8,7 @@ mod risen;
 mod spawn;
 mod warrior;
 
+pub use self::bat::Dive;
 pub(super) use self::pack::AttackTurn;
 pub(super) use self::remains::GivenRest;
 pub use self::remains::{AtRest, Remains, Rising};
@@ -36,6 +37,7 @@ pub(super) fn plugin(app: &mut App) {
                 remains::finish_rising,
                 remains::stir_remains,
                 remains::lie_at_rest,
+                bat::follow_dives,
             )
                 .in_set(SimulationSystems::Upkeep),
         );

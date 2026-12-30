@@ -231,6 +231,10 @@ impl SteerInput<'_> {
         blocked_timer.tick_and_check_limit(self.is_blocked, self.delta_secs, limit)
     }
 
+    pub(super) fn delta_secs(&self) -> f32 {
+        self.delta_secs
+    }
+
     /// Distance covered this frame at `speed_multiplier` times max speed, scaled by the
     /// [`StatMultipliers`] speed.
     pub(super) fn distance_this_frame(&self, speed_multiplier: f32) -> f32 {

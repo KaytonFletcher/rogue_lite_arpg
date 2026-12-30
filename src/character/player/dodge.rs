@@ -41,6 +41,7 @@ const DASH_CURVE: f32 = 1.6;
 pub struct Dodge {
     direction: Vec2,
     elapsed: f32,
+    has_evaded: bool,
 }
 
 impl Dodge {
@@ -48,7 +49,13 @@ impl Dodge {
         Self {
             direction: direction.normalize_or_zero(),
             elapsed: 0.0,
+            has_evaded: false,
         }
+    }
+
+    /// Notes that a blow has missed him, and returns whether it is the first.
+    pub fn slips_past(&mut self) -> bool {
+        !std::mem::replace(&mut self.has_evaded, true)
     }
 
     pub fn direction(&self) -> Vec2 {

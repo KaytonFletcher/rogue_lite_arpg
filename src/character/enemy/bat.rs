@@ -15,6 +15,7 @@ use crate::character::motion::{KeepDistance, MotionKey, MotionSources, Orbit, Sw
 use crate::character::perception::SightRay;
 use crate::interval::Interval;
 use crate::prelude::*;
+use crate::tuning::{BAT_HANGS, BAT_RISES};
 
 const BREATH_KEY: ActionKey = ActionKey::Ability(Ability::Breath);
 const BREATH: Action = Action::Use(BREATH_KEY);
@@ -133,7 +134,7 @@ const BAT_BASELINE_IDLE: Behavior = Behavior::new(
     0.5,
     &[],
 );
-/// Fireball from range, only between swoops.
+/// Spits from range, only between swoops.
 const BAT_BREATH: Behavior = Behavior::new(
     "breath",
     None,
@@ -188,13 +189,16 @@ static BAT_BEHAVIORS: &[Behavior] = &[
     BAT_BITE,
 ];
 
-/// Circles its target, swoops in to bite, and breathes fireballs.
+/// Circles its target, hangs in the air and swoops in to bite, and spits.
 pub(super) static BAT: BrainDefinition = BrainDefinition {
     behaviors: BAT_BEHAVIORS,
 };
 
 const BAT_SIGHT_RANGE: f32 = 280.0;
-const BAT_BREATH_PERIOD: f32 = 1.1;
+const BAT_BREATH_PERIOD: f32 = 1.9;
+/// Seconds it gathers what it spits, and how far away it does so.
+const SPIT_WINDUP_SECONDS: f32 = 0.35;
+const SPIT_REACH: f32 = 270.0;
 /// Seconds either way each wait between a bat's breaths may vary.
 const BAT_BREATH_JITTER: f32 = 0.3;
 const BAT_TURN_RATE: f32 = 6.0;
@@ -213,6 +217,60 @@ const BAT_FEET_POS_OFFSET: f32 = -16.0;
 const BAT_SHADOW_DROP: f32 = 4.0;
 const BAT_BODY_OFFSET: f32 = BAT_FEET_POS_OFFSET + 8.0;
 const BAT_HURTBOX_OFFSET: f32 = BAT_FEET_POS_OFFSET + 12.0;
+
+/// On a bat that swoops, for how long it has: it hangs in the air first ([`BAT_HANGS`]).
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Dive {
+    age: f32,
+}
+
+impl Dive {
+    pub fn is_hanging(&self) -> bool {
+        self.age < BAT_HANGS
+    }
+
+    /// How far it has risen above where it flew, in whole pixels. It drops back as it comes.
+    pub fn rise(&self) -> f32 {
+        let share = if self.is_hanging() {
+            (self.age / BAT_HANGS * 1.6).min(1.0)
+        } else {
+            1.0 - ((self.age - BAT_HANGS) / 0.12).min(1.0)
+        };
+        (BAT_RISES * share).round()
+    }
+}
+
+/// Follows each bat's swoops.
+pub(super) fn follow_dives(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut bats: Query<(
+        Entity,
+        &EnemyKind,
+        Option<&RunningMotion>,
+        Option<&mut Dive>,
+    )>,
+    motions: Query<&MotionKey>,
+) {
+    for (bat, kind, motion, dive) in &mut bats {
+        if *kind != EnemyKind::Bat {
+            continue;
+        }
+        let swoops = motion
+            .and_then(|motion| motions.get(motion.get()).ok())
+            .is_some_and(|key| *key == MotionKey::Swoop);
+        match dive {
+            Some(mut dive) if swoops => dive.age += time.delta_secs(),
+            Some(_) => {
+                commands.entity(bat).try_remove::<Dive>();
+            }
+            None if swoops => {
+                commands.entity(bat).try_insert(Dive::default());
+            }
+            None => {}
+        }
+    }
+}
 
 /// Spawns a weaponless bat on top of the shared enemy `base` scene.
 pub(super) fn spawn_bat(
@@ -278,10 +336,11 @@ fn bat(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scen
             )
             ~Cooldown::new(BITE_COOLDOWN)
             --
-            @breath(CAST_MAX_RANGE)
+            @breath(SPIT_REACH)
             ~Cooldown::new(BAT_BREATH_PERIOD).with_jitter(BAT_BREATH_JITTER)
+            ActionWindup { seconds: SPIT_WINDUP_SECONDS }
             Projectiles [
-                @fireball(sprites, sprite_layouts, 0.0)
+                @bat_spit(sprites, sprite_layouts)
             ]
         ]
     }

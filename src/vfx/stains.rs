@@ -355,7 +355,8 @@ mod tests {
         let mut gone = Vec::new();
         for _ in 0..2 {
             stains.let_go(Vec2::ZERO, 40.0, Goes::Back, 3.0, |place| {
-                gone.push(place.x)
+                let x = place.x;
+                gone.push(x);
             });
         }
         assert_eq!(gone, [5.0, 30.0]);

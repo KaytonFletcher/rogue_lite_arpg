@@ -98,6 +98,33 @@ pub fn fireball_with_speed(
     }
 }
 
+/// What a bat spits: slower than fire and quickly spent.
+pub fn bat_spit(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
+    // Its trail is all there is to see of it.
+    let mut sprite = Sprite::from_atlas_image(
+        sprites.fire_ball.clone(),
+        TextureAtlas {
+            layout: sprite_layouts.fireball.clone(),
+            index: 0,
+        },
+    );
+    sprite.color = Color::NONE;
+    bsn! {
+        template(move |_| Ok(sprite.clone()))
+        ~{Element::Spit}
+        Projectile {
+            damage: Damage::Single(4.0),
+            speed: SPIT_SPEED,
+            spawn_offset: 16.0,
+        }
+        Lifespan::new({SPIT_RANGE / SPIT_SPEED})
+        ~Collider::circle(7.0)
+        Knockback(700.0)
+    }
+}
+const SPIT_SPEED: f32 = 260.0;
+const SPIT_RANGE: f32 = 300.0;
+
 pub fn icebolt(
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
@@ -137,15 +164,31 @@ fn damage_on_projectile_hit(
         &CollidingEntities,
         Entity,
         Option<&CreditedAttackOf>,
+        Option<&Element>,
     )>,
-    hurt_box_query: Query<&HurtBox>,
+    hurt_box_query: Query<(&HurtBox, &ChildOf)>,
+    dodges: Query<&Dodge>,
     reflector_query: Query<&ProjectileReflection>,
 ) {
-    for (projectile, velocity, colliding_entities, projectile_entity, credited_attack_of) in
-        &projectile_query
+    for (
+        projectile,
+        velocity,
+        colliding_entities,
+        projectile_entity,
+        credited_attack_of,
+        element,
+    ) in &projectile_query
     {
+        // It flies on through someone who dodges it.
+        let is_solid = |entity: &&Entity| {
+            hurt_box_query.get(**entity).map_or(true, |(_, child_of)| {
+                !dodges
+                    .get(child_of.parent())
+                    .is_ok_and(Dodge::is_untouchable)
+            })
+        };
         // ignore further collisions after ANY collision with the projectile
-        if let Some(&colliding_entity) = colliding_entities.iter().next() {
+        if let Some(&colliding_entity) = colliding_entities.iter().find(is_solid) {
             // Damage the touched entity if it has a hurtbox.
             if hurt_box_query.contains(colliding_entity) {
                 commands.trigger(AttemptDamage {
@@ -155,6 +198,7 @@ fn damage_on_projectile_hit(
                     attacker: credited_attack_of
                         .map(|credited_attack_of| credited_attack_of.attacker),
                     direction: velocity.try_normalize(),
+                    impact: element.map(|element| element.impact_on_hit()),
                     ..default()
                 });
             }

@@ -16,7 +16,7 @@ pub mod prelude {
     pub use super::action_use::despawn_action_uses;
     pub use super::action_use::{
         ActionFinished, ActionGlow, ActionInUseOf, ActionSourceInUse, ActionTookEffect,
-        ActionUsePartOf, ActionWindup, StopAction, TimedActionProgress,
+        ActionUsePartOf, ActionWindup, CastBroken, Casting, StopAction, TimedActionProgress,
     };
 }
 
@@ -27,5 +27,7 @@ pub(super) fn plugin(app: &mut App) {
     )
     .add_observer(action_use::on_action_started)
     .add_observer(action_use::on_action_windup_started)
+    .add_observer(action_use::on_windup_begin_casting)
+    .add_observer(action_use::on_windup_end_casting)
     .add_observer(action_use::on_stop_action);
 }

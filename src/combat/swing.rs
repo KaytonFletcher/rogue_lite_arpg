@@ -21,6 +21,8 @@ pub enum HitMark {
     /// A small white slash and a few pale sparks.
     #[default]
     Slash,
+    /// Nothing but the flash: teeth and spells show their own.
+    Bare,
     /// No mark: all of the victim goes white, and square bits of light shoot off in the color of
     /// whose blow it was. For weapons whose smears have that color.
     WhiteOut,

@@ -6,7 +6,8 @@
 //! Remains, Rising ─▶ remains.rs ────────────┤
 //! Tending, AtRest ─▶ rest.rs ───────────────┤
 //! steps, dodges, falls ─▶ dust.rs           ├─▶ Particles::throw ─▶ particles.rs ─┐
-//! spells ─▶ spells.rs (trail, impact)       │                                     ├─▶ specks.rs
+//! spells ─▶ spells.rs (making, trail, end) ─┤
+//! bites, dives ─▶ bats.rs ──────────────────┤                                     ├─▶ specks.rs
 //! Emitter on any entity ────────────────────┘                                     │   (sprites)
 //! water, ash, petals, smoke, critters (world/map) ─▶ Specks::draw ────────────────┘
 //! DamageDealt, Healed ─▶ numbers.rs    drops ─▶ toss.rs
@@ -17,6 +18,7 @@
 //!
 //! Nothing here changes what the rules do. Colors come from the 81 of `tools/art/palette.py`.
 
+mod bats;
 mod blood;
 mod blows;
 mod dust;
@@ -51,6 +53,7 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<Particles>()
         .init_resource::<numbers::WaitingNumbers>()
         .init_resource::<remains::Threads>()
+        .init_resource::<bats::Bites>()
         .init_resource::<unreturned::ShownLook>()
         .add_systems(Startup, spells::make_glow)
         .add_systems(
@@ -73,6 +76,9 @@ pub(super) fn plugin(app: &mut App) {
                     unreturned::shed,
                     rest::lift_off,
                     rest::grow_reeds,
+                    bats::show_bites,
+                    bats::trail_dives,
+                    spells::gather,
                 )
                     .chain(),
                 spells::dress_spells,
@@ -112,6 +118,9 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(numbers::on_damage_dealt)
         .add_observer(numbers::on_healed)
         .add_observer(spells::on_cast)
+        .add_observer(spells::on_cast_broken)
+        .add_observer(bats::on_bite)
+        .add_observer(blows::on_evaded)
         .add_observer(spells::on_spell_gone)
         .add_observer(spells::on_healed);
 }

@@ -1,3 +1,4 @@
+use bevy::ecs::entity_disabling::Disabled;
 use bevy::ecs::lifecycle::HookContext;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::world::DeferredWorld;
@@ -28,6 +29,62 @@ pub(super) struct ActionWindupProgress(Timer);
 impl ActionWindupProgress {
     fn new(windup: ActionWindup) -> Self {
         Self(Timer::from_seconds(windup.seconds, TimerMode::Once))
+    }
+}
+
+/// On whoever is making a spell, for as long as its [`ActionWindup`] lasts: what it is made of.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Casting(pub Element);
+
+/// A spell was broken off while `entity` was making it.
+#[derive(EntityEvent, Clone, Copy, Debug)]
+pub struct CastBroken {
+    pub entity: Entity,
+    pub element: Element,
+}
+
+/// Marks everyone who has just begun to make a spell.
+pub(super) fn on_windup_begin_casting(
+    added: On<Add<ActionWindupProgress>>,
+    mut commands: Commands,
+    action_uses: Query<(&ActionInUseOf, &ActionSourceInUseOf)>,
+    sources: Query<&Projectiles>,
+    spells: Query<&Element, Allow<Disabled>>,
+) {
+    let Ok((&ActionInUseOf { holder }, &ActionSourceInUseOf { source })) =
+        action_uses.get(added.entity)
+    else {
+        return;
+    };
+    let element = sources
+        .get(source)
+        .ok()
+        .and_then(|projectiles| spells.iter_many(projectiles.iter()).find_map(Result::ok));
+    if let Some(&element) = element {
+        commands.entity(holder).try_insert(Casting(element));
+    }
+}
+
+/// The spell is made, or it never will be.
+pub(super) fn on_windup_end_casting(
+    removed: On<Remove<ActionWindupProgress>>,
+    mut commands: Commands,
+    action_uses: Query<&ActionInUseOf>,
+    casters: Query<&Casting>,
+    holders: Query<InterruptionState>,
+) {
+    let Ok(&ActionInUseOf { holder }) = action_uses.get(removed.entity) else {
+        return;
+    };
+    let Ok(&Casting(element)) = casters.get(holder) else {
+        return;
+    };
+    commands.entity(holder).try_remove::<Casting>();
+    if is_holder_gone_or_interrupted(&holders, holder) {
+        commands.trigger(CastBroken {
+            entity: holder,
+            element,
+        });
     }
 }
 

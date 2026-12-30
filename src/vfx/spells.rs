@@ -8,6 +8,7 @@ use super::particles::{Burst, Emitter, Particles, about};
 use super::specks::Shape;
 use crate::interval::Interval;
 use crate::prelude::*;
+use crate::tuning::{FIRE_BOLT, ICE_BOLT, SPIT};
 
 /// What a projectile is made of. It decides everything about how the spell looks but the
 /// projectile's own picture.
@@ -16,6 +17,8 @@ pub enum Element {
     #[default]
     Fire,
     Frost,
+    /// Of a bat.
+    Spit,
 }
 
 const FIRE: &[Color] = &[
@@ -32,6 +35,34 @@ const ICE: &[Color] = &[
     Color::srgb_u32(0x69_908D),
 ];
 
+const BILE: &[Color] = &[
+    Color::srgb_u32(0x79_5E7F),
+    Color::srgb_u32(0x57_3D5D),
+    Color::srgb_u32(0x33_223E),
+];
+
+/// Thick enough at its head to be all there is to see of it.
+static SPIT_TRAIL: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Puff2, Shape::Puff3, Shape::Clod, Shape::Dot],
+    colors: BILE,
+    seconds: Interval::new(0.1, 0.24),
+    speed: Interval::new(0.0, 8.0),
+    rise: Interval::new(-6.0, 6.0),
+    scatter: 1.5,
+    gravity: 60.0,
+    ..Burst::NONE
+};
+static SPLASH: Burst = Burst {
+    count: 9,
+    shapes: &[Shape::Clod, Shape::Clod, Shape::Dot],
+    colors: BILE,
+    seconds: Interval::new(0.3, 0.6),
+    speed: Interval::new(20.0, 85.0),
+    rise: Interval::new(10.0, 70.0),
+    gravity: 320.0,
+    ..Burst::NONE
+};
 static EMBER_TRAIL: Burst = Burst {
     count: 1,
     shapes: &[Shape::Flame3, Shape::Clod, Shape::Dot, Shape::Dot],
@@ -125,6 +156,51 @@ static ICE_SHARDS: Burst = Burst {
     bounce: 0.4,
     ..Burst::NONE
 };
+/// Drawn in from all around while a spell is made.
+static GATHERED_FIRE: Burst = Burst {
+    count: 1,
+    shapes: &[Shape::Dot, Shape::Clod, Shape::Flame3],
+    colors: &[
+        Color::srgb_u32(0xB9_4324),
+        Color::srgb_u32(0xE3_7845),
+        Color::srgb_u32(0xF8_B872),
+    ],
+    seconds: Interval::new(0.2, 0.26),
+    speed: Interval::new(-92.0, -72.0),
+    rise: Interval::new(-8.0, 8.0),
+    start: 21.0,
+    ..Burst::NONE
+};
+static GATHERED_FROST: Burst = Burst {
+    shapes: &[Shape::Dot, Shape::Dot, Shape::Glint2],
+    colors: &[
+        Color::srgb_u32(0x69_908D),
+        Color::srgb_u32(0x8F_B5AC),
+        Color::srgb_u32(0xDF_E5EB),
+    ],
+    ..GATHERED_FIRE
+};
+static GATHERED_BILE: Burst = Burst {
+    shapes: &[Shape::Dot, Shape::Clod],
+    colors: &[Color::srgb_u32(0x57_3D5D), Color::srgb_u32(0x79_5E7F)],
+    start: 12.0,
+    speed: Interval::new(-55.0, -42.0),
+    ..GATHERED_FIRE
+};
+static DROPPED_EMBERS: Burst = Burst {
+    count: 7,
+    shapes: &[Shape::Clod, Shape::Dot],
+    colors: FIRE,
+    seconds: Interval::new(0.5, 1.1),
+    speed: Interval::new(5.0, 40.0),
+    rise: Interval::new(-10.0, 30.0),
+    gravity: 300.0,
+    bounce: 0.35,
+    ..Burst::NONE
+};
+/// Seconds between two bits that are drawn in.
+const GATHERS_EVERY: f32 = 0.02;
+
 /// Leaves the staff with the spell.
 static CAST_FIRE: Burst = Burst {
     count: 6,
@@ -224,8 +300,9 @@ const FLIGHT: f32 = 18.0;
 impl Element {
     fn trail(self) -> Emitter {
         match self {
-            Self::Fire => Emitter::new(&EMBER_TRAIL, 0.011, FLIGHT),
+            Self::Fire => Emitter::new(&EMBER_TRAIL, 0.018, FLIGHT),
             Self::Frost => Emitter::new(&FROST_TRAIL, 0.02, FLIGHT),
+            Self::Spit => Emitter::new(&SPIT_TRAIL, 0.02, FLIGHT),
         }
     }
 
@@ -233,15 +310,18 @@ impl Element {
         match self {
             Self::Fire => &CAST_FIRE,
             Self::Frost => &CAST_FROST,
+            Self::Spit => &SPLASH,
         }
     }
 
     fn impact(self) -> &'static [&'static Burst] {
         const BLAZE: &[&Burst] = &[&SOOT, &FIRE_IMPACT, &FIRE_SPARKS];
         const SHATTER: &[&Burst] = &[&FROST_IMPACT, &ICE_SHARDS];
+        const SPLASHES: &[&Burst] = &[&SPLASH];
         match self {
             Self::Fire => BLAZE,
             Self::Frost => SHATTER,
+            Self::Spit => SPLASHES,
         }
     }
 
@@ -249,6 +329,37 @@ impl Element {
         match self {
             Self::Fire => Color::srgb_u32(0xE3_7845),
             Self::Frost => Color::srgb_u32(0x8F_B5AC),
+            Self::Spit => Color::srgb_u32(0x57_3D5D),
+        }
+    }
+
+    /// The weight of it on whoever it hits.
+    pub fn impact_on_hit(self) -> Impact {
+        match self {
+            Self::Fire => FIRE_BOLT,
+            Self::Frost => ICE_BOLT,
+            Self::Spit => SPIT,
+        }
+    }
+
+    /// What is drawn in to where a spell is made.
+    fn gathers(self) -> &'static Burst {
+        match self {
+            Self::Fire => &GATHERED_FIRE,
+            Self::Frost => &GATHERED_FROST,
+            Self::Spit => &GATHERED_BILE,
+        }
+    }
+
+    /// What is left of one that is broken off.
+    fn fizzles(self) -> &'static [&'static Burst] {
+        const COUGH: &[&Burst] = &[&SOOT, &DROPPED_EMBERS];
+        const DROPPED: &[&Burst] = &[&ICE_SHARDS];
+        const SPILLED: &[&Burst] = &[&SPLASH];
+        match self {
+            Self::Fire => COUGH,
+            Self::Frost => DROPPED,
+            Self::Spit => SPILLED,
         }
     }
 }
@@ -303,6 +414,40 @@ pub(super) fn dress_spells(
 /// this high.
 const CAST_REACH: f32 = 14.0;
 const CAST_HEIGHT: f32 = 8.0;
+
+/// Draws in what a spell is made of for as long as it takes.
+pub(super) fn gather(
+    time: Res<Time>,
+    mut particles: ResMut<Particles>,
+    casters: Query<(&Transform, &Vision, &Casting)>,
+) {
+    for (transform, vision, casting) in &casters {
+        if rand::random::<f32>() < time.delta_secs() / GATHERS_EVERY {
+            let hand = hand_of(transform, vision.aim_direction);
+            particles.throw(casting.0.gathers(), hand, FLIGHT, Vec2::ZERO);
+        }
+    }
+}
+
+/// Where a spell is made and leaves from, on the ground under it.
+fn hand_of(caster: &Transform, aim: Vec2) -> Vec2 {
+    let ahead = aim.normalize_or_zero() * CAST_REACH;
+    caster.translation.xy() + ahead + Vec2::new(0.0, CAST_HEIGHT - FLIGHT)
+}
+
+/// One that is broken off goes out in his hand.
+pub(super) fn on_cast_broken(
+    broken: On<CastBroken>,
+    mut particles: ResMut<Particles>,
+    casters: Query<(&Transform, &Vision)>,
+) {
+    if let Ok((transform, vision)) = casters.get(broken.entity) {
+        let hand = hand_of(transform, vision.aim_direction);
+        for burst in broken.element.fizzles() {
+            particles.throw(burst, hand, FLIGHT, Vec2::ZERO);
+        }
+    }
+}
 
 /// Sparks at the staff or mouth a spell leaves from.
 pub(super) fn on_cast(

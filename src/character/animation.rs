@@ -290,6 +290,9 @@ const RISEN_SMEARS: usize = 10;
 const BLOWS_ACROSS: usize = 4;
 const SMEAR_COLUMNS: usize = 6;
 const SMEARS_BEFORE: usize = 2;
+/// Columns of the bat's sheet.
+const WINGS_UP: usize = 3;
+const WINGS_BACK: usize = 1;
 /// Most frames of any blow.
 const MOST_BLOW_FRAMES: usize = 10;
 
@@ -642,7 +645,7 @@ fn play_animations(
         &Kinematics,
         &StatMultipliers,
         Option<&Swing>,
-        (Option<&Dodge>, Option<&Tending>),
+        (Option<&Dodge>, Option<&Tending>, Option<&Dive>),
         Option<&Corpse>,
         &mut FrameCursor,
         &mut Sprite,
@@ -657,7 +660,7 @@ fn play_animations(
         kinematics,
         stat_multipliers,
         swing,
-        (dodge, tending),
+        (dodge, tending, dive),
         corpse,
         mut cursor,
         mut sprite,
@@ -687,6 +690,17 @@ fn play_animations(
             && let Some(tending) = tending
         {
             cursor.frame = tending.frame().min(clip.frame_count - 1);
+        } else if stat_multipliers.is_stunned() && corpse.is_none() {
+            // Frozen stiff in the middle of whatever it was.
+        } else if let Some(dive) = dive.filter(|_| corpse.is_none()) {
+            // Wings up while it hangs there, and folded back as it comes.
+            cursor.frame = if dive.is_hanging() {
+                WINGS_UP
+            } else {
+                WINGS_BACK
+            };
+            cursor.frame = cursor.frame.min(clip.frame_count - 1);
+            sprite_offset.y += dive.rise();
         } else {
             let speed = kinematics.velocity(stat_multipliers.speed).length();
             cursor.advance(

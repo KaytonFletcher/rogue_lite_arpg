@@ -88,6 +88,40 @@ const CHOP_REACH: f32 = 38.0;
 /// How far it throws the camera along, in art pixels.
 const CHOP_KICK: f32 = 2.0;
 
+/// Off the cloak of someone a blow has just missed.
+static TORN_CLOAK: Burst = Burst {
+    count: 9,
+    shapes: &[Shape::Blade, Shape::Clod, Shape::Dot],
+    seconds: Interval::new(0.6, 1.3),
+    speed: Interval::new(15.0, 90.0),
+    spread: 60.0,
+    drag: 3.0,
+    ..BROWN_THREADS
+};
+/// The air the blade cut instead of him.
+static MISSED: Burst = Burst {
+    count: 14,
+    shapes: &[Shape::Streak, Shape::Dot],
+    colors: RIVER_LIGHT,
+    seconds: Interval::new(0.12, 0.26),
+    speed: Interval::new(130.0, 190.0),
+    start: 9.0,
+    drag: 7.0,
+    ..Burst::NONE
+};
+
+pub(super) fn on_evaded(
+    evaded: On<Evaded>,
+    mut particles: ResMut<Particles>,
+    dodgers: Query<(&Transform, &Dodge)>,
+) {
+    if let Ok((transform, dodge)) = dodgers.get(evaded.entity) {
+        let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+        particles.throw(&TORN_CLOAK, feet, CHEST, -dodge.direction());
+        particles.throw(&MISSED, feet, CHEST, Vec2::ZERO);
+    }
+}
+
 /// Blades that stopped each other: a ring of light, sparks to all sides, and a glint that hangs
 /// there.
 static CLASH_RING: Burst = Burst {
@@ -188,6 +222,7 @@ pub(super) fn on_blow_landed(
     let bite = feet - direction * BITE_DEPTH - Vec2::new(0.0, IN_FRONT);
     let height = CHEST + IN_FRONT;
     match impact.mark {
+        HitMark::Bare => {}
         HitMark::Slash => particles.throw(&SPARKS, bite, height, direction),
         HitMark::WhiteOut => {
             let attacker = hit.attacker.and_then(|by| attackers.get(by).ok());

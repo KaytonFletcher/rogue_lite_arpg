@@ -219,6 +219,7 @@ fn show_wounds(
             Option<&Swing>,
             Option<&Rising>,
             Option<&AtRest>,
+            &StatMultipliers,
         ),
         &Sprite,
     )>,
@@ -270,7 +271,7 @@ fn show_wounds(
         {
             next.look.cuts = cuts_on(places, atlas.index, wounds.seed);
         }
-        let (remains, swing, rising, at_rest) = doing;
+        let (remains, swing, rising, at_rest, multipliers) = doing;
         let condition = Condition {
             kind,
             corpse,
@@ -291,6 +292,9 @@ fn show_wounds(
             let moss = Moss::after(at_rest.age);
             next.look.soak = Vec4::new(moss.height, 1.0, wounds.seed, 0.0);
             next.look.soak_tones = Moss::TONES.map(tone);
+        } else if let Some((height, tones)) = taken_by(kind, corpse, multipliers) {
+            next.look.soak = Vec4::new(height, 1.0, wounds.seed, 0.0);
+            next.look.soak_tones = tones.map(tone);
         }
         // The shader needs to know that it lies.
         if let Some(trunk) = trunk {
@@ -333,6 +337,33 @@ impl Look {
             light,
             ..default()
         }
+    }
+}
+
+const ICE: [u32; 4] = [0x48_6C6E, 0x8F_B5AC, 0xB8_DACD, 0xDF_E5EB];
+const CHAR: [u32; 4] = [0x20_1A21, 0x3B_3237, 0x57_4B4E, 0xE3_7845];
+/// How high ice stands on someone frozen, and all of a body, in pixels.
+const FROZEN_TO: f32 = 26.0;
+const ALL_OVER: f32 = 70.0;
+/// Seconds in which a mage's own fire, or his own frost, takes him once he is dead.
+const TAKES_HIM: f32 = 0.6;
+
+/// How high ice or fire has climbed on a body, and its tones: on the frozen, and on a mage who
+/// falls to what he made.
+fn taken_by(
+    kind: Option<&EnemyKind>,
+    corpse: Option<&Corpse>,
+    multipliers: &StatMultipliers,
+) -> Option<(f32, [u32; 4])> {
+    let Some(corpse) = corpse else {
+        return multipliers.is_stunned().then_some((FROZEN_TO, ICE));
+    };
+    let share = (corpse.age() / TAKES_HIM).min(1.0);
+    let height = (share * ALL_OVER).round();
+    match kind {
+        Some(EnemyKind::FireMage) => Some((height, CHAR)),
+        Some(EnemyKind::IceMage) => Some((height, ICE)),
+        _ => None,
     }
 }
 

@@ -6,6 +6,7 @@ use super::{
     BlockedTimer, CircleDirection, DecayingSpeedBoost, FiniteMotion, MotionKey, MotionProgress,
     MotionStep, RunningMotionOf, SteerInput, Steering,
 };
+use crate::tuning::BAT_HANGS;
 
 const SWOOP_EXTRA_SPEED: f32 = 1.0;
 const SWOOP_EXIT_TURN: f32 = 2.0 * std::f32::consts::FRAC_PI_3;
@@ -17,8 +18,8 @@ const SWOOP_RECOVERY_TIME: f32 = 0.4;
 /// Seconds a swoop may stay blocked before it ends early.
 const SWOOP_BLOCKED_SECONDS: f32 = 0.2;
 
-/// A committed curved move through the target and back out. It ends early when blocked or
-/// interrupted, and leaves a [`DecayingSpeedBoost`] when it ends.
+/// A committed curved move through the target and back out, after a moment of hanging in the air.
+/// It ends early when blocked or interrupted, and leaves a [`DecayingSpeedBoost`] when it ends.
 #[derive(Component, Clone, Copy, Debug)]
 #[require(FiniteMotion, MotionKey::Swoop)]
 pub struct Swoop {
@@ -40,6 +41,8 @@ impl Default for Swoop {
 #[derive(Component, Clone, Copy, Debug, Default)]
 #[component(on_remove = leave_swoop_speed_boost)]
 pub(super) struct SwoopProgress {
+    /// Seconds it has hung there.
+    hung: f32,
     path: Option<SwoopPath>,
     blocked_timer: BlockedTimer,
 }
@@ -52,6 +55,10 @@ impl MotionProgress for SwoopProgress {
         let Some(target) = input.target else {
             return MotionStep::Finished;
         };
+        if self.hung < BAT_HANGS {
+            self.hung += input.delta_secs();
+            return MotionStep::Steer(Steering::HALT);
+        }
         let speed_multiplier = 1.0 + swoop.extra_speed;
         let steer = |direction| MotionStep::Steer(Steering::boosted(direction, speed_multiplier));
 

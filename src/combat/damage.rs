@@ -6,6 +6,7 @@ use super::hitbox::HurtBox;
 use super::status_effects::{ApplyEffects, Effects};
 use crate::interval::Interval;
 use crate::prelude::*;
+use crate::tuning::EVADED_HIT_STOP;
 
 /// Which side of combat a character fights on, required by every character marker.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,7 +123,7 @@ pub struct AttemptDamage {
     pub attacker: Option<Entity>,
     /// Damage direction, ex. velocity direction of projectile or character position for melee.
     pub direction: Option<Vec2>,
-    /// The weight of a blade's blow; none for anything else.
+    /// The weight of a blow; none for what only burns or drains.
     pub impact: Option<Impact>,
 }
 
@@ -152,7 +153,7 @@ pub struct DamageDealt {
     pub attacker: Option<Entity>,
     /// Damage direction, ex. velocity direction of projectile or character position for melee.
     pub direction: Option<Vec2>,
-    /// The weight of a blade's blow; none for anything else.
+    /// The weight of a blow; none for what only burns or drains.
     pub impact: Option<Impact>,
 }
 
@@ -161,11 +162,22 @@ pub struct Defeated {
     pub entity: Entity,
 }
 
+/// A dodge made a blow miss, the first of that dodge.
+#[derive(EntityEvent, Clone, Copy, Debug)]
+pub struct Evaded {
+    pub entity: Entity,
+}
+
+pub(super) fn on_evaded_slow_down(_: On<Evaded>, mut hit_stop: ResMut<HitStop>) {
+    hit_stop.request(EVADED_HIT_STOP);
+    hit_stop.slow_down_after();
+}
+
 pub(super) fn on_attempt_damage(
     attempt_damage: On<AttemptDamage>,
     mut commands: Commands,
     hurt_box_query: Query<&ChildOf, With<HurtBox>>,
-    mut damaged_query: Query<(&mut Health, Option<&mut IFrames>, Option<&Dodge>)>,
+    mut damaged_query: Query<(&mut Health, Option<&mut IFrames>, Option<&mut Dodge>)>,
     source_query: Query<&Effects>,
     #[cfg(feature = "dev_tools")] dev_modes: Query<&DevMode>,
 ) {
@@ -187,7 +199,15 @@ pub(super) fn on_attempt_damage(
     }
 
     if let Ok((mut health, has_iframes, dodge)) = damaged_query.get_mut(damaged_entity) {
-        if dodge.is_some_and(Dodge::is_untouchable) && !attempt_damage.ignore_invulnerable {
+        if let Some(mut dodge) = dodge
+            && dodge.is_untouchable()
+            && !attempt_damage.ignore_invulnerable
+        {
+            if dodge.slips_past() {
+                commands.trigger(Evaded {
+                    entity: damaged_entity,
+                });
+            }
             return;
         }
 
@@ -248,7 +268,7 @@ pub(super) fn on_damage_dealt_flash(
 ) {
     let (color, seconds) = match damage_dealt.impact.unwrap_or_default().mark {
         HitMark::WhiteOut => (WHITE_OUT_COLOR, WHITE_OUT_SECONDS),
-        HitMark::Slash => (DAMAGE_FLASH_COLOR, DAMAGE_FLASH_SECONDS),
+        HitMark::Slash | HitMark::Bare => (DAMAGE_FLASH_COLOR, DAMAGE_FLASH_SECONDS),
     };
     if let Ok(mut sprite) = sprite_query.get_mut(damage_dealt.entity) {
         commands

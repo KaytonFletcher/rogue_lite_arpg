@@ -3,6 +3,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::prelude::*;
+use crate::tuning::BITE;
 
 /// An innate move a character can use, carried out by a capability component of the same name,
 /// such as [`Bite`], on one of its [`Abilities`].
@@ -131,7 +132,7 @@ fn on_bite_took_effect(
     let mouth_offset = Vec2::Y * bite.mouth_height + direction * (reach - bite.hitbox_radius);
     let damage = Damage::Single(bite.damage * stat_multipliers.damage);
     let mut hitbox = commands.spawn((
-        HitBox::new(damage, direction),
+        HitBox::new(damage, direction).with_impact(BITE),
         CreditedAttackOf { attacker: holder },
         Collider::circle(bite.hitbox_radius),
         side.hitbox_layers(),

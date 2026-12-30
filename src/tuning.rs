@@ -658,3 +658,43 @@ pub const CAMP_LEASH: f32 = 420.0;
 /// How far a ground enemy sees. The view reaches 320 to the sides and 180 up and down, so nothing
 /// starts a fight from off screen sideways.
 pub const ENEMY_SIGHT_RANGE: f32 = 240.0;
+
+// What isn't a blade also has weight.
+/// A bat's teeth, a ball of fire, a bolt of ice, and what a bat spits.
+pub const BITE: Impact = Impact {
+    knockback: 9.0,
+    stagger: 0.1,
+    hit_stop: 0.06,
+    shake: 2.0,
+    is_heavy: false,
+    breaks: false,
+    mark: HitMark::Bare,
+};
+pub const FIRE_BOLT: Impact = Impact {
+    knockback: 13.0,
+    stagger: 0.12,
+    hit_stop: 0.045,
+    ..BITE
+};
+pub const ICE_BOLT: Impact = Impact {
+    knockback: 17.0,
+    stagger: 0.15,
+    hit_stop: 0.1,
+    shake: 3.0,
+    ..BITE
+};
+pub const SPIT: Impact = Impact {
+    knockback: 7.0,
+    hit_stop: 0.03,
+    shake: 1.5,
+    ..BITE
+};
+
+/// Seconds a bat hangs in the air, wings up, before it dives: the time to see it and step aside.
+pub const BAT_HANGS: f32 = 0.3;
+/// How far it rises meanwhile.
+pub const BAT_RISES: f32 = 7.0;
+
+/// The first blow that a dodge makes miss stands still for so many real seconds, and time runs slow
+/// for a moment after.
+pub const EVADED_HIT_STOP: f32 = 0.05;
