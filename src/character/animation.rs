@@ -692,7 +692,7 @@ fn play_animations(
             cursor.frame = tending.frame().min(clip.frame_count - 1);
         } else if stat_multipliers.is_stunned() && corpse.is_none() {
             // Frozen stiff in the middle of whatever it was.
-        } else if let Some(dive) = dive.filter(|_| corpse.is_none()) {
+        } else if let Some(dive) = dive.copied().filter(|_| corpse.is_none()) {
             // Wings up while it hangs there, and folded back as it comes.
             cursor.frame = if dive.is_hanging() {
                 WINGS_UP

@@ -56,8 +56,8 @@ struct Stain {
     /// Half its length and width.
     reach: Vec2,
     turn: f32,
-    /// When it began to go back where it came from; never, if zero. Negative for one that goes into
-    /// the ground, which is slower.
+    /// When it began to go back where it came from, never if that is zero. Negative if it goes
+    /// into the ground, which takes longer.
     goes_at: f32,
 }
 

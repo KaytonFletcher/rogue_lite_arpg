@@ -99,7 +99,7 @@ pub(super) fn on_bite(
     let is_bitten = hit
         .impact
         .is_some_and(|impact| impact == crate::tuning::BITE);
-    let Some(biter) = hit.attacker.filter(|_| is_bitten) else {
+    let Some(drinker) = hit.attacker.filter(|_| is_bitten) else {
         return;
     };
     let place = below + Vec2::new(0.0, CHEST + 4.0);
@@ -107,7 +107,7 @@ pub(super) fn on_bite(
     for nth in 0..DROPS {
         bites.sips.push(Sip {
             from: place,
-            drinker: biter,
+            drinker,
             age: -0.035 * nth as f32,
             aside: rand::random_range(-10.0..10.0),
         });

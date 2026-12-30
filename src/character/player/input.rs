@@ -5,9 +5,9 @@ use bevy_enhanced_input::prelude::*;
 use super::dodge::DodgeInput;
 use super::interact::PlayerInteractionInput;
 use super::tending::Tending;
-use crate::prelude::*;
-// The input crate has a combo of its own.
+// Named, since the input crate has a combo of its own.
 use crate::combat::prelude::Combo;
+use crate::prelude::*;
 use crate::tuning::{ATTACK_BUFFER_SECONDS, LONGEST_HOLD, RISING, SCYTHE, THRUST, THRUST_WITHIN};
 
 pub(super) fn plugin(app: &mut App) {

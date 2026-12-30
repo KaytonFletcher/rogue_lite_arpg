@@ -225,12 +225,12 @@ pub struct Dive {
 }
 
 impl Dive {
-    pub fn is_hanging(&self) -> bool {
+    pub fn is_hanging(self) -> bool {
         self.age < BAT_HANGS
     }
 
     /// How far it has risen above where it flew, in whole pixels. It drops back as it comes.
-    pub fn rise(&self) -> f32 {
+    pub fn rise(self) -> f32 {
         let share = if self.is_hanging() {
             (self.age / BAT_HANGS * 1.6).min(1.0)
         } else {

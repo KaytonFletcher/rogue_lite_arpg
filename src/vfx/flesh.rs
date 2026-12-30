@@ -292,7 +292,7 @@ fn show_wounds(
             let moss = Moss::after(at_rest.age);
             next.look.soak = Vec4::new(moss.height, 1.0, wounds.seed, 0.0);
             next.look.soak_tones = Moss::TONES.map(tone);
-        } else if let Some((height, tones)) = taken_by(kind, corpse, multipliers) {
+        } else if let Some((height, tones)) = taken_by(kind, corpse, *multipliers) {
             next.look.soak = Vec4::new(height, 1.0, wounds.seed, 0.0);
             next.look.soak_tones = tones.map(tone);
         }
@@ -353,7 +353,7 @@ const TAKES_HIM: f32 = 0.6;
 fn taken_by(
     kind: Option<&EnemyKind>,
     corpse: Option<&Corpse>,
-    multipliers: &StatMultipliers,
+    multipliers: StatMultipliers,
 ) -> Option<(f32, [u32; 4])> {
     let Some(corpse) = corpse else {
         return multipliers.is_stunned().then_some((FROZEN_TO, ICE));
