@@ -123,7 +123,7 @@ const BAT_SWOOP: Behavior = Behavior::new(
     10.0,
     &[IN_SWOOP_REACH],
 )
-.with_start_chance(0.35, SWOOP_COOLDOWN);
+.with_start_chance(0.6, SWOOP_COOLDOWN);
 
 /// Doing nothing on the action slot: the bar a breath must clear to fire.
 const BAT_BASELINE_IDLE: Behavior = Behavior::new(
@@ -195,7 +195,8 @@ pub(super) static BAT: BrainDefinition = BrainDefinition {
 };
 
 const BAT_SIGHT_RANGE: f32 = 280.0;
-const BAT_BREATH_PERIOD: f32 = 1.9;
+/// Its dives are what can be answered, so it spits less often than it dives.
+const BAT_BREATH_PERIOD: f32 = 3.0;
 /// Seconds it gathers what it spits, and how far away it does so.
 const SPIT_WINDUP_SECONDS: f32 = 0.35;
 const SPIT_REACH: f32 = 270.0;

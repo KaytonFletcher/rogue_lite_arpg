@@ -7,7 +7,7 @@ GFPS=30 python3 tools/playtest/scenes.py SCENE OUT [--look N]
     moves     thrust out of a dodge, the scythe, and the row of three, in the air and on a warrior
     knees     tends one warrior while another comes, and comes up swinging
     clash     waits for a warrior's chop and swings into it, then gives it back
-    bats      fights two bats: slips past one dive, cuts into the next
+    bats      fights a bat: slips past one dive, cuts into the next
     mage      cuts the spells of a fire mage in two, then goes for him; ice the same with frost
     risen     fights a Risen, dodging what is too close
     haul      cuts a warrior down with a Risen near, and lets him haul the body up
@@ -33,7 +33,7 @@ ARENAS = {
     "moves": ("Warrior", "(22,11)"),
     "knees": ("Warrior", "(19,11) (24,13)"),
     "clash": ("Warrior", "(19,11)"),
-    "bats": ("Bat", "(19,9) (12,13)"),
+    "bats": ("Bat", "(19,9)"),
     "mage": ("FireMage", "(22,12)"),
     "ice": ("IceMage", "(22,12)"),
     "risen": ("Risen", "(20,11)"),
@@ -273,7 +273,7 @@ def bats(hand):
     game, before, dives = hand.game, None, 0
     i = 0
     while i < frames(24):
-        bat = nearest(game, BAT, 40)
+        bat = nearest(game, BAT, 12)
         if bat is None:
             hand.step(("d",) if i % 60 < 30 else ("a",))
             i, before = i + 1, None
@@ -282,21 +282,21 @@ def bats(hand):
         game.aim_at(bat / max(far, 1) * 60)
         closing = 0 if before is None else before - far
         before = far
-        if far < 100 and closing > 5 * 30 / FPS:
+        if far < 125 and closing > 4 * 30 / FPS:
             dives += 1
             hand.marks[f"dive{dives}"] = game.n
             if dives % 2:
                 while far > 52 and closing > 0:
                     hand.step()
                     i += 1
-                    bat = nearest(game, BAT, 40)
+                    bat = nearest(game, BAT, 12)
                     closing, far = (0, 0) if bat is None else (far - np.hypot(*bat), np.hypot(*bat))
                 way = keys(bat if bat is not None else np.array([1.0, 0.0]))
                 for k in range(frames(0.36)):
                     hand.step(way, also=[" "] if k < 2 else [])
                 # It flaps on the ground behind him.
                 for k in range(frames(1.0)):
-                    bat = nearest(game, BAT, 40)
+                    bat = nearest(game, BAT, 12)
                     if bat is not None:
                         game.aim_at(bat)
                     hand.step(keys(bat) if bat is not None and np.hypot(*bat) > 34 else (),
@@ -304,6 +304,11 @@ def bats(hand):
                 i += frames(1.4)
                 before = None
                 continue
+            while far > 84 and closing > 0:
+                hand.step()
+                i += 1
+                bat = nearest(game, BAT, 12)
+                closing, far = (0, 0) if bat is None else (far - np.hypot(*bat), np.hypot(*bat))
             for k in range(frames(0.4)):
                 hand.step(press=k < 2)
             i += frames(0.4)
