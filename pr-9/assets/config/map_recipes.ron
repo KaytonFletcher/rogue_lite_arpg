@@ -370,7 +370,6 @@ RecipeFile(
                 (Enemy(Warrior), (38, 12)),
                 // The camp around the brazier, and the mage who keeps it lit.
                 (Enemy(Warrior), (47, 7)),
-                (Enemy(Warrior), (46, 11)),
                 (Enemy(Warrior), (49, 12)),
                 (Enemy(FireMage), (51, 9)),
                 // The battlefield, where two of the bodies are up again and bats feed on the rest.
