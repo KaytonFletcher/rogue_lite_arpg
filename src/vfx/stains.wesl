@@ -110,7 +110,10 @@ fn withered(mark: Mark, pixel: vec2<f32>, age: f32) -> vec4<f32> {
     if depth > 1.0 || clump * 0.72 + blade * 0.28 > 1.16 - depth * 0.95 {
         discard;
     }
-    return tones[(mark.filling * 3) * 4 + min(i32(blade * 3.4), 3)];
+    // Yellow where it is dying, black where it is dead.
+    let is_dead = depth + (clump - 0.5) * 0.5 < 0.52;
+    let tone = select(select(2, 3, blade > 0.72), select(0, 1, blade > 0.4), is_dead);
+    return tones[(mark.filling * 3) * 4 + tone];
 }
 
 // A line cut into the ground: dark, with a lip of thrown up earth on its lower side.

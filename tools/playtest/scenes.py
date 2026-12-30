@@ -7,8 +7,8 @@ GFPS=30 python3 tools/playtest/scenes.py SCENE OUT [--look N]
     moves     thrust out of a dodge, the scythe, and the row of three, in the air and on a warrior
     knees     tends one warrior while another comes, and comes up swinging
     clash     waits for a warrior's chop and swings into it, then gives it back
-    bats      fights two bats
-    mage      walks up to a fire mage and breaks a cast
+    bats      fights two bats: slips past one dive, cuts into the next
+    mage      cuts the spells of a fire mage in two, then goes for him; ice the same with frost
     risen     fights a Risen, dodging what is too close
     haul      cuts a warrior down with a Risen near, and lets him haul the body up
 
@@ -20,10 +20,11 @@ import argparse
 import subprocess
 import sys
 
+import cv2
 import numpy as np
 
 from bot import keys, windup
-from game import REPO, health
+from game import FPS, REPO, health
 from swings import begin, finish, foe, frames
 
 ARENAS = {
@@ -87,6 +88,15 @@ class Hand:
         for i in range(frames(0.3)):
             self.step(keys(way), also=[" "] if i < 2 else [])
 
+    def lunge(self):
+        """A dodge toward him and the thrust out of it."""
+        self.aim()
+        way = keys(self.away)
+        for i in range(frames(0.75)):
+            self.aim()
+            self.step(way if i < frames(0.12) or i > frames(0.5) else (),
+                      press=frames(0.16) <= i < frames(0.22), also=[" "] if 1 < i < 4 else [])
+
     def hunt(self, seconds=2.5):
         """After one who ran out of sight to drink. Whether he is there."""
         way = keys(self.away)
@@ -102,8 +112,11 @@ class Hand:
             if self.gone > frames(0.5):
                 if self.far < 80 or not self.hunt():
                     break
+            if self.far > 62:
+                self.lunge()
+                continue
             if self.far > 44:
-                self.come(limit=1.2)
+                self.come(limit=0.5)
             self.cut()
         self.marks["fell"] = self.game.n
 
@@ -231,26 +244,109 @@ def haul(hand):
     hand.wait(9)
 
 
+# Tones that only they have on them: a bat, a fire mage, an ice mage, and the heart of a fire bolt.
+BAT = ("573d5d", "795e7f")
+FIRE_MAGE = ("67362b", "472019")
+ICE_MAGE = ("486c6e", "2d4953")
+BOLT = ("ffecba", "f8b872")
+
+
+def nearest(game, tones, least, beyond=0):
+    """From the knight to the middle of the nearest patch of `tones` on screen, or None."""
+    rgb = [np.array([int(tone[i:i + 2], 16) for i in (4, 2, 0)]) for tone in tones]
+    mask = np.zeros(game.im.shape[:2], np.uint8)
+    for tone in rgb:
+        mask |= (np.abs(game.im.astype(int) - tone).sum(-1) < 12).astype(np.uint8)
+    mask[:40, :150] = 0
+    mask[325:] = 0
+    whole = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    count, _, stats, middles = cv2.connectedComponentsWithStats(whole, 8)
+    found = [middles[i] - (320, 180) for i in range(1, count) if stats[i][4] >= least]
+    found = [at for at in found if np.hypot(*at) > beyond]
+    return min(found, key=lambda at: np.hypot(*at), default=None)
+
+
 def bats(hand):
-    """They are not navy, so he only turns to and fro and swings when hurt or when they are near."""
-    game = hand.game
-    for turn in range(16):
-        side = np.array([[60, 0], [40, -40], [-60, 0], [-40, -40]][turn % 4], float)
-        game.aim_at(side)
-        for i in range(frames(0.9)):
-            hand.step(press=i in (frames(0.5), frames(0.5) + 1))
+    """Turns to the nearest, swings when it is near, and slips past every other dive."""
+    game, before, dives = hand.game, None, 0
+    i = 0
+    while i < frames(24):
+        bat = nearest(game, BAT, 40)
+        if bat is None:
+            hand.step()
+            i, before = i + 1, None
+            continue
+        far = np.hypot(*bat)
+        game.aim_at(bat / max(far, 1) * 60)
+        closing = 0 if before is None else before - far
+        before = far
+        if far < 100 and closing > 5 * 30 / FPS:
+            dives += 1
+            hand.marks[f"dive{dives}"] = game.n
+            if dives % 2:
+                while far > 52 and closing > 0:
+                    hand.step()
+                    i += 1
+                    bat = nearest(game, BAT, 40)
+                    closing, far = (0, 0) if bat is None else (far - np.hypot(*bat), np.hypot(*bat))
+                way = keys(bat if bat is not None else np.array([1.0, 0.0]))
+                for k in range(frames(0.36)):
+                    hand.step(way, also=[" "] if k < 2 else [])
+                # It flaps on the ground behind him.
+                for k in range(frames(1.0)):
+                    bat = nearest(game, BAT, 40)
+                    if bat is not None:
+                        game.aim_at(bat)
+                    hand.step(keys(bat) if bat is not None and np.hypot(*bat) > 34 else (),
+                              press=k % frames(0.4) == frames(0.1))
+                i += frames(1.4)
+                before = None
+                continue
+            for k in range(frames(0.4)):
+                hand.step(press=k < 2)
+            i += frames(0.4)
+            before = None
+            continue
+        hand.step(press=far < 46 and i % frames(0.4) == 0)
+        i += 1
 
 
-def mage(hand):
-    game = hand.game
-    for _ in range(frames(2.2)):
-        game.aim_at((60, -10))
-        hand.step()
-    for i in range(frames(9)):
-        game.aim_at((60, -8))
-        beat = i % frames(1.0)
-        hand.step(("d",) if i < frames(5) else (), press=beat < 3 and i > frames(1.5),
-                  also=[" "] if i % frames(1.6) in (4, 5) and i < frames(5) else [])
+def mage(hand, tones=FIRE_MAGE):
+    """Cuts the first spells in two, then goes for him."""
+    game, cuts = hand.game, 0
+    i = 0
+    while i < frames(17):
+        at = nearest(game, tones, 60)
+        if at is None:
+            hand.step(("d",))
+            i += 1
+            continue
+        far = np.hypot(*at)
+        game.aim_at(at / max(far, 1) * 60)
+        bolt = nearest(game, BOLT, 14, beyond=30)
+        comes = bolt is not None and np.hypot(*(bolt - at)) > 40 and np.dot(bolt, at) > 0
+        if comes and np.hypot(*bolt) < 95 and cuts < 4:
+            cuts += 1
+            hand.marks[f"cut{cuts}"] = game.n
+            for k in range(frames(0.5)):
+                hand.step(press=k < 2)
+            i += frames(0.5)
+            continue
+        goes = cuts >= 3 or i > frames(8)
+        if goes and far > 90 and i % frames(1.0) == 0:
+            hand.away = at
+            for k in range(frames(0.75)):
+                hand.step(keys(at) if k < frames(0.12) else (),
+                          press=frames(0.16) <= k < frames(0.22), also=[" "] if 1 < k < 4 else [])
+            i += frames(0.75)
+            continue
+        near = keys(at) if (goes and far > 36) or far > 150 else ()
+        hand.step(near, press=goes and far < 50 and i % frames(0.4) == 0)
+        i += 1
+
+
+def ice(hand):
+    mage(hand, ICE_MAGE)
 
 
 def risen(hand):
@@ -287,9 +383,7 @@ def main():
     for _ in range(args.look):
         for i in range(4):
             hand.step(also=["l"] if i < 2 else [])
-    # "ice" is the same walk up to another mage.
-    act = {"ice": mage}.get(args.scene) or globals()[args.scene]
-    act(hand)
+    globals()[args.scene](hand)
     hand.marks["end"] = game.n
     finish(game, hand.marks)
 

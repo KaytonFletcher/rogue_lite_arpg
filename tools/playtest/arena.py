@@ -22,7 +22,7 @@ MOOR = (
 MEADOW = (
     'hub:(name:"HubTown",zone:Moor,next:"Moor",size_x_range:(34,34),size_y_range:(24,24),'
     "floor:Grass,structures:[],start_clearance:3,presets:[],spawns:["
-    "(what:PlayerStart,at:MapMin((16,11))),(what:Exit,at:MapMin((30,20))),%s],),"
+    "(what:PlayerStart,at:MapMin((16,11))),(what:Exit,at:MapMin((32,22))),%s],),"
 )
 
 
