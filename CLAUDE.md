@@ -47,7 +47,7 @@ Bevy's own source helps with shaders and rendering:
 | A Risen hauling a comrade up | `src/character/enemy/haul.rs` |
 | Which blow an enemy picks, and what he goes on into | `src/character/enemy/pack.rs`, numbers in `src/tuning.rs` |
 | Bats: hanging, diving, biting | `src/character/enemy/bat.rs`, `src/vfx/bats.rs` |
-| Spells: gathering, broken casts, what they leave | `src/projectile.rs`, `src/vfx/spells.rs` |
+| Spells: gathering, broken casts, what they leave | `src/combat/projectile.rs`, `src/vfx/spells.rs` |
 | Dying grass, grooves, prints in the ground | `src/vfx/stains.*` |
 | Blood on bodies, blood on the ground (both shaders) | `src/vfx/flesh.*`, `src/vfx/stains.*` |
 | Attacks of the fighters: poses, arm, smears; a new blow or fighter | `tools/sprites/blows/` and its README |
@@ -102,5 +102,6 @@ Learned from his reviews. Don't undo these without asking.
   shows a walking frame.
 - A chop still hurts as wide an arc as a swipe, though its smear is narrow. The owner knows.
 - The inventory says "Press ESC to unpause", which does nothing on the web (there it is I).
-- A careful bot without healing dies about two thirds across the Moor: check the camps for difficulty.
+- The bot dies at the camp on the Moor, halfway (2026-12-30). It doesn't tend, stop blows or cut spells,
+  and the camp has lost a warrior since. How hard it is for a player is unknown.
 - How the web build runs on real phones and laptops is unmeasured.
