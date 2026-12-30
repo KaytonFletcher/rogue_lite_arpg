@@ -759,7 +759,7 @@ mod tests {
         let mut swing = swing(&WARRIOR_SWORD[0], FacingDirection::Down);
         let mut open = Vec::new();
         while !swing.is_over() {
-            swing.tick(0.01);
+            swing.tick(0.001);
             if swing.invites_clash() {
                 open.push(swing.elapsed);
             }

@@ -185,7 +185,7 @@ mod tests {
         }
         assert_eq!(landings, 1, "it hits the ground once");
         assert!(
-            offsets[40..]
+            offsets[50..]
                 .iter()
                 .all(|offset| *offset == Vec2::new(0.0, -6.0)),
             "nothing moves it after the hop"

@@ -260,8 +260,11 @@ pub(super) struct StandUp {
     pub breaths: usize,
 }
 
+/// Seconds for which one goes on that can't stand up yet.
+const WRITHES_ON: f32 = 1.2;
+
 /// Runs down the time of every body, and swaps it for the one that stands up. They don't all come
-/// at once: one whose time is over waits, dead still, until it is long enough since the last.
+/// at once: one whose time is over writhes on for a bit, until it is long enough since the last.
 pub(super) fn stir_remains(
     time: Res<Time>,
     mut commands: Commands,
@@ -283,7 +286,7 @@ pub(super) fn stir_remains(
         let is_crowded =
             risen >= MOST_RISEN || (*last_rise > 0.0 && now - *last_rise < RISES_APART);
         if is_crowded && !is_hauled {
-            remains.age = REMAINS_RISE_SECONDS;
+            remains.set_back(WRITHES_ON);
             continue;
         }
         *last_rise = now;

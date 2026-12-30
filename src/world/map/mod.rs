@@ -67,8 +67,6 @@ mod wind;
 
 use ::bevy::prelude::*;
 
-use crate::prelude::*;
-
 pub use self::blueprint::MapBlueprint;
 pub use self::build::{MapRequest, NextMap};
 pub use self::footing::{Footing, Ground};
@@ -78,6 +76,7 @@ pub use self::recipe::MapRecipe;
 pub use self::recipe_catalog::RecipeCatalog;
 pub use self::spawn::{TILE_SIZE, TileToWorld};
 pub use self::wind::Hush;
+use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
