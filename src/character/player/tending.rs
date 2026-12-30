@@ -61,8 +61,8 @@ impl Tending {
         } else {
             (1.0, FacingDirection::Left)
         };
-        // His feet are that far under his middle, and a little above the body on the screen.
-        let feet = trunk + Vec2::new(side * TEND_SIDE, -3.0);
+        // A little farther up the map than the body, which lies in front of his knees.
+        let feet = trunk + Vec2::new(side * TEND_SIDE, 4.0);
         Self {
             body,
             place: feet - Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET),

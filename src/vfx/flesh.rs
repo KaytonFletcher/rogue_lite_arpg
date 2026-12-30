@@ -12,7 +12,7 @@ use bevy::shader::ShaderRef;
 
 use super::blood::{Dripping, Filling, bleeding};
 use super::rest::Moss;
-use super::unreturned::{Condition, ShownLook, Symptoms};
+use super::unreturned::{Condition, Runs, ShownLook, Symptoms};
 use crate::prelude::*;
 use crate::tuning::PLAYER_GORE;
 
@@ -284,7 +284,7 @@ fn show_wounds(
         let chest = symptoms.chest;
         next.look.pull = Vec4::new(head.x, head.y, chest.x, chest.y);
         if symptoms.soaked > 0.0 {
-            let runs_up = f32::from(u8::from(shown_look.runs_up));
+            let runs_up = f32::from(u8::from(shown_look.runs == Runs::Up));
             next.look.soak = Vec4::new(symptoms.soaked, runs_up, wounds.seed, clock);
             next.look.soak_tones = shown_look.tones.map(tone);
         } else if let Some(at_rest) = at_rest {

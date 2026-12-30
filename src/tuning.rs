@@ -604,7 +604,7 @@ pub const BREATH_SECONDS: f32 = 0.42;
 pub const KNEEL_SECONDS: f32 = 0.12;
 /// How far from the trunk of the fallen he can start, and where he then kneels, seen from it.
 pub const TEND_REACH: f32 = 38.0;
-pub const TEND_SIDE: f32 = 17.0;
+pub const TEND_SIDE: f32 = 16.0;
 /// What the last breath does to every enemy near: how near, how far it throws them, and seconds
 /// they need to find their feet. Other fallen near get that many seconds more.
 pub const RELEASE_RANGE: f32 = 78.0;

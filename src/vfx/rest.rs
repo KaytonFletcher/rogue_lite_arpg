@@ -8,6 +8,7 @@ use bevy::prelude::*;
 
 use super::dust::dust_colors;
 use super::particles::{Burst, Particles, about};
+use super::remains::Threads;
 use super::specks::{Shape, Specks};
 use super::stains::{Goes, Stains};
 use crate::interval::Interval;
@@ -137,6 +138,7 @@ pub(super) fn on_at_rest(
     time: Res<Time>,
     mut particles: ResMut<Particles>,
     mut stains: ResMut<Stains>,
+    mut threads: ResMut<Threads>,
     ground: Ground,
     bodies: Query<(&Corpse, &Transform)>,
 ) {
@@ -152,7 +154,9 @@ pub(super) fn on_at_rest(
         particles.throw(&BENT_GRASS, trunk, 0.0, Vec2::ZERO);
     }
     let now = time.elapsed_secs_wrapped();
-    stains.let_go(trunk, DRINKS_WITHIN, Goes::IntoTheGround, now, |_| {});
+    stains.let_go(trunk, DRINKS_WITHIN, Goes::IntoTheGround, now, |place| {
+        threads.run_out(trunk, place);
+    });
 }
 
 /// What grows over one at rest.

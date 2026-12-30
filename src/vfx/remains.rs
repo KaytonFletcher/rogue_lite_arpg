@@ -81,14 +81,55 @@ struct Thread {
     seed: f32,
     /// Pixels it has come; negative while it waits.
     come: f32,
+    kind: Kind,
+}
+
+/// Blood crawls in; once a body is at rest, light runs out the same ways.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Blood,
+    Light,
+}
+
+impl Kind {
+    /// Pixels a second.
+    fn speed(self) -> f32 {
+        match self {
+            Self::Blood => 46.0,
+            Self::Light => 92.0,
+        }
+    }
+
+    /// The color of a pixel that many behind its head.
+    fn color(self, back: usize) -> Color {
+        let tones: [u32; 4] = match self {
+            Self::Blood => [0xA6_0011, 0x6C_000D, 0x6C_000D, 0x6C_000D],
+            Self::Light => [0xFF_F4CD, 0xE2_BF7B, 0xBF_924F, 0x9B_6830],
+        };
+        Color::srgb_u32(tones[(back / 2).min(3)])
+    }
 }
 
 /// Every one there is.
 #[derive(Resource, Default)]
 pub(super) struct Threads(Vec<Thread>);
 
-/// Pixels a second it crawls, how many come from one mark, and seconds between them.
-const CRAWLS: f32 = 46.0;
+impl Threads {
+    /// Sends light from `trunk` to where blood lay at `place`.
+    pub fn run_out(&mut self, trunk: Vec2, place: Vec2) {
+        for nth in 0..THREADS {
+            self.0.push(Thread {
+                from: trunk,
+                to: place,
+                seed: place.x * 0.7 + nth as f32,
+                come: -APART * nth as f32,
+                kind: Kind::Light,
+            });
+        }
+    }
+}
+
+/// How many come from one mark, and how far apart, and how long they are.
 const THREADS: usize = 2;
 const APART: f32 = 13.0;
 const LONG: usize = 11;
@@ -98,8 +139,6 @@ const COMES_APART: usize = 5;
 const UNDER: f32 = 7.0;
 /// Over the marks, under every shadow.
 const THREAD_Z: f32 = 2.4;
-const HEAD: Color = Color::srgb_u32(0xA6_0011);
-const TAIL: Color = Color::srgb_u32(0x6C_000D);
 
 impl Thread {
     /// The place `come` pixels on its way, winding a little.
@@ -144,6 +183,7 @@ pub(super) fn call_back(
                         to: trunk + aside,
                         seed: rng.random_range(0.0..6.0),
                         come: -APART * nth as f32,
+                        kind: Kind::Blood,
                     });
                 }
             });
@@ -161,9 +201,9 @@ pub(super) fn call_back(
 }
 
 pub(super) fn crawl(time: Res<Time>, mut threads: ResMut<Threads>, mut specks: ResMut<Specks>) {
-    let step = CRAWLS * time.delta_secs();
+    let delta_secs = time.delta_secs();
     threads.0.retain_mut(|thread| {
-        thread.come += step;
+        thread.come += thread.kind.speed() * delta_secs;
         !thread.is_there()
     });
     for thread in &threads.0 {
@@ -172,8 +212,7 @@ pub(super) fn crawl(time: Res<Time>, mut threads: ResMut<Threads>, mut specks: R
                 continue;
             }
             if let Some(place) = thread.at(thread.come - back as f32) {
-                let color = if back < 2 { HEAD } else { TAIL };
-                specks.draw(place, Vec2::ONE, THREAD_Z, color);
+                specks.draw(place, Vec2::ONE, THREAD_Z, thread.kind.color(back));
             }
         }
     }
@@ -231,6 +270,7 @@ mod tests {
             to: Vec2::ZERO,
             seed: 1.0,
             come: 0.0,
+            kind: Kind::Blood,
         };
         assert!(thread.at(0.0).expect("starts").distance(thread.from) < 4.0);
         let mut last = thread.from;

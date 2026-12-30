@@ -21,9 +21,9 @@ use crate::tuning::RISEN_RISE;
 #[derive(Debug)]
 pub(super) struct Look {
     pub name: &'static str,
-    /// What soaks into the body, from dark to its glint, and whether that runs up it.
+    /// What soaks into the body, from dark to its glint, and which way that runs.
     pub tones: [u32; 4],
-    pub runs_up: bool,
+    pub runs: Runs,
     /// How high it stands in one on his feet, in pixels, and how much of the body he keeps when he
     /// draws his sword back; none if nothing soaks into him.
     pub stands: f32,
@@ -37,6 +37,13 @@ pub(super) struct Look {
     pub rattles: bool,
     /// What it sheds, and how often a second.
     pub sheds: Option<(&'static Burst, f32)>,
+}
+
+/// Blood that comes back runs up a body; water runs off it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Runs {
+    Up,
+    Down,
 }
 
 const BLOOD: [u32; 4] = [0x27_0D0A, 0x4E_0009, 0x6C_000D, 0xA6_0011];
@@ -96,7 +103,7 @@ static LOOKS: [Look; 6] = [
     Look {
         name: "Black welling",
         tones: WATER,
-        runs_up: false,
+        runs: Runs::Down,
         stands: 20.0,
         rises: 34.0,
         calls_blood: false,
@@ -125,7 +132,7 @@ static LOOKS: [Look; 6] = [
 const BLOOD_RECALL: Look = Look {
     name: "Blood recall",
     tones: BLOOD,
-    runs_up: true,
+    runs: Runs::Up,
     stands: 15.0,
     rises: 30.0,
     calls_blood: true,
@@ -337,9 +344,9 @@ pub(super) struct Shadow {
     owner: Entity,
 }
 
-/// The one that belongs to a body.
+/// On a body that has one.
 #[derive(Component, Clone, Copy, Debug)]
-pub(super) struct HasShadow(Entity);
+pub(super) struct HasShadow;
 
 /// Seconds it is ahead.
 const AHEAD: f32 = 0.3;
@@ -376,29 +383,27 @@ pub(super) fn cast_shadows(
         if !stands && remains.is_none() {
             continue;
         }
-        let shadow = commands
-            .spawn((
-                Name::new("Long shadow"),
-                Shadow { owner },
-                Sprite {
-                    color: DARK,
-                    ..Sprite::from_atlas_image(
-                        sprites.risen_sprite_sheet.clone(),
-                        TextureAtlas {
-                            layout: layouts.risen.clone(),
-                            index: 0,
-                        },
-                    )
-                },
-                bevy::sprite::Anchor(Vec2::new(0.0, SOLES / 96.0)),
-                Transform::from_xyz(0.0, 0.0, SHADOW_Z)
-                    .with_rotation(Quat::from_rotation_z(FALLS))
-                    .with_scale(Vec3::new(1.0, LONG, 1.0)),
-                Visibility::Hidden,
-                DespawnOnExit(AppState::Playing),
-            ))
-            .id();
-        commands.entity(owner).insert(HasShadow(shadow));
+        commands.spawn((
+            Name::new("Long shadow"),
+            Shadow { owner },
+            Sprite {
+                color: DARK,
+                ..Sprite::from_atlas_image(
+                    sprites.risen_sprite_sheet.clone(),
+                    TextureAtlas {
+                        layout: layouts.risen.clone(),
+                        index: 0,
+                    },
+                )
+            },
+            bevy::sprite::Anchor(Vec2::new(0.0, SOLES / 96.0)),
+            Transform::from_xyz(0.0, 0.0, SHADOW_Z)
+                .with_rotation(Quat::from_rotation_z(FALLS))
+                .with_scale(Vec3::new(1.0, LONG, 1.0)),
+            Visibility::Hidden,
+            DespawnOnExit(AppState::Playing),
+        ));
+        commands.entity(owner).insert(HasShadow);
     }
 }
 
