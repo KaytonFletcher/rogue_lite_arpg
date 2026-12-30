@@ -100,8 +100,6 @@ Learned from his reviews. Don't undo these without asking.
 - The axe, staves, shields and bare hands use an older character sheet: no 3/4 art, and the dodge
   shows a walking frame.
 - A chop still hurts as wide an arc as a swipe, though its smear is narrow. The owner knows.
-- A warrior woken by a blow from his side often walks into the knight and shoves for seconds without
-  swinging (seen in films, not looked into). One who has seen him first attacks as he should.
 - The inventory says "Press ESC to unpause", which does nothing on the web (there it is I).
 - A careful bot without healing dies about two thirds across the Moor: check the camps for difficulty.
 - How the web build runs on real phones and laptops is unmeasured.

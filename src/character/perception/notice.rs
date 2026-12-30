@@ -45,7 +45,7 @@ impl VisionCone {
     }
 }
 
-/// The ray a character sees along, cast each frame toward the feet of each entity it looks for.
+/// The ray a character sees along, cast each frame toward the shins of each entity it looks for.
 #[derive(Component, Clone, Debug, Default)]
 pub struct SightRay {
     origin: Vec2,
@@ -207,6 +207,10 @@ pub(super) fn update_hint_sight(
         });
 }
 
+/// How far over the feet of its target a sight ray is aimed. The player's hurtbox ends just over
+/// his feet: a ray from someone level with him, aimed at them, went by under it and saw nobody.
+const SHINS: f32 = 7.0;
+
 /// The ray runs between the physics positions the collision pipeline holds, so aim and colliders
 /// agree and a small hurtbox is hit at any frame rate.
 fn sight_ray_reaches_target(
@@ -218,10 +222,9 @@ fn sight_ray_reaches_target(
     target_children: Option<&Children>,
 ) -> bool {
     let ray_origin = position + sight_ray.origin;
-    // Aimed at the feet, which a wall never covers, unlike the head of a character standing under
-    // one.
-    let target_feet = target_position + Vec2::Y * CHARACTER_FEET_POS_OFFSET;
-    let hit = Dir2::new(target_feet - ray_origin)
+    // Aimed low, where a wall never covers it, unlike the head of a character standing under one.
+    let target_shins = target_position + Vec2::Y * (CHARACTER_FEET_POS_OFFSET + SHINS);
+    let hit = Dir2::new(target_shins - ray_origin)
         .ok()
         .and_then(|direction| {
             spatial_query.cast_ray(
