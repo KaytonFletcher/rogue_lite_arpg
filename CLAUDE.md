@@ -42,7 +42,13 @@ Bevy's own source helps with shaders and rendering:
 | Who attacks when, circling | `src/character/enemy/pack.rs`, `warrior.rs`, `risen.rs` |
 | Dust, sparks, the slash of a hit | `src/vfx/dust.rs`, `blows.rs`, `star.rs` |
 | A body that stirs and stands up as a Risen | `src/character/enemy/remains.rs`, `src/vfx/remains.rs`, `tools/sprites/rise.py` |
-| The infection: how bad it looks when, and the glitch itself | `src/vfx/infection.rs`, `src/vfx/flesh.wesl` |
+| What the dead look like (six looks, L goes through them), long shadow, still wind | `src/vfx/unreturned.rs`, `flesh.wesl`; his worn kit: `tools/sprites/worn.py` |
+| Tending: kneeling, breaths, what it pays | `src/character/player/tending.rs`, `src/vfx/rest.rs`, `tools/sprites/kneel.py` |
+| A Risen hauling a comrade up | `src/character/enemy/haul.rs` |
+| Which blow an enemy picks, and what he goes on into | `src/character/enemy/pack.rs`, numbers in `src/tuning.rs` |
+| Bats: hanging, diving, biting | `src/character/enemy/bat.rs`, `src/vfx/bats.rs` |
+| Spells: gathering, broken casts, what they leave | `src/projectile.rs`, `src/vfx/spells.rs` |
+| Dying grass, grooves, prints in the ground | `src/vfx/stains.*` |
 | Blood on bodies, blood on the ground (both shaders) | `src/vfx/flesh.*`, `src/vfx/stains.*` |
 | Attacks of the fighters: poses, arm, smears; a new blow or fighter | `tools/sprites/blows/` and its README |
 | Standing, walks, the dodge | `tools/sprites/mend/` and its README |
@@ -73,21 +79,22 @@ Learned from his reviews. Don't undo these without asking.
 - The healing tome looks ugly in hand: leave it out of films.
 - No PixelLab generations unless he says so: he had none left. Fix pixels with code. Of what was tried,
   posing from a 3D rig was rejected as wobbly, and walks stitched from generated frames stuttered.
-- The infection (2026-12-28, his idea) looks like a damaged file: rows of the sprite's own pixels slip
-  out of place, other ones every frame. Bright purple and green, which belong to nothing else, only as
-  sparse specks that flicker in random places, and a few that get away with a short trail, turning at
-  right angles. He turned down colored outlines, veins and smears, and a body that waves instead of
-  tearing before it stands up. It is
-  on a body that will rise and on every Risen, always. The Risen writhes, moves too big, with an arm too
-  long, and winds up for almost a second. Before he strikes, and before a body stands up, all of it
-  stops dead: that is the warning.
-- All other art keeps to the 81 colors of `tools/art/palette.py`.
+- The dead must fit the realistic dark world. He tried a glitch look of his own idea (torn pixel rows,
+  bright purple and green) and turned it down on 2026-12-30: "the colors and effects clash too much".
+  So: no neon, no glitches, nothing outside the palette. Turned down before: colored outlines, veins,
+  a body that waves. What a Risen shows instead comes from the story: blood that crawls back to him, a
+  shadow that moves before he does, an empty helmet, grass that dies where nobody buried him.
+- The Risen writhes, moves too big, with an arm too long, and winds up long. Before he strikes, and
+  before a body stands up, all of it stops dead, the wind too: that is the warning.
+- Gold means giving back, nothing else.
+- All art keeps to the 81 colors of `tools/art/palette.py`.
 
 ## Not done yet
 
-- Every warrior stands up again as a Risen after 8 s (`REMAINS_RISE_SECONDS`), and nothing the player
-  can do stops it. The Bible has him hold interact on the body for that ("tending", Mechanics 3).
-  Until it is in, each warrior is two fights. A Risen pays nothing the second time and stays down.
+- L goes through six looks of the dead (`LOOKS` in `src/vfx/unreturned.rs`) until the owner has chosen.
+  Then remove the key and the others.
+- A warrior pays experience when he is laid to rest, not when he falls, and his Risen pays nothing. His
+  loot still drops when he falls. The owner hasn't said yet whether that should wait too.
 - The Risen still has his generated walk and idle. The walk could be a `gait.py` cycle with a limp.
 - The Bible wants a rising drone while a body stirs. The game has no sound.
 - The axe, staves, shields and bare hands use an older character sheet: no 3/4 art, and the dodge

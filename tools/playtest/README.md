@@ -22,12 +22,17 @@ A warrior who is cut down, stands up as a Risen and fights again (10 min):
 
     GFPS=60 python3 tools/playtest/rising.py rise
 
+One scene at a time, each in its own meadow (5 min; `scenes.py -h` lists them: tending, a body rising or
+being hauled up, every move, a clash, bats, mages):
+
+    GFPS=30 python3 tools/playtest/scenes.py tend s_tend
+
 Without a build, in seconds:
 
     python3 tools/sprites/blows/look.py sheet look.png knight            # every frame, and what it hits
     python3 tools/sprites/blows/look.py film look.mp4 knight             # the same in motion
     python3 tools/playtest/stains.py stains.png         # compiles and shows the blood shader
-    python3 tools/playtest/flesh.py flesh.mp4           # the shader on bodies: the infection's glitches
+    python3 tools/playtest/flesh.py flesh.mp4           # the shader on bodies: blood, what soaks into them, ice
 
 `game.py` drives the browser, `bot.py` sees and fights. Everything lands in `.playtest/`, which git
 ignores.

@@ -546,11 +546,11 @@ pub(super) fn on_clash(
     }
     // A Risen is heavier, and open for less long.
     let is_heavy = kinds.get(clash.entity) == Ok(&EnemyKind::Risen);
-    let share = if is_heavy { 0.7 } else { 1.0 };
+    let part = if is_heavy { 0.7 } else { 1.0 };
     commands.entity(clash.entity).try_insert(KnockedBack::new(
         clash.direction,
-        CLASH_SHOVE * share,
-        CLASH_STAGGER * share,
+        CLASH_SHOVE * part,
+        CLASH_STAGGER * part,
     ));
     if let Ok(mut combo) = combos.get_mut(clash.by) {
         combo.call(GIVEN_BACK, time.elapsed_secs() + CLASH_ANSWER_SECONDS);
