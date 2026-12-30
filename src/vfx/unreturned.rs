@@ -337,12 +337,21 @@ pub(super) fn shed(
     }
 }
 
-/// The wind stops around whoever is about to strike or to stand up, and is let go when he does.
+/// The wind stops around whoever is about to strike, to stand up or to give the alarm, and is let
+/// go when he does.
 pub(super) fn hold_the_wind(
+    time: Res<Time<Virtual>>,
     mut hush: ResMut<Hush>,
     swinging: Query<(&EnemyKind, &Swing, &Transform)>,
     lying: Query<(&Remains, &Transform)>,
+    waking: Query<(&Alerted, &Transform)>,
 ) {
+    let now = time.elapsed_secs();
+    for (alerted, transform) in &waking {
+        if alerted.holds_breath(now) {
+            hush.hold(transform.translation.xy());
+        }
+    }
     for (kind, swing, transform) in &swinging {
         let wound_up = swing.wound_up();
         if *kind == EnemyKind::Risen && wound_up < 1.0 && wound_up >= swing.still_from() {

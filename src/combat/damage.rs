@@ -35,6 +35,17 @@ impl CombatSide {
         CollisionLayers::new(GameCollisionLayer::HitBox, self.target_hurtbox())
     }
 
+    /// Collision layers for a spell of an enemy: fire and frost don't choose, and hit whoever of
+    /// his own stands in the way.
+    pub fn careless_layers(self) -> CollisionLayers {
+        CollisionLayers::new(
+            GameCollisionLayer::PROJECTILE_MEMBERSHIPS,
+            LayerMask::from(self.target_hurtbox())
+                | self.hurtbox_layer()
+                | GameCollisionLayer::HighObstacle,
+        )
+    }
+
     /// Collision layers for a projectile that hits this side's opponents and stops at walls.
     pub fn projectile_layers(self) -> CollisionLayers {
         CollisionLayers::new(
@@ -166,6 +177,7 @@ pub struct Defeated {
 #[derive(EntityEvent, Clone, Copy, Debug)]
 pub struct Evaded {
     pub entity: Entity,
+    pub attacker: Option<Entity>,
 }
 
 pub(super) fn on_evaded_slow_down(_: On<Evaded>, mut hit_stop: ResMut<HitStop>) {
@@ -206,6 +218,7 @@ pub(super) fn on_attempt_damage(
             if dodge.slips_past() {
                 commands.trigger(Evaded {
                     entity: damaged_entity,
+                    attacker: attempt_damage.attacker,
                 });
             }
             return;

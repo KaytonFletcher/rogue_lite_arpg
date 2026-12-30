@@ -27,7 +27,7 @@ pub mod prelude {
     pub use super::brain::{Brain, ScoreTrace};
     pub use super::corpse::Corpse;
     pub use super::enemy::{
-        AtRest, Dive, Enemy, EnemyKind, EnemySpawn, Remains, Rising, SpawnEnemies,
+        AtRest, Dive, Enemy, EnemyKind, EnemySpawn, Grounded, Remains, Rising, SpawnEnemies,
     };
     pub use super::kinematics::{
         FacingDirection, InterruptionState, Kinematics, KnockedBack, Vision,
@@ -36,6 +36,7 @@ pub mod prelude {
     pub use super::motion::MotionSources;
     pub use super::motion::{MotionKey, RunningMotion, Wander, WanderProgress};
     pub use super::npc::{EmployNpc, Npc, NpcKind};
+    pub use super::perception::Alerted;
     #[cfg(feature = "dev")]
     pub use super::perception::{KnownTargets, TargetInfo};
     #[cfg(feature = "dev_tools")]

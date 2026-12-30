@@ -220,6 +220,8 @@ pub struct Swing {
     stepped: f32,
     /// Whether the button is still held, for a blow that waits for that ([`SwingSpec::holds`]).
     pub is_held: bool,
+    /// Whether it has cut a spell: one swing cuts one.
+    pub(super) has_cut_spell: bool,
     /// The blow of the same weapon this one goes on into, if it does.
     goes_on: Option<(&'static SwingSpec, usize)>,
 }
@@ -248,6 +250,7 @@ impl Swing {
             previous: 0.0,
             stepped: 0.0,
             is_held: false,
+            has_cut_spell: false,
             goes_on: None,
         }
     }
@@ -445,6 +448,16 @@ fn near(facing: FacingDirection, aim: Vec2) -> Vec2 {
 /// Height of a fighter's chest over its center, where the blade is swung from. Hurtboxes are
 /// centered at the same height.
 const CHEST_OFFSET: Vec2 = Vec2::new(0.0, -8.0);
+
+impl Swing {
+    /// Whether its blade meets a spell over `target`, made by a fighter standing at `place`.
+    pub(super) fn meets(&self, place: Vec2, target: Rect) -> bool {
+        let chest = place + CHEST_OFFSET + self.sprite_offset();
+        self.is_striking()
+            && !self.has_cut_spell
+            && self.spec.covers(chest, self.blade_direction(), target)
+    }
+}
 
 /// Advances every swing, and ends its use when it is over or when its fighter walks out of the
 /// recovery. One that goes on into another becomes that one instead.

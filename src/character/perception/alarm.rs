@@ -42,40 +42,85 @@ pub(in crate::character) fn group_into_camps(positions: &[Vec2], link_distance: 
 #[derive(Component)]
 pub(super) struct Secondhand;
 
-/// When one enemy notices someone, tells the rest of its camp where. They come to that spot, and
-/// notice for themselves once they see.
+/// Word of someone is on its way to this one, or has just reached it. The wind holds its breath
+/// around everyone it gets to.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct Alerted {
+    subject: Entity,
+    position: Vec2,
+    /// Game time at which it knows.
+    at: f32,
+}
+
+/// How long the grass is still around one before it knows, and how fast word travels.
+const HOLDS_BREATH: f32 = 0.3;
+const WORD_SPEED: f32 = 400.0;
+
+impl Alerted {
+    /// Whether it is about to know at game time `now`.
+    pub fn holds_breath(&self, now: f32) -> bool {
+        (0.0..=HOLDS_BREATH).contains(&(self.at - now))
+    }
+}
+
+/// Has everyone know once word reaches him.
+pub(super) fn spread_word(
+    mut commands: Commands,
+    time: Res<Time<Virtual>>,
+    waiting: Query<(Entity, &Alerted, &Health)>,
+    knowing: Query<(), With<LocationHints>>,
+    subjects: Query<(), With<Health>>,
+) {
+    let now = time.elapsed_secs();
+    for (member, alerted, health) in &waiting {
+        if now < alerted.at {
+            continue;
+        }
+        commands.entity(member).try_remove::<Alerted>();
+        if health.is_dead() || knowing.contains(member) || !subjects.contains(alerted.subject) {
+            continue;
+        }
+        let unseen = LocationHintSight { in_sight: false };
+        commands.spawn((
+            location_hint(member, alerted.subject, alerted.position, now, unseen),
+            Secondhand,
+        ));
+    }
+}
+
+/// When one enemy notices someone, tells the rest of its camp where, the nearest first. They come
+/// to that spot, and notice for themselves once they see.
 pub(super) fn on_noticed_alert_camp(
     added: On<Add<LocationHintOf>>,
     mut commands: Commands,
     time: Res<Time<Virtual>>,
     location_hints: Query<(&LocationHintOf, &SubjectHintOf, &Transform), Without<Secondhand>>,
-    camps: Query<(Entity, &Camp, &Health), Without<LocationHints>>,
-    noticers: Query<&Camp>,
+    camps: Query<(Entity, &Camp, &Health, &Transform), Without<LocationHints>>,
+    noticers: Query<(&Camp, &Transform)>,
 ) {
     let Ok((hint_of, subject_hint_of, hint_transform)) = location_hints.get(added.entity) else {
         return;
     };
-    let Ok(camp) = noticers.get(hint_of.character) else {
+    let Ok((camp, noticer)) = noticers.get(hint_of.character) else {
         return;
     };
     let (subject, position) = (subject_hint_of.subject, hint_transform.translation.xy());
     let now = time.elapsed_secs();
-    for (member, members_camp, health) in &camps {
+    // He knows already, but the grass around him tells of it all the same.
+    commands.entity(hint_of.character).try_insert(Alerted {
+        subject,
+        position,
+        at: now + HOLDS_BREATH,
+    });
+    for (member, members_camp, health, transform) in &camps {
         if members_camp != camp || member == hint_of.character || health.is_dead() {
             continue;
         }
-        // Two of the camp may notice in the same frame, so look once more whether this one knows.
-        commands.queue(move |world: &mut World| {
-            let is_unaware = world
-                .get_entity(member)
-                .is_ok_and(|member| !member.contains::<LocationHints>());
-            if is_unaware && world.get_entity(subject).is_ok() {
-                let unseen = LocationHintSight { in_sight: false };
-                world.spawn((
-                    location_hint(member, subject, position, now, unseen),
-                    Secondhand,
-                ));
-            }
+        let away = transform.translation.distance(noticer.translation);
+        commands.entity(member).try_insert(Alerted {
+            subject,
+            position,
+            at: now + HOLDS_BREATH + away / WORD_SPEED,
         });
     }
 }

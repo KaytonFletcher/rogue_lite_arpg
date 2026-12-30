@@ -473,12 +473,78 @@ pub(super) fn on_cast(
 pub(super) fn on_spell_gone(
     gone: On<Remove<Element>>,
     mut particles: ResMut<Particles>,
-    spells: Query<(&Element, &Transform)>,
+    spells: Query<(&Element, &Transform), Without<CutInTwo>>,
 ) {
     if let Ok((element, transform)) = spells.get(gone.entity) {
         let below = transform.translation.xy() - Vec2::new(0.0, FLIGHT);
         for burst in element.impact() {
             particles.throw(burst, below, FLIGHT, Vec2::ZERO);
+        }
+    }
+}
+
+/// Half of a spell cut in two: a sheaf of streaks that goes past his shoulder.
+static HALF_A_FIRE: Burst = Burst {
+    count: 9,
+    shapes: &[Shape::Streak, Shape::Flame2, Shape::Flame3, Shape::Dot],
+    colors: FIRE,
+    seconds: Interval::new(0.14, 0.3),
+    speed: Interval::new(90.0, 270.0),
+    spread: 9.0,
+    rise: Interval::new(-6.0, 14.0),
+    scatter: 2.0,
+    drag: 2.0,
+    ..Burst::NONE
+};
+static HALF_A_FROST: Burst = Burst {
+    shapes: &[Shape::Chip, Shape::Streak, Shape::Clod, Shape::Dot],
+    colors: ICE,
+    gravity: 120.0,
+    ..HALF_A_FIRE
+};
+static HALF_A_SPIT: Burst = Burst {
+    count: 5,
+    shapes: &[Shape::Clod, Shape::Dot],
+    colors: BILE,
+    gravity: 200.0,
+    ..HALF_A_FIRE
+};
+/// How far each half is turned aside, in radians.
+const PARTS_BY: f32 = 0.62;
+
+/// It parts on the blade.
+pub(super) fn on_spell_cut(cut: On<SpellCut>, mut particles: ResMut<Particles>) {
+    let half = match cut.element {
+        Element::Fire => &HALF_A_FIRE,
+        Element::Frost => &HALF_A_FROST,
+        Element::Spit => &HALF_A_SPIT,
+    };
+    let below = cut.place - Vec2::new(0.0, FLIGHT);
+    for turn in [-PARTS_BY, PARTS_BY] {
+        let way = Vec2::from_angle(turn).rotate(cut.way);
+        particles.throw(half, below + way.perp() * turn * 6.0, FLIGHT, way);
+    }
+}
+
+/// Off a body that burns.
+static PYRE: Burst = Burst {
+    height: Interval::new(0.0, 8.0),
+    scatter: 14.0,
+    ..FLAMES
+};
+/// Seconds from one lick to the next.
+const LICKS_EVERY: f32 = 0.035;
+
+/// Bodies that fire has got to.
+pub(super) fn burn_the_dead(
+    time: Res<Time>,
+    mut particles: ResMut<Particles>,
+    bodies: Query<(&Remains, &Corpse, &Transform)>,
+) {
+    for (remains, corpse, transform) in &bodies {
+        if remains.is_burning() && rand::random::<f32>() < time.delta_secs() / LICKS_EVERY {
+            let trunk = transform.translation.xy() + corpse.trunk();
+            particles.throw(&PYRE, trunk, 0.0, Vec2::ZERO);
         }
     }
 }

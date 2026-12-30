@@ -661,6 +661,7 @@ fn play_animations(
             Option<&Tending>,
             Option<&Dive>,
             Option<&Haul>,
+            Option<&Grounded>,
         ),
         Option<&Corpse>,
         &mut FrameCursor,
@@ -676,7 +677,7 @@ fn play_animations(
         kinematics,
         stat_multipliers,
         swing,
-        (dodge, tending, dive, haul),
+        (dodge, tending, dive, haul, grounded),
         corpse,
         mut cursor,
         mut sprite,
@@ -710,6 +711,14 @@ fn play_animations(
             cursor.frame = haul.column().min(clip.frame_count - 1);
         } else if stat_multipliers.is_stunned() && corpse.is_none() {
             // Frozen stiff in the middle of whatever it was.
+        } else if let Some(grounded) = grounded.copied().filter(|_| corpse.is_none()) {
+            let wings = if grounded.is_wing_up() {
+                WINGS_UP
+            } else {
+                WINGS_BACK
+            };
+            cursor.frame = wings.min(clip.frame_count - 1);
+            sprite_offset.y -= grounded.sink();
         } else if let Some(dive) = dive.copied().filter(|_| corpse.is_none()) {
             // Wings up while it hangs there, and folded back as it comes.
             cursor.frame = if dive.is_hanging() {

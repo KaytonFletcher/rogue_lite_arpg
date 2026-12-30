@@ -71,7 +71,7 @@ const RALLY_REACH: f32 = 174.0;
 const RALLY_COOLDOWN: f32 = 10.0;
 /// Seconds a war cry winds up before it rallies.
 const RALLY_WINDUP_SECONDS: f32 = 0.8;
-const RALLY_GLOW_COLOR: Color = Color::srgb(1.0, 0.9, 0.5);
+const RALLY_GLOW_COLOR: Color = Color::srgb_u32(0xE3_7845);
 const RALLY_RAISE: f32 = 0.3;
 const RALLY_SECONDS: f32 = 6.0;
 

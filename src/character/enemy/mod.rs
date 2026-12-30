@@ -9,7 +9,7 @@ mod risen;
 mod spawn;
 mod warrior;
 
-pub use self::bat::Dive;
+pub use self::bat::{Dive, Grounded};
 pub(in crate::character) use self::haul::Haul;
 pub(super) use self::pack::AttackTurn;
 pub(super) use self::remains::GivenRest;
@@ -27,6 +27,8 @@ pub(super) fn plugin(app: &mut App) {
     app.add_observer(spawn::on_spawn_enemies)
         .add_observer(spawn::on_stand_up)
         .add_observer(remains::on_given_rest)
+        .add_observer(remains::on_fire_catch)
+        .add_observer(bat::on_evaded_plough)
         .add_observer(haul::on_hurt_let_go)
         .add_observer(haul::on_defeated_let_go)
         .add_observer(pack::on_comrade_fell)
@@ -47,7 +49,7 @@ pub(super) fn plugin(app: &mut App) {
                 )
                     .chain(),
                 remains::lie_at_rest,
-                bat::follow_dives,
+                (bat::follow_dives, bat::flap_on_the_ground).chain(),
             )
                 .in_set(SimulationSystems::Upkeep),
         );

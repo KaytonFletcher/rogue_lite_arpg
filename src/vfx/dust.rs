@@ -217,9 +217,13 @@ pub(super) fn skid_from_blows(
     mut particles: ResMut<Particles>,
     mut stains: ResMut<Stains>,
     ground: Ground,
-    shoved: Query<(&KnockedBack, &Transform)>,
+    shoved: Query<(&KnockedBack, &Transform, Option<&EnemyKind>, Has<Grounded>)>,
 ) {
-    for (shove, transform) in &shoved {
+    for (shove, transform, kind, is_grounded) in &shoved {
+        // Those who fly touch the ground only when they have come down.
+        if kind == Some(&EnemyKind::Bat) && !is_grounded {
+            continue;
+        }
         let velocity = shove.velocity();
         let share = velocity.length() * time.delta_secs() / PLOUGH_SPACING;
         if velocity.length() > PLOUGHING_SPEED && rand::random::<f32>() < share {

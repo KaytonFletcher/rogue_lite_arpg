@@ -15,7 +15,7 @@ use crate::character::motion::{KeepDistance, MotionKey, MotionSources, Orbit, Sw
 use crate::character::perception::SightRay;
 use crate::interval::Interval;
 use crate::prelude::*;
-use crate::tuning::{BAT_HANGS, BAT_RISES};
+use crate::tuning::{BAT_GROUNDED, BAT_HANGS, BAT_PLOUGHS, BAT_RISES};
 
 const BREATH_KEY: ActionKey = ActionKey::Ability(Ability::Breath);
 const BREATH: Action = Action::Use(BREATH_KEY);
@@ -240,16 +240,75 @@ impl Dive {
     }
 }
 
+/// On a bat that bit past someone and lies on the ground, for how long it has.
+#[derive(Component, Clone, Copy, Debug, Default)]
+pub struct Grounded {
+    age: f32,
+}
+
+/// How far under its flight it lies, in pixels, and seconds for each beat of its wings there.
+const LIES: f32 = 11.0;
+const BEAT_SECONDS: f32 = 0.11;
+
+impl Grounded {
+    /// Whether its wings are up in its flapping.
+    pub fn is_wing_up(self) -> bool {
+        (self.age / BEAT_SECONDS) as usize % 2 == 1
+    }
+
+    /// How far under its flight it shows, in whole pixels. It works itself up at the end.
+    pub fn sink(self) -> f32 {
+        let down = (self.age / 0.08).min((BAT_GROUNDED - self.age) / 0.15);
+        (LIES * down.clamp(0.0, 1.0)).round()
+    }
+}
+
+/// A dodge slips past the bite, and the bat goes on into the ground.
+pub(super) fn on_evaded_plough(
+    evaded: On<Evaded>,
+    mut commands: Commands,
+    bats: Query<(&Dive, &Transform)>,
+    places: Query<&Transform>,
+) {
+    let Some(bat) = evaded.attacker else {
+        return;
+    };
+    let (Ok((_, from)), Ok(to)) = (bats.get(bat), places.get(evaded.entity)) else {
+        return;
+    };
+    let way = (to.translation - from.translation).xy();
+    commands.entity(bat).try_remove::<Dive>().try_insert((
+        Grounded::default(),
+        KnockedBack::new(way, BAT_PLOUGHS, BAT_GROUNDED),
+    ));
+}
+
+pub(super) fn flap_on_the_ground(
+    time: Res<Time>,
+    mut commands: Commands,
+    mut bats: Query<(Entity, &mut Grounded)>,
+) {
+    for (bat, mut grounded) in &mut bats {
+        grounded.age += time.delta_secs();
+        if grounded.age >= BAT_GROUNDED {
+            commands.entity(bat).try_remove::<Grounded>();
+        }
+    }
+}
+
 /// Follows each bat's swoops.
 pub(super) fn follow_dives(
     time: Res<Time>,
     mut commands: Commands,
-    mut bats: Query<(
-        Entity,
-        &EnemyKind,
-        Option<&RunningMotion>,
-        Option<&mut Dive>,
-    )>,
+    mut bats: Query<
+        (
+            Entity,
+            &EnemyKind,
+            Option<&RunningMotion>,
+            Option<&mut Dive>,
+        ),
+        Without<Grounded>,
+    >,
     motions: Query<&MotionKey>,
 ) {
     for (bat, kind, motion, dive) in &mut bats {

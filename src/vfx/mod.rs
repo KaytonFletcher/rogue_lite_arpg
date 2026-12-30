@@ -79,7 +79,7 @@ pub(super) fn plugin(app: &mut App) {
                     rest::walk_away,
                     bats::show_bites,
                     bats::trail_dives,
-                    spells::gather,
+                    (spells::gather, spells::burn_the_dead).chain(),
                 )
                     .chain(),
                 spells::dress_spells,
@@ -124,5 +124,6 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(bats::on_bite)
         .add_observer(blows::on_evaded)
         .add_observer(spells::on_spell_gone)
+        .add_observer(spells::on_spell_cut)
         .add_observer(spells::on_healed);
 }

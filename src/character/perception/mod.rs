@@ -4,6 +4,7 @@ mod notice;
 
 use bevy::prelude::*;
 
+pub use self::alarm::Alerted;
 pub(super) use self::alarm::{Camp, group_into_camps};
 pub use self::location_hint::{KnownTargets, RecentHit, TargetInfo};
 use self::location_hint::{
@@ -54,6 +55,7 @@ pub(super) fn plugin(app: &mut App) {
                     notice::notice_watched_entity,
                     location_hint::forget_untracked_hints,
                     alarm::let_go_at_leash,
+                    alarm::spread_word,
                 )
                     .in_set(PerceptionSystems::Notice),
                 notice::update_aim_position.in_set(PerceptionSystems::Aim),

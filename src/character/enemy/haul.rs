@@ -139,11 +139,22 @@ pub(super) fn choose_bodies(
 pub(super) fn haul_bodies(
     time: Res<Time>,
     mut commands: Commands,
-    mut haulers: Query<(Entity, &mut Haul, &Transform, &mut Health), Without<Corpse>>,
+    mut haulers: Query<
+        (Entity, &mut Haul, &Transform, &mut Health, &StatMultipliers),
+        Without<Corpse>,
+    >,
     mut bodies: Query<&mut Remains>,
+    others: Query<(&EnemyKind, &Health), Without<Haul>>,
 ) {
     let delta_secs = time.delta_secs();
-    for (hauler, mut haul, transform, mut health) in &mut haulers {
+    let others_up = others
+        .iter()
+        .filter(|(kind, health)| **kind == EnemyKind::Risen && !health.is_dead())
+        .count();
+    for (hauler, mut haul, transform, mut health, stat_multipliers) in &mut haulers {
+        if stat_multipliers.is_stunned() {
+            continue;
+        }
         let mut end = || {
             commands
                 .entity(hauler)
@@ -154,7 +165,9 @@ pub(super) fn haul_bodies(
             end();
             continue;
         };
-        if remains.is_being_tended() || haul.walked > HAUL_GIVES_UP {
+        // Another may have stood up meanwhile.
+        let is_crowded = others_up + 1 >= MOST_RISEN;
+        if remains.is_being_tended() || haul.walked > HAUL_GIVES_UP || is_crowded {
             end();
             continue;
         }

@@ -9,11 +9,14 @@ use super::hitbox::HurtBox;
 use super::status_effects::Burning;
 use crate::interval::Interval;
 use crate::prelude::*;
+use crate::tuning::CUT_SPELL_HIT_STOP;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        damage_on_projectile_hit.in_set(InGameSystems::Collision),
+        (cut_spells, damage_on_projectile_hit)
+            .chain()
+            .in_set(InGameSystems::Collision),
     )
     .add_observer(on_fire_projectiles);
 }
@@ -156,6 +159,59 @@ pub fn icebolt(
     }
 }
 
+/// Someone's blade went through a spell in flight.
+#[derive(Event, Clone, Copy, Debug)]
+pub struct SpellCut {
+    pub element: Element,
+    pub place: Vec2,
+    /// Which way it flew.
+    pub way: Vec2,
+}
+
+/// On a spell that ended on a blade: it goes out in two halves instead of a burst.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct CutInTwo;
+
+/// About the size of the hot middle of a spell.
+const SPELL_SIZE: Vec2 = Vec2::splat(12.0);
+
+/// The player's blade cuts a spell that comes at him, one with each swing.
+fn cut_spells(
+    mut commands: Commands,
+    mut swings: Query<(&mut Swing, &Transform, &CombatSide)>,
+    spells: Query<(
+        Entity,
+        &Element,
+        &LinearVelocity,
+        &GlobalTransform,
+        &CreditedAttackOf,
+    )>,
+    sides: Query<&CombatSide>,
+    mut hit_stop: ResMut<HitStop>,
+) {
+    for (mut swing, transform, side) in &mut swings {
+        if *side != CombatSide::Ally {
+            continue;
+        }
+        let met = spells.iter().find(|(_, _, _, place, credit)| {
+            let is_hostile = sides.get(credit.attacker) == Ok(&CombatSide::Enemy);
+            let target = Rect::from_center_size(place.translation().xy(), SPELL_SIZE);
+            is_hostile && swing.meets(transform.translation.xy(), target)
+        });
+        let Some((spell, &element, velocity, place, _)) = met else {
+            continue;
+        };
+        swing.has_cut_spell = true;
+        commands.trigger(SpellCut {
+            element,
+            place: place.translation().xy(),
+            way: velocity.normalize_or_zero(),
+        });
+        commands.entity(spell).insert(CutInTwo).despawn();
+        hit_stop.request(CUT_SPELL_HIT_STOP);
+    }
+}
+
 fn damage_on_projectile_hit(
     mut commands: Commands,
     projectile_query: Query<(
@@ -169,6 +225,7 @@ fn damage_on_projectile_hit(
     hurt_box_query: Query<(&HurtBox, &ChildOf)>,
     dodges: Query<&Dodge>,
     reflector_query: Query<&ProjectileReflection>,
+    sides: Query<&CombatSide>,
 ) {
     for (
         projectile,
@@ -179,24 +236,28 @@ fn damage_on_projectile_hit(
         element,
     ) in &projectile_query
     {
-        // It flies on through someone who dodges it.
+        let caster = credited_attack_of.map(|credit| credit.attacker);
+        // It flies on through someone who dodges it, and starts in the hands of its caster.
         let is_solid = |entity: &&Entity| {
             hurt_box_query.get(**entity).map_or(true, |(_, child_of)| {
-                !dodges
-                    .get(child_of.parent())
-                    .is_ok_and(Dodge::is_untouchable)
+                let hit = child_of.parent();
+                let slips_past = dodges.get(hit).is_ok_and(Dodge::is_untouchable);
+                !slips_past && caster != Some(hit)
             })
         };
         // ignore further collisions after ANY collision with the projectile
         if let Some(&colliding_entity) = colliding_entities.iter().find(is_solid) {
             // Damage the touched entity if it has a hurtbox.
-            if hurt_box_query.contains(colliding_entity) {
+            if let Ok((_, child_of)) = hurt_box_query.get(colliding_entity) {
+                // Nobody turns on his own mage for it.
+                let hit_side = sides.get(child_of.parent()).ok();
+                let is_own = caster
+                    .is_some_and(|caster| sides.get(caster).ok() == hit_side && hit_side.is_some());
                 commands.trigger(AttemptDamage {
                     entity: colliding_entity,
                     damage: projectile.damage,
                     source_item: Some(projectile_entity),
-                    attacker: credited_attack_of
-                        .map(|credited_attack_of| credited_attack_of.attacker),
+                    attacker: caster.filter(|_| !is_own),
                     direction: velocity.try_normalize(),
                     impact: element.map(|element| element.impact_on_hit()),
                     ..default()
@@ -245,7 +306,7 @@ fn on_fire_projectiles(
     fire: On<FireProjectiles>,
     mut commands: Commands,
     sources: Query<&Projectiles>,
-    templates: Query<&Projectile, Allow<Disabled>>,
+    templates: Query<(&Projectile, Option<&Element>), Allow<Disabled>>,
     holders: Query<(&CombatSide, &StatMultipliers)>,
 ) -> Result {
     let projectiles = sources.get(fire.source)?;
@@ -256,7 +317,9 @@ fn on_fire_projectiles(
         return Ok(());
     };
     for template in projectiles.iter() {
-        let projectile = templates.get(template)?;
+        let (projectile, element) = templates.get(template)?;
+        let is_careless =
+            side == CombatSide::Enemy && matches!(element, Some(Element::Fire | Element::Frost));
         let projectile_direction = Rot2::radians(projectile.angle_offset) * aim_direction;
         let projectile_angle = projectile_direction.to_angle();
         let position = fire.position + (projectile_direction * projectile.spawn_offset);
@@ -283,7 +346,11 @@ fn on_fire_projectiles(
                 damage: projectile.damage.scaled(stat_multipliers.damage),
                 ..projectile.clone()
             },
-            side.projectile_layers(),
+            if is_careless {
+                side.careless_layers()
+            } else {
+                side.projectile_layers()
+            },
             CreditedAttackOf {
                 attacker: fire.holder,
             },

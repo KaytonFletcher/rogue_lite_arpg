@@ -25,8 +25,8 @@ pub mod prelude {
     pub use super::impact::HitStop;
     pub use super::poise::Poise;
     pub use super::projectile::{
-        FIREBALL_SPEED, FireProjectiles, Projectile, ProjectileReflection, Projectiles, bat_spit,
-        fireball, fireball_with_speed, icebolt, pull_back_from_walls,
+        CutInTwo, FIREBALL_SPEED, FireProjectiles, Projectile, ProjectileReflection, Projectiles,
+        SpellCut, bat_spit, fireball, fireball_with_speed, icebolt, pull_back_from_walls,
     };
     #[cfg(feature = "dev_tools")]
     pub use super::status_effects::StatusOf;

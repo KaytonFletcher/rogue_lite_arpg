@@ -142,6 +142,11 @@ static CLASH_RING: Burst = Burst {
 };
 static CLASH_SPARKS: Burst = Burst {
     count: 18,
+    colors: &[
+        Color::srgb_u32(0xDF_E5EB),
+        Color::srgb_u32(0xDF_E5EB),
+        Color::srgb_u32(0xAE_B5BD),
+    ],
     seconds: Interval::new(0.2, 0.6),
     speed: Interval::new(40.0, 230.0),
     spread: 180.0,

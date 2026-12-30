@@ -279,7 +279,10 @@ pub struct Breathed {
 }
 
 fn on_hurt_lose_the_breath(hurt: On<DamageDealt>, mut commands: Commands) {
-    commands.entity(hurt.entity).try_remove::<Tending>();
+    // Not from what only burns or drains.
+    if hurt.impact.is_some() {
+        commands.entity(hurt.entity).try_remove::<Tending>();
+    }
 }
 
 /// A blow brings him to his feet, whatever it is.

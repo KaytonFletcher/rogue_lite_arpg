@@ -515,6 +515,14 @@ const RISEN_FURROW: SwingSpec = SwingSpec {
     ..RISEN_BLOW
 };
 
+/// How long time stands still for a spell cut in two.
+pub const CUT_SPELL_HIT_STOP: f32 = 0.06;
+/// A bat whose bite a dodge slips past ploughs into the ground: how far, and how long it flaps
+/// there.
+pub const BAT_PLOUGHS: f32 = 40.0;
+pub const BAT_GROUNDED: f32 = 1.1;
+/// How much sooner a body stands up that fire has got to, in seconds.
+pub const FIRE_HURRIES: f32 = 3.0;
 /// How long the button has to be down before the end of a blow for the scythe to come next.
 pub const HOLD_SECONDS: f32 = 0.22;
 /// How long the shake of a landed blow takes to fade.

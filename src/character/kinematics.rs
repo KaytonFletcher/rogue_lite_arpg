@@ -58,8 +58,8 @@ impl KnockedBack {
     }
 }
 
-/// Whether a character is interrupted: staggered by a hit, stunned, defeated, still [`Rising`] or
-/// busy with a [`Haul`].
+/// Whether a character is interrupted: staggered by a hit, stunned, defeated, still [`Rising`],
+/// busy with a [`Haul`] or [`Grounded`].
 /// An interrupted character can't start using an item or ability, and loses any use or finite
 /// motion in progress.
 #[derive(QueryData)]
@@ -69,6 +69,7 @@ pub struct InterruptionState {
     knocked_back: Option<&'static KnockedBack>,
     is_rising: Has<Rising>,
     is_hauling: Has<Haul>,
+    is_grounded: Has<Grounded>,
 }
 
 impl InterruptionStateItem<'_, '_> {
@@ -79,6 +80,7 @@ impl InterruptionStateItem<'_, '_> {
             || self.stat_multipliers.is_stunned()
             || self.is_rising
             || self.is_hauling
+            || self.is_grounded
     }
 }
 
@@ -194,6 +196,8 @@ pub(super) fn kinematics_to_velocity(
             Vec2::ZERO
         } else if let Some(tending) = tending {
             tending.velocity(transform.translation.xy(), delta_secs)
+        } else if stat_multipliers.is_stunned() {
+            Vec2::ZERO
         } else if let Some(haul) = haul {
             haul.velocity(transform.translation.xy(), delta_secs)
         } else {

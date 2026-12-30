@@ -15,7 +15,9 @@ use bevy::prelude::*;
 use super::{EnemyKind, Experience};
 use crate::character::perception::Camp;
 use crate::prelude::*;
-use crate::tuning::{MOST_RISEN, REMAINS_RISE_SECONDS, RISEN_RISE, RISES_APART, TEND_BREATHS};
+use crate::tuning::{
+    FIRE_HURRIES, MOST_RISEN, REMAINS_RISE_SECONDS, RISEN_RISE, RISES_APART, TEND_BREATHS,
+};
 
 impl EnemyKind {
     /// What one of these stands up as once it has fallen.
@@ -38,6 +40,8 @@ pub struct Remains {
     is_calmed: bool,
     /// How far a Risen has hauled it up, from 0 to 1, in this frame.
     hauled: f32,
+    /// Its age when fire got to it.
+    caught_at: Option<f32>,
     /// How far it has been brought back to rest, from 0 to 1. It follows the breaths and slips
     /// back.
     rest: f32,
@@ -77,6 +81,22 @@ impl Remains {
 
     pub fn is_being_tended(&self) -> bool {
         self.rest > 0.0 && self.rest > self.breaths as f32 / TEND_BREATHS as f32
+    }
+
+    /// Fire hurries it, once. The last moment of quiet stays.
+    fn catch_fire(&mut self) {
+        if self.caught_at.is_none() {
+            let latest = (HELD_FROM - 0.1) * REMAINS_RISE_SECONDS;
+            self.age = self.age.max((self.age + FIRE_HURRIES).min(latest));
+            self.previous = self.age;
+            self.caught_at = Some(self.age);
+        }
+    }
+
+    /// Whether it still burns.
+    pub fn is_burning(&self) -> bool {
+        self.caught_at
+            .is_some_and(|caught| self.age - caught < BURNS)
     }
 
     /// A Risen pulls at it: `share` of the way to its feet.
@@ -258,6 +278,30 @@ pub(super) struct StandUp {
     pub camp: Camp,
     /// How many whole breaths the body had. Each has weakened it.
     pub breaths: usize,
+}
+
+/// Seconds it burns, and how near a spell has to go out for it to catch.
+const BURNS: f32 = 1.6;
+const CATCHES_WITHIN: f32 = 24.0;
+/// How high over the ground spells fly.
+const SPELL_HEIGHT: f32 = 18.0;
+
+/// Fire that goes out over a body gets to it.
+pub(super) fn on_fire_catch(
+    gone: On<Remove<Element>>,
+    spells: Query<(&Element, &Transform), Without<CutInTwo>>,
+    mut bodies: Query<(&mut Remains, &Corpse, &Transform)>,
+) {
+    let Ok((Element::Fire, spell)) = spells.get(gone.entity) else {
+        return;
+    };
+    let below = spell.translation.xy() - Vec2::new(0.0, SPELL_HEIGHT);
+    for (mut remains, corpse, transform) in &mut bodies {
+        let trunk = transform.translation.xy() + corpse.trunk();
+        if trunk.distance(below) < CATCHES_WITHIN {
+            remains.catch_fire();
+        }
+    }
 }
 
 /// Seconds for which one goes on that can't stand up yet.
