@@ -4,6 +4,7 @@ use super::{
     Experience, enemy_children, enemy_motion_sources, ground_sight_ray, spawn_enemy_with_equipment,
 };
 use crate::character::ability::speed_and_damage_rally;
+use crate::character::animation::{AnimationSheet, drawn_with_weapons};
 use crate::character::brain::{
     ACTION_BASELINE_IDLE, ATTACK_FINISHED, Action, Behavior, BrainDefinition, CAST_DISTANCE_RANGE,
     CAST_MAX_RANGE, CAST_MIN_RANGE, CHASE_CAST_RANGE, CommitPolicy, Consideration,
@@ -14,6 +15,7 @@ use crate::character::brain::{
 use crate::character::motion::{
     CrowdSense, Idle, KeepDistance, MotionKey, MotionSources, Orbit, sidestep, slide, step_in,
 };
+use crate::character::{CharacterSheet, FacesTarget, WeaponSheets};
 use crate::interval::Interval;
 use crate::prelude::*;
 
@@ -298,28 +300,31 @@ pub(super) fn spawn_fire_mage(
     }
 }
 
-/// A mage's look and body: an enemy-sheet sprite carrying a spare potion, regenerating
-/// `mana_regen` mana a second.
+/// A mage's look and body: a robe with the staff drawn in hand, carrying a spare potion,
+/// regenerating `mana_regen` mana a second.
 fn mage_body(
     image: Handle<Image>,
     mana_regen: f32,
     sprites: &SpriteAssets,
     sprite_layouts: &SpriteSheetLayouts,
 ) -> impl Scene {
-    let sprite = Sprite::from_atlas_image(
+    let sheet = CharacterSheet {
         image,
-        TextureAtlas {
-            layout: sprite_layouts.enemy.clone(),
-            ..default()
-        },
-    );
+        layout: sprite_layouts.three_quarter.clone(),
+        clips: AnimationSheet::mage(),
+    };
+    let sheets = WeaponSheets {
+        staff: Some(sheet.clone()),
+        ..WeaponSheets::sword_only(sheet)
+    };
     bsn! {
         ~Health::new(20.0)
         ~{CrowdSense::default()}
         ground_sight_ray()
         YSort::from_offset(CHARACTER_FEET_POS_OFFSET)
         ~Mana::new(100.0, mana_regen)
-        template(move |_| Ok(sprite.clone()))
+        @drawn_with_weapons(sheets)
+        ~{FacesTarget { within: STAFF_REACH }}
         Items [
             @health_potion(sprites)
         ]

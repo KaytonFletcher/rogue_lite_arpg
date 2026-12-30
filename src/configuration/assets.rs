@@ -21,8 +21,6 @@ pub(super) fn plugin(app: &mut App) {
 pub struct SpriteSheetLayouts {
     #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 64, columns = 13, rows = 21))]
     pub player: Handle<TextureAtlasLayout>,
-    #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 64, columns = 13, rows = 21))]
-    pub enemy: Handle<TextureAtlasLayout>,
     /// Every character sheet `tools/sprites/sheet34.py` packs.
     #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 21))]
     pub three_quarter: Handle<TextureAtlasLayout>,
@@ -139,13 +137,13 @@ pub struct SpriteAssets {
     pub knight_axe_sprite_sheet: Handle<Image>,
     #[asset(path = "player/knight_staff.png")]
     pub knight_staff_sprite_sheet: Handle<Image>,
-    #[asset(path = "enemies/ice_mage_enemy.png")]
+    #[asset(path = "enemies/ice_mage_34.png")]
     pub ice_mage_enemy_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/warrior_34.png")]
     pub warrior_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/risen_34.png")]
     pub risen_sprite_sheet: Handle<Image>,
-    #[asset(path = "enemies/fire_mage_enemy.png")]
+    #[asset(path = "enemies/fire_mage_34.png")]
     pub fire_mage_enemy_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/bat.png")]
     pub bat_enemy_sprite_sheet: Handle<Image>,

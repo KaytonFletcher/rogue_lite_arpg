@@ -368,18 +368,19 @@ RecipeFile(
                 (Enemy(Warrior), (25, 12)),
                 (Enemy(Warrior), (27, 10)),
                 (Enemy(Warrior), (38, 12)),
-                // The camp around the brazier.
+                // The camp around the brazier, and the mage who keeps it lit.
                 (Enemy(Warrior), (47, 7)),
                 (Enemy(Warrior), (46, 11)),
-                (Enemy(Warrior), (50, 9)),
                 (Enemy(Warrior), (49, 12)),
-                // The battlefield, where two of the bodies are up again.
+                (Enemy(FireMage), (51, 9)),
+                // The battlefield, where two of the bodies are up again and bats feed on the rest.
                 (Enemy(Risen), (57, 14)),
                 (Enemy(Risen), (59, 16)),
-                (Enemy(Warrior), (58, 12)),
+                (Enemy(Bat), (58, 11)),
+                (Enemy(Bat), (61, 14)),
                 // The last stand at the spring, before the gap in the palisade.
                 (Enemy(Warrior), (67, 13)),
-                (Enemy(Warrior), (71, 12)),
+                (Enemy(IceMage), (71, 12)),
                 (Enemy(Warrior), (69, 8)),
                 (Enemy(Risen), (72, 8)),
             ],

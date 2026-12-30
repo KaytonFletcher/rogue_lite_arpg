@@ -280,6 +280,8 @@ impl Clip {
 
 /// First row of the blows in a sheet of [`AnimationSheet::three_quarter`], four for each.
 const FIRST_BLOW_ROW: usize = 9;
+/// Frames of a mage's cast. The spell leaves on the fourth.
+const CAST_FRAMES: usize = 6;
 /// The frame of the first blow with the sword arm all the way up and back.
 const FLUNG_UP: usize = 2;
 
@@ -443,6 +445,17 @@ impl AnimationSheet {
             Vec2::new(-6.0, -24.0),
         );
         sheet.smears = Some(WARRIOR_SMEARS);
+        sheet
+    }
+
+    /// A mage of the Kingdom (`tools/sprites/mage.py`): the warrior's bodies in a robe, and one
+    /// cast.
+    pub(super) fn mage() -> Self {
+        let walk = Clip::new(8, 0.1).with_stride(WARRIOR_STRIDE);
+        let trunk = Vec2::new(-6.0, -24.0);
+        let mut sheet = Self::three_quarter(Clip::new(4, 0.3), walk, &WARRIOR_FALL, trunk);
+        sheet.clips[CharacterAnimationState::Attacking.index()] =
+            Clip::new(CAST_FRAMES, 0.1).in_rows([9, 10, 11, 12]);
         sheet
     }
 

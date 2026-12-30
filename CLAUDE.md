@@ -52,6 +52,7 @@ Bevy's own source helps with shaders and rendering:
 | Blood on bodies, blood on the ground (both shaders) | `src/vfx/flesh.*`, `src/vfx/stains.*` |
 | Attacks of the fighters: poses, arm, smears; a new blow or fighter | `tools/sprites/blows/` and its README |
 | Standing, walks, the dodge | `tools/sprites/mend/` and its README |
+| The mages: robe, hood, staff, their cast | `tools/sprites/mage.py` |
 | The slash of a hit by an axe | `tools/sprites/draw_impact.py` |
 | Maps | `assets/config/map_recipes.ron`, `props.ron` |
 

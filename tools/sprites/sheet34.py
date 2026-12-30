@@ -3,7 +3,7 @@
 python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
 
 mend/ goes over the knight's and the warrior's standing, walking and dodging, blows/ draws their
-attacks. Their deaths and the Risen are packed as they came. The smears are blows/smears.py's.
+attacks. The mages are mage.py's. Their deaths and the Risen are packed as they came. The smears are blows/smears.py's.
 
 pixellab34/ holds the PixelLab strips exactly as its read-only tools returned them: `join --as
 rows` sheets for the bodies (an 18px label header, frames on flat slate). Nothing is recoloured.
@@ -24,6 +24,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
 import kneel  # noqa: E402
+import mage  # noqa: E402
 import rise  # noqa: E402
 import worn  # noqa: E402
 
@@ -78,7 +79,7 @@ def load_bodies(folder, spec):
 
 def row_of(who, state, direction):
     """Where a clip lies in the packed sheet of `who`."""
-    names = blows(who)
+    names = ["cast"] if who in mage.ORDERS else blows(who)
     first = {"idle": 0, "walk": 4, "death": DEATH, "dodge": DEATH + 1 + 4 * len(names)}
     first |= {name: DEATH + 1 + 4 * i for i, name in enumerate(names)}
     if state == "rise":
@@ -161,6 +162,10 @@ def main():
     for who in BODIES:
         frames = finished(who, approved(who, args.source))
         save(pack(frames, who), os.path.join(args.assets, OUTPUTS[who]))
+    soldiers = approved("warrior", args.source)
+    for who in mage.ORDERS:
+        save(pack(mage.frames(who, soldiers), who),
+             os.path.join(args.assets, f"enemies/{who}_34.png"))
 
 
 if __name__ == "__main__":
