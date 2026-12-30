@@ -167,6 +167,8 @@ def chop(who, name, facing):
         if s < 0:       # he hides most of it
             wide, far = wide + 4, far - 3
         start = point if facing == "south" else (raised.at[0], raised.at[1] + 22)
+        # One who leans far back holds it out to the side; the blow still comes down over his head.
+        start = min(max(start[0], aim - 14), aim + 14), start[1]
         for i, (a, b, thick, tone) in enumerate(
                 [(start, (aim, far), wide, light),
                  ((aim, CHEST[1] + s * 6), (aim, far + s * 2), wide * 0.6, mid),
