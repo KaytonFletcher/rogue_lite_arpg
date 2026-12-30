@@ -83,6 +83,7 @@ fn on_melee_took_effect(
         Option<&FightingStyle>,
         Option<&mut Combo>,
     )>,
+    mut cooldowns: Query<&mut Cooldown>,
     time: Res<Time>,
 ) -> Result {
     let weapon = weapons.get(took_effect.source)?;
@@ -97,6 +98,12 @@ fn on_melee_took_effect(
         facing.set_if_neq(FacingDirection::from_nearest_axis(vision.aim_direction));
     }
     let blow = combo.map_or(0, |mut combo| combo.count(blows, time.elapsed_secs()));
+    // Each blow has its own time until the next.
+    if style.is_none()
+        && let Ok(mut cooldown) = cooldowns.get_mut(took_effect.source)
+    {
+        cooldown.wait_instead(blows[blow].cooldown(), time.elapsed_secs());
+    }
     let swing = Swing::new(
         &blows[blow],
         blow,

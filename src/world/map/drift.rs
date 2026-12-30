@@ -451,11 +451,16 @@ const STREAK_Z: f32 = 8.8;
 const STREAK_COLOR: Color = Color::srgb(0.87, 0.9, 0.92);
 const STREAK_ALPHA: f32 = 0.3;
 
-fn draw_gusts(time: Res<Time>, mut specks: ResMut<Specks>, mut streaks: Local<Vec<Streak>>) {
+fn draw_gusts(
+    time: Res<Time>,
+    hush: Res<Hush>,
+    mut specks: ResMut<Specks>,
+    mut streaks: Local<Vec<Streak>>,
+) {
     let mut random = rand::rng();
     let seconds = time.elapsed_secs();
     let place = random_in(specks.seen(), &mut random);
-    let strength = gust(place, seconds);
+    let strength = hush.gust(place, seconds, gust(place, seconds));
     if strength > VISIBLE_GUST
         && streaks.len() < MOST_STREAKS
         && happens(

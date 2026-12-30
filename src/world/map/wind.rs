@@ -116,3 +116,80 @@ mod tests {
         }
     }
 }
+
+/// Places where the wind holds its breath. Whoever makes one quiet says so in every frame; what is
+/// quiet no more lets go at once, and all grass around it is thrown outward.
+#[derive(Resource, Debug, Default)]
+pub struct Hush {
+    quiet: Vec<Vec2>,
+    was_quiet: Vec<Vec2>,
+    /// Where it was let go, and when in game time.
+    snapped: Vec<(Vec2, f32)>,
+}
+
+/// How far around it a place is quiet.
+const HUSHED_WITHIN: f32 = 120.0;
+/// How long the grass stays down once it is let go, and how fast that spreads.
+const SNAP_SECONDS: f32 = 0.22;
+const SNAP_SPEED: f32 = 700.0;
+/// Two places nearer than this are the same one, a frame later.
+const SAME: f32 = 12.0;
+
+impl Hush {
+    /// Holds the wind at `place` in this frame.
+    pub fn hold(&mut self, place: Vec2) {
+        self.quiet.push(place);
+    }
+
+    /// The gust at `place` with that taken into account.
+    pub(super) fn gust(&self, place: Vec2, now: f32, blows: f32) -> f32 {
+        let is_thrown = self.snapped.iter().any(|(from, at)| {
+            let away = from.distance(place);
+            let since = now - at - away / SNAP_SPEED;
+            away < HUSHED_WITHIN && (0.0..SNAP_SECONDS).contains(&since)
+        });
+        let is_near = |from: &Vec2| from.distance_squared(place) < HUSHED_WITHIN * HUSHED_WITHIN;
+        if is_thrown {
+            1.0
+        } else if self.was_quiet.iter().any(is_near) {
+            0.0
+        } else {
+            blows
+        }
+    }
+}
+
+/// Lets go of every place nobody held in the last frame.
+pub(super) fn let_go(time: Res<Time>, mut hush: ResMut<Hush>) {
+    if time.is_paused() || time.delta_secs() <= 0.0 {
+        hush.quiet.clear();
+        return;
+    }
+    let now = time.elapsed_secs();
+    let hush = &mut *hush;
+    for place in &hush.was_quiet {
+        if !hush.quiet.iter().any(|held| held.distance(*place) < SAME) {
+            hush.snapped.push((*place, now));
+        }
+    }
+    hush.was_quiet = std::mem::take(&mut hush.quiet);
+    hush.snapped.retain(|(_, at)| now - at < 0.6);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wind_stops_and_then_snaps() {
+        let mut hush = Hush::default();
+        assert_eq!(hush.gust(Vec2::ZERO, 1.0, 0.4), 0.4);
+        hush.was_quiet.push(Vec2::ZERO);
+        assert_eq!(hush.gust(Vec2::new(20.0, 0.0), 1.0, 0.4), 0.0);
+        assert_eq!(hush.gust(Vec2::new(300.0, 0.0), 1.0, 0.4), 0.4);
+        hush.was_quiet.clear();
+        hush.snapped.push((Vec2::ZERO, 1.0));
+        assert_eq!(hush.gust(Vec2::new(20.0, 0.0), 1.1, 0.0), 1.0);
+        assert_eq!(hush.gust(Vec2::new(20.0, 0.0), 1.5, 0.0), 0.0);
+    }
+}

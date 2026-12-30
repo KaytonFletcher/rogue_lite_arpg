@@ -8,6 +8,7 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use super::corpse::{Corpse, Fall};
+use super::enemy::Haul;
 use super::perception::KnownTargets;
 use crate::interval::Interval;
 use crate::prelude::*;
@@ -382,7 +383,7 @@ impl AnimationSheet {
                 flap,
             ],
             trunk: Vec2::new(0.0, -16.0),
-            drop: 7.0,
+            drop: 12.0,
             preserve_phase: true,
             smears: None,
         }
@@ -487,7 +488,7 @@ fn update_animation_state(
         &Kinematics,
         &StatMultipliers,
         Option<&KnockedBack>,
-        (Option<&Dodge>, Option<&Tending>),
+        (Option<&Dodge>, Option<&Tending>, Option<&Haul>),
         &Vision,
         Option<&Health>,
         Option<&FacesTarget>,
@@ -504,7 +505,7 @@ fn update_animation_state(
         kinematics,
         stat_multipliers,
         knocked_back,
-        (dodge, tending),
+        (dodge, tending, haul),
         vision,
         health,
         faces_target,
@@ -532,6 +533,16 @@ fn update_animation_state(
         if let Some(tending) = tending {
             state.set_if_neq(CharacterAnimationState::Tending);
             facing.set_if_neq(tending.facing);
+            continue;
+        }
+
+        if let Some(haul) = haul {
+            facing.set_if_neq(haul.facing);
+            state.set_if_neq(if haul.is_pulling() {
+                CharacterAnimationState::Rising
+            } else {
+                CharacterAnimationState::Moving
+            });
             continue;
         }
 
@@ -645,7 +656,12 @@ fn play_animations(
         &Kinematics,
         &StatMultipliers,
         Option<&Swing>,
-        (Option<&Dodge>, Option<&Tending>, Option<&Dive>),
+        (
+            Option<&Dodge>,
+            Option<&Tending>,
+            Option<&Dive>,
+            Option<&Haul>,
+        ),
         Option<&Corpse>,
         &mut FrameCursor,
         &mut Sprite,
@@ -660,7 +676,7 @@ fn play_animations(
         kinematics,
         stat_multipliers,
         swing,
-        (dodge, tending, dive),
+        (dodge, tending, dive, haul),
         corpse,
         mut cursor,
         mut sprite,
@@ -690,6 +706,8 @@ fn play_animations(
             && let Some(tending) = tending
         {
             cursor.frame = tending.frame().min(clip.frame_count - 1);
+        } else if let Some(haul) = haul.filter(|haul| haul.is_pulling()) {
+            cursor.frame = haul.column().min(clip.frame_count - 1);
         } else if stat_multipliers.is_stunned() && corpse.is_none() {
             // Frozen stiff in the middle of whatever it was.
         } else if let Some(dive) = dive.copied().filter(|_| corpse.is_none()) {

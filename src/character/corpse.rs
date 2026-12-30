@@ -34,6 +34,15 @@ pub struct Corpse {
 
 /// The hop of a body as it hits the ground: seconds since, and height.
 const HOP: [(f32, f32); 2] = [(0.05, 2.0), (0.1, 1.0)];
+/// The same for one that falls out of the air: it bounces.
+const BOUNCE: [(f32, f32); 6] = [
+    (0.04, 3.0),
+    (0.09, 5.0),
+    (0.14, 4.0),
+    (0.18, 1.0),
+    (0.22, 0.0),
+    (0.27, 1.0),
+];
 /// Under everyone standing, over their shadows.
 const LYING_DEPTH: f32 = 1.2;
 
@@ -74,7 +83,8 @@ impl Corpse {
     pub(super) fn sprite_offset(&self) -> Vec2 {
         let fallen = (self.age / self.fall.lands).min(1.0);
         let since = self.age - self.fall.lands;
-        let hop = HOP
+        let hops: &[(f32, f32)] = if self.fall.drop > 0.0 { &BOUNCE } else { &HOP };
+        let hop = hops
             .iter()
             .find(|(until, _)| (0.0..*until).contains(&since))
             .map_or(0.0, |(_, height)| *height);

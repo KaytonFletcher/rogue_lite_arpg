@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use super::particles::{Burst, Particles};
 use super::specks::Shape;
+use super::stains::Stains;
 use crate::interval::Interval;
 use crate::prelude::*;
 
@@ -206,10 +207,15 @@ const WAKE_SPACING: f32 = 7.0;
 const PLOUGHING_SPEED: f32 = 45.0;
 const PLOUGH_SPACING: f32 = 5.0;
 
-/// Trails dust from the feet of everyone a blow sends skidding.
+/// Half the way between the ruts of two heels, and how long a bit of one is.
+const HEELS: f32 = 2.5;
+const RUT: f32 = 7.0;
+
+/// Trails dust from the feet of everyone a blow sends skidding, whose heels plough up the ground.
 pub(super) fn skid_from_blows(
     time: Res<Time>,
     mut particles: ResMut<Particles>,
+    mut stains: ResMut<Stains>,
     ground: Ground,
     shoved: Query<(&KnockedBack, &Transform)>,
 ) {
@@ -220,6 +226,13 @@ pub(super) fn skid_from_blows(
             let feet = transform.translation.xy() + Vec2::new(0.0, SOLES);
             let colors = dust_colors(ground.at(feet));
             particles.throw_colored(&PLOUGHED, colors, feet, 0.0, velocity);
+            if velocity.length() > 2.0 * PLOUGHING_SPEED && ground.takes_stains(feet) {
+                let now = time.elapsed_secs_wrapped();
+                let aside = velocity.normalize().perp() * HEELS;
+                for heel in [feet + aside, feet - aside] {
+                    stains.cut_into(heel, velocity, RUT, 1.0, now);
+                }
+            }
         }
     }
 }
@@ -320,6 +333,10 @@ pub struct Steps {
     run: Vec2,
     since_run: f32,
     on_left_foot: bool,
+    /// How many more of them leave a print.
+    bloody: u8,
+    /// Where the point of a sword that drags behind was last.
+    drags_from: Option<Vec2>,
 }
 
 /// What a frame of walking stirs up.
@@ -332,6 +349,11 @@ enum Stir {
 }
 
 impl Steps {
+    /// Which way he goes, or down the screen for one who has never run.
+    fn run_or_down(&self) -> Vec2 {
+        self.run.try_normalize().unwrap_or(Vec2::NEG_Y)
+    }
+
     /// Follows the walker to `feet`, `delta_secs` after the last time.
     fn follow(&mut self, feet: Vec2, delta_secs: f32) -> Stir {
         let Some(last) = self.last.replace(feet) else {
@@ -365,13 +387,57 @@ impl Steps {
     }
 }
 
-/// Leaves a faint trace of every step.
+/// Steps on which boots that stood in blood still leave prints.
+const BLOODY_STEPS: u8 = 8;
+/// Where the point of a Risen's sword is as he walks, from his soles, looking down, right, up and
+/// left; and how far he goes from one bit of the groove it leaves to the next.
+const DRAGS: [Vec2; 4] = [
+    Vec2::new(-15.0, 1.0),
+    Vec2::new(18.0, 0.0),
+    Vec2::new(16.0, 2.0),
+    Vec2::new(-20.0, 0.0),
+];
+const DRAG_SPACING: f32 = 5.0;
+
+/// The groove a walking Risen's sword leaves behind.
+pub(super) fn drag_swords(
+    time: Res<Time>,
+    mut stains: ResMut<Stains>,
+    ground: Ground,
+    mut walkers: Query<
+        (&mut Steps, &Transform, &EnemyKind, &FacingDirection),
+        (Without<Swing>, Without<Corpse>, Without<Rising>),
+    >,
+) {
+    for (mut steps, transform, kind, facing) in &mut walkers {
+        if *kind != EnemyKind::Risen {
+            continue;
+        }
+        let point = transform.translation.xy() + Vec2::new(0.0, SOLES) + DRAGS[facing.index()];
+        let last = *steps.drags_from.get_or_insert(point);
+        let way = point - last;
+        if way.length() < DRAG_SPACING {
+            continue;
+        }
+        steps.drags_from = Some(point);
+        // A turn swings it round through the air.
+        if way.length() < 2.5 * DRAG_SPACING && ground.takes_stains(point) {
+            let middle = last + way / 2.0;
+            let now = time.elapsed_secs_wrapped();
+            stains.cut_into(middle, way, way.length() + 2.0, 0.9, now);
+        }
+    }
+}
+
+/// Leaves a faint trace of every step, and prints of boots that stood in blood.
 pub(super) fn follow_steps(
     time: Res<Time>,
     mut particles: ResMut<Particles>,
+    mut stains: ResMut<Stains>,
     ground: Ground,
-    mut walkers: Query<(&mut Steps, &Transform, Option<&EnemyKind>, Has<Dodge>)>,
+    mut walkers: Query<(&mut Steps, &Transform, Option<&EnemyKind>, Has<Dodge>), Without<Corpse>>,
 ) {
+    let now = time.elapsed_secs_wrapped();
     for (mut steps, transform, kind, is_dodging) in &mut walkers {
         if kind == Some(&EnemyKind::Bat) || is_dodging {
             continue;
@@ -387,6 +453,15 @@ pub(super) fn follow_steps(
                 let side = if steps.on_left_foot { -1.0 } else { 1.0 };
                 let foot = feet + Vec2::new(side * HALF_STANCE, 0.0);
                 let footing = ground.at(foot);
+                if stains.is_wet(foot, now) {
+                    steps.bloody = BLOODY_STEPS;
+                } else if steps.bloody > 0 {
+                    let faint = f32::from(steps.bloody) / f32::from(BLOODY_STEPS);
+                    steps.bloody -= 1;
+                    if ground.takes_stains(foot) {
+                        stains.print(foot, steps.run_or_down(), 0.45 + 0.55 * faint, now);
+                    }
+                }
                 match footing {
                     Footing::Earth | Footing::Ash => {
                         let colors = dust_colors(footing);

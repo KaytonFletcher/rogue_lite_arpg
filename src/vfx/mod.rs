@@ -65,7 +65,7 @@ pub(super) fn plugin(app: &mut App) {
             (
                 dust::kick_up_dust,
                 dust::dodge_in_dust,
-                dust::follow_steps,
+                (dust::follow_steps, dust::drag_swords).chain(),
                 dust::skid_from_blows,
                 blows::chop_the_ground,
                 blood::spill_from_the_fallen,
@@ -76,6 +76,7 @@ pub(super) fn plugin(app: &mut App) {
                     unreturned::shed,
                     rest::lift_off,
                     rest::grow_reeds,
+                    rest::walk_away,
                     bats::show_bites,
                     bats::trail_dives,
                     spells::gather,
@@ -97,6 +98,7 @@ pub(super) fn plugin(app: &mut App) {
             Update,
             (
                 unreturned::go_through_looks.in_set(InGameSystems::PlayerInput),
+                unreturned::hold_the_wind.in_set(VfxSystems::Particles),
                 (unreturned::cast_shadows, unreturned::move_shadows)
                     .chain()
                     .in_set(VfxSystems::Tint),

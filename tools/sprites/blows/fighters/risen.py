@@ -127,7 +127,7 @@ FIGHTER = Fighter(
     tint=(c("steel", 4), c("steel", 3), c("steel", 3)), glint=0,
     blows={"cut": Blow("across", "RISEN_BLOW", 6, (6, 7), CUT, reach=46, width=23, lean=LEAN,
                        long=LONG),
-           "arm first": Blow("thrust", "RISEN_ARM_FIRST", 4, (4, 5), ARM_FIRST, reach=77, width=10,
+           "arm first": Blow("thrust", "RISEN_ARM_FIRST", 4, (4, 5), ARM_FIRST, reach=77, width=15,
                              in_a_row=False, lean=(6, 0, -3, -6, -6, -4, 2, 3, 4, 2),
                              long=(1.0, 1.0, 1.1, 1.1, 1.9, 1.9, 1.0, 1.0, 1.0, 1.0)),
            "drill": Blow("chop", "RISEN_DRILL", 6, (6,), DRILL, reach=58, width=16, in_a_row=False,

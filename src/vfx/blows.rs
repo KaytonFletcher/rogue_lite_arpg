@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use super::dust::dust_colors;
 use super::particles::{Burst, Particles};
 use super::specks::Shape;
+use super::stains::Stains;
 use crate::interval::Interval;
 use crate::prelude::*;
 use crate::tuning::KICK_SECONDS;
@@ -83,6 +84,8 @@ static CLODS: Burst = Burst {
     gravity: 420.0,
     ..Burst::NONE
 };
+/// Length and width of the cut it leaves there.
+const CHOP_CUT: (f32, f32) = (13.0, 2.4);
 /// How far ahead of him a chop meets the ground.
 const CHOP_REACH: f32 = 38.0;
 /// How far it throws the camera along, in art pixels.
@@ -128,9 +131,9 @@ static CLASH_RING: Burst = Burst {
     count: 16,
     shapes: &[Shape::Clod, Shape::Dot],
     colors: &[
-        Color::srgb_u32(0xFF_F4CD),
-        Color::srgb_u32(0xE2_BF7B),
-        Color::srgb_u32(0xBF_924F),
+        Color::srgb_u32(0xDF_E5EB),
+        Color::srgb_u32(0xAE_B5BD),
+        Color::srgb_u32(0x80_8790),
     ],
     seconds: Interval::new(0.2, 0.28),
     speed: Interval::new(230.0, 260.0),
@@ -250,6 +253,8 @@ pub(super) fn on_blow_landed(
 
 /// A chop goes on into the ground, whether it hits anyone or not.
 pub(super) fn chop_the_ground(
+    time: Res<Time>,
+    mut stains: ResMut<Stains>,
     mut particles: ResMut<Particles>,
     mut shake: ResMut<CameraShake>,
     ground: Ground,
@@ -268,6 +273,15 @@ pub(super) fn chop_the_ground(
         let colors = dust_colors(ground.at(place));
         particles.throw_colored(&CHOPPED, colors, place, 0.0, ahead);
         particles.throw_colored(&CLODS, colors, place, 0.0, ahead);
+        if ground.takes_stains(place) {
+            stains.cut_into(
+                place,
+                ahead,
+                CHOP_CUT.0,
+                CHOP_CUT.1,
+                time.elapsed_secs_wrapped(),
+            );
+        }
         if is_player {
             shake.kick(ahead * CHOP_KICK, KICK_SECONDS);
         }

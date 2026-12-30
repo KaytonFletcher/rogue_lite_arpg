@@ -1,5 +1,6 @@
 """What lying unburied has done to a Risen, painted over every frame he has: his kit has gone dull, the
-hem of his tabard is in strips, peat has climbed his legs, and his helmet is dented and rusts.
+hem of his tabard is in strips, peat has climbed his legs, his helmet hangs to one side, and there is
+nothing under it.
 
 The drawings under it are the same as before, so nothing about how he moves changes here.
 """
@@ -14,7 +15,6 @@ from palette import PAL, c  # noqa: E402
 
 INK = c("ash", 0)
 PEAT = (c("earth", 0), c("earth", 1), c("earth", 2))
-RUST = (c("rust", 1), c("rust", 2), c("rust", 3))
 
 
 def light(px):
@@ -81,12 +81,41 @@ def worn(px, is_down=False):
     return out
 
 
-def rusted(px, head):
-    """Rust and a dent on the helmet, whose crown is at `head` (x, y)."""
+def hollow(px):
+    """`px`, seen from the front, with his helmet askew and nothing under its brim."""
     out = px.copy()
-    x, y = head
-    for dx, dy, step in ((2, 4, 1), (3, 4, 2), (3, 5, 1), (2, 5, 0), (-3, 6, 1), (-4, 6, 0), (-3, 7, 0),
-                         (1, 3, 1)):
-        if 0 <= y + dy < 96 and 0 <= x + dx < 96 and out[y + dy, x + dx, 3] and light(out)[y + dy, x + dx] > 200:
-            out[y + dy, x + dx] = (*RUST[step], 255)
+    red, _, blue = (px[..., i].astype(int) for i in range(3))
+    # The helmet is all pale, and the first thing from above that is a mass and no blade.
+    pale = (px[..., 3] > 0) & (light(px) > 250) & (blue < red + 40)
+    rows = [np.nonzero(pale[y])[0] for y in range(96)]
+    crown = next((y for y in range(80) if len(rows[y]) >= 5 and np.ptp(rows[y]) < 16
+                  and all(len(rows[y + k]) >= 5 for k in range(4))), None)
+    if crown is None:
+        return out
+    middle = int(round(np.median(rows[crown + 2])))
+    around = range(middle - 8, middle + 9)
+    counts = [sum(pale[y, x] for x in around if 0 <= x < 96) for y in range(crown, crown + 15)]
+    # Under it comes dark cloth, and then his arms, which are pale too.
+    brim = crown + next((i for i in range(6, 14) if counts[i] >= 8 and counts[i + 1] < 8), 11)
+    # The dark under it, narrower toward the chin.
+    for step, half in enumerate((5, 5, 5, 4, 3)):
+        y = brim + 1 + step
+        for x in range(middle - half, middle + half + 1):
+            if y < 96 and px[y, x, 3]:
+                out[y, x] = (*INK, 255)
+    # It hangs to one side: every column of it a little lower than the one before.
+    helmet = out[crown - 2:brim + 1].copy()
+    for x in around:
+        down = int(round((x - middle) * 0.2))
+        if down == 0 or not 0 <= x < 96:
+            continue
+        for y in range(len(helmet)):
+            came = y - down
+            at = crown - 2 + y
+            if 0 <= came < len(helmet):
+                if helmet[came, x, 3] or at < brim - 2:
+                    out[at, x] = helmet[came, x]
+        for y in range(brim + 1, brim + 1 + max(down, 0)):
+            if helmet[-1 - (brim + down - y), x, 3]:
+                out[y, x] = helmet[-1 - (brim + down - y), x]
     return out

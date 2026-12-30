@@ -51,7 +51,11 @@ pub(super) struct Sway {
 const HELD_DOWN: f32 = 0.5;
 const NODDING: f32 = 0.12;
 
-fn sway_plants(time: Res<Time>, mut plants: Query<(&Sway, &mut Sprite, &ViewVisibility)>) {
+fn sway_plants(
+    time: Res<Time>,
+    hush: Res<Hush>,
+    mut plants: Query<(&Sway, &mut Sprite, &ViewVisibility)>,
+) {
     let seconds = time.elapsed_secs();
     for (plant, mut sprite, in_view) in &mut plants {
         if !in_view.get() {
@@ -59,7 +63,7 @@ fn sway_plants(time: Res<Time>, mut plants: Query<(&Sway, &mut Sprite, &ViewVisi
         }
         // Neighbours answer a moment apart.
         let late = (plant.foot.x * 0.71).sin() * 0.15;
-        let blows = gust(plant.foot, seconds + late);
+        let blows = hush.gust(plant.foot, seconds, gust(plant.foot, seconds + late));
         let nods = ((seconds + late) * 8.0).sin() > 0.1;
         let leans = blows > HELD_DOWN || blows > NODDING && nods;
         let region = Some(if leans { plant.leaning } else { plant.upright });

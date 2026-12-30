@@ -5,10 +5,10 @@ use bevy_enhanced_input::prelude::*;
 use super::dodge::DodgeInput;
 use super::interact::PlayerInteractionInput;
 use super::tending::Tending;
-// Named, since the input crate has a combo of its own.
-use crate::combat::prelude::Combo;
 use crate::prelude::*;
-use crate::tuning::{ATTACK_BUFFER_SECONDS, LONGEST_HOLD, RISING, SCYTHE, THRUST, THRUST_WITHIN};
+use crate::tuning::{
+    ATTACK_BUFFER_SECONDS, HOLD_SECONDS, LONGEST_HOLD, RISING, SCYTHE, THRUST, THRUST_WITHIN,
+};
 
 pub(super) fn plugin(app: &mut App) {
     app.add_input_context::<Player>()
@@ -198,7 +198,8 @@ fn on_use_mainhand_input(
     mut actions: ActionCommands,
     status: ActionStatus,
     dodges: Query<&Dodge>,
-    mut kneeling: Query<&mut Combo, With<Tending>>,
+    // The input crate has a combo of its own.
+    mut kneeling: Query<&mut crate::prelude::Combo, With<Tending>>,
 ) {
     let player = use_mainhand.context;
     commands.entity(player).insert(HeldAttack::default());
@@ -226,7 +227,15 @@ fn on_use_mainhand_complete(use_mainhand: On<Complete<UseMainhand>>, mut command
 fn hold_attack(
     time: Res<Time>,
     mut commands: Commands,
-    mut players: Query<(Entity, Option<&mut HeldAttack>, &mut Swing, &mut Combo), Without<Dodge>>,
+    mut players: Query<
+        (
+            Entity,
+            Option<&mut HeldAttack>,
+            &mut Swing,
+            &mut crate::prelude::Combo,
+        ),
+        Without<Dodge>,
+    >,
     weapons: Query<&WeaponFamily>,
 ) {
     for (player, held, mut swing, mut combo) in &mut players {
@@ -240,7 +249,7 @@ fn hold_attack(
             continue;
         }
         let is_sword = weapons.get(swing.item) == Ok(&WeaponFamily::Sword);
-        if is_sword && swing.may_chain() {
+        if is_sword && swing.may_chain() && held.0 >= HOLD_SECONDS {
             combo.call(SCYTHE, time.elapsed_secs() + ATTACK_BUFFER_SECONDS);
             commands.entity(player).insert(BufferedAttack::default());
             *held = HeldAttack::default();
@@ -281,7 +290,7 @@ pub(super) fn release_buffered_attack(
         &mut BufferedAttack,
         Option<&Dodge>,
         &Vision,
-        &mut Combo,
+        &mut crate::prelude::Combo,
     )>,
 ) {
     for (player, mut buffered_attack, dodge, vision, mut combo) in &mut players {
@@ -307,9 +316,9 @@ pub(super) fn release_buffered_attack(
 fn on_use_offhand_input(
     use_offhand: On<Start<UseOffhand>>,
     mut actions: ActionCommands,
-    dodges: Query<&Dodge>,
+    busy: Query<(), Or<(With<Dodge>, With<Tending>)>>,
 ) {
-    if !dodges.contains(use_offhand.context) {
+    if !busy.contains(use_offhand.context) {
         actions.start(use_offhand.context, ActionKey::OFFHAND);
     }
 }

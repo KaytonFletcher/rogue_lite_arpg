@@ -5,6 +5,7 @@ use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 
 use super::corpse::BodyCollider;
+use super::enemy::Haul;
 use crate::prelude::*;
 
 /// Fraction of its intended speed below which a character counts as blocked.
@@ -57,7 +58,8 @@ impl KnockedBack {
     }
 }
 
-/// Whether a character is interrupted: staggered by a hit, stunned, defeated or still [`Rising`].
+/// Whether a character is interrupted: staggered by a hit, stunned, defeated, still [`Rising`] or
+/// busy with a [`Haul`].
 /// An interrupted character can't start using an item or ability, and loses any use or finite
 /// motion in progress.
 #[derive(QueryData)]
@@ -66,6 +68,7 @@ pub struct InterruptionState {
     stat_multipliers: &'static StatMultipliers,
     knocked_back: Option<&'static KnockedBack>,
     is_rising: Has<Rising>,
+    is_hauling: Has<Haul>,
 }
 
 impl InterruptionStateItem<'_, '_> {
@@ -75,6 +78,7 @@ impl InterruptionStateItem<'_, '_> {
             || self.health.is_dead()
             || self.stat_multipliers.is_stunned()
             || self.is_rising
+            || self.is_hauling
     }
 }
 
@@ -168,7 +172,8 @@ pub(super) fn kinematics_to_velocity(
         Option<&mut Swing>,
         Option<&mut Dodge>,
         Has<Rising>,
-        Option<(&Tending, &Transform)>,
+        &Transform,
+        (Option<&Tending>, Option<&Haul>),
     )>,
 ) {
     let delta_secs = time.delta_secs();
@@ -181,13 +186,16 @@ pub(super) fn kinematics_to_velocity(
         swing,
         dodge,
         is_rising,
-        tending,
+        transform,
+        (tending, haul),
     ) in &mut query
     {
         let mut walking_velocity = if is_rising {
             Vec2::ZERO
-        } else if let Some((tending, transform)) = tending {
+        } else if let Some(tending) = tending {
             tending.velocity(transform.translation.xy(), delta_secs)
+        } else if let Some(haul) = haul {
+            haul.velocity(transform.translation.xy(), delta_secs)
         } else {
             kinematics.velocity(stat_multipliers.speed)
         };

@@ -15,7 +15,7 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::map::RecipeCatalog;
     pub use super::map::{
-        Footing, Ground, MapBlueprint, MapRequest, NextMap, TILE_SIZE, TileToWorld,
+        Footing, Ground, Hush, MapBlueprint, MapRequest, NextMap, TILE_SIZE, TileToWorld,
     };
     #[cfg(feature = "dev_native")]
     pub use super::portal::Portal;

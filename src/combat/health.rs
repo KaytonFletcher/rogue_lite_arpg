@@ -107,7 +107,10 @@ impl IFrames {
     }
 }
 
-/// Counts down invulnerability and flashes the sprite until it ends.
+/// Every other moment of invulnerability: in the shade, but all there.
+const UNTOUCHABLE_COLOR: Color = Color::linear_rgb(0.36, 0.36, 0.42);
+
+/// Counts down invulnerability and flickers until it ends.
 pub(super) fn tick_invulnerability(time: Res<Time>, mut query: Query<(&mut IFrames, &mut Sprite)>) {
     for (mut iframes, mut sprite) in &mut query {
         if iframes.invulnerable {
@@ -115,13 +118,16 @@ pub(super) fn tick_invulnerability(time: Res<Time>, mut query: Query<(&mut IFram
 
             if iframes.invulnerable_timer.is_finished() {
                 iframes.reset();
-                sprite.color.set_alpha(1.0);
+                sprite.color = Color::WHITE;
             } else if let Some(flash) = &mut iframes.flash_timer {
                 flash.tick(time.delta());
 
                 if flash.just_finished() {
-                    let current_alpha = sprite.color.alpha();
-                    sprite.color.set_alpha(1.4 - current_alpha);
+                    sprite.color = if sprite.color == Color::WHITE {
+                        UNTOUCHABLE_COLOR
+                    } else {
+                        Color::WHITE
+                    };
                 }
             }
         }

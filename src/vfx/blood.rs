@@ -22,6 +22,10 @@ pub enum Filling {
     /// Black water, which wells up under the dead.
     Ichor,
     Bat,
+    /// Not of a body: earth laid open by a blade or by heels.
+    Scar,
+    /// Nor this: grass that has died round someone who wasn't given rest.
+    Withered,
 }
 
 impl Filling {
@@ -47,10 +51,12 @@ impl Filling {
             Color::srgb_u32(0x20_1A21),
         ];
         const BAT: &[Color] = &[Color::srgb_u32(0x57_3D5D), Color::srgb_u32(0x33_223E)];
+        const EARTH: &[Color] = &[Color::srgb_u32(0x49_3326), Color::srgb_u32(0x2F_1D14)];
         match self {
             Self::Blood => BLOOD,
             Self::Ichor => ICHOR,
             Self::Bat => BAT,
+            Self::Scar | Self::Withered => EARTH,
         }
     }
 }

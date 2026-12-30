@@ -337,6 +337,25 @@ pub(super) fn shed(
     }
 }
 
+/// The wind stops around whoever is about to strike or to stand up, and is let go when he does.
+pub(super) fn hold_the_wind(
+    mut hush: ResMut<Hush>,
+    swinging: Query<(&EnemyKind, &Swing, &Transform)>,
+    lying: Query<(&Remains, &Transform)>,
+) {
+    for (kind, swing, transform) in &swinging {
+        let wound_up = swing.wound_up();
+        if *kind == EnemyKind::Risen && wound_up < 1.0 && wound_up >= swing.still_from() {
+            hush.hold(transform.translation.xy());
+        }
+    }
+    for (remains, transform) in &lying {
+        if remains.is_held() {
+            hush.hold(transform.translation.xy());
+        }
+    }
+}
+
 /// The shadow of a Risen, or of a body about to be one. It does everything he does a little before
 /// him.
 #[derive(Component, Clone, Copy, Debug)]
@@ -350,12 +369,14 @@ pub(super) struct HasShadow;
 
 /// Seconds it is ahead.
 const AHEAD: f32 = 0.3;
-/// Share of a body's stirring from which its shadow sits up, and by which it stands.
-const SITS_UP: (f32, f32) = (0.35, 0.95);
+/// The shares of a body's stirring at which its shadow is in the next pose, and which frame of his
+/// getting up that is: it doesn't drift but snaps from one to the next, up on an elbow, sitting, on
+/// its knees, on its feet.
+const POSES: [(f32, usize); 4] = [(0.12, 1), (0.45, 3), (0.72, 4), (0.9, 6)];
 /// Which way it falls, to the lower right, how long it is, and how it lies over the ground.
 const FALLS: f32 = -1.97;
-const LONG: f32 = 0.82;
-const DARK: Color = Color::srgba(0.03, 0.04, 0.05, 0.62);
+const LONG: f32 = 0.95;
+const DARK: Color = Color::srgba(0.03, 0.05, 0.03, 0.82);
 /// Over blood, under everyone.
 const SHADOW_Z: f32 = 2.6;
 /// The soles in a cell of 96 pixels, from its middle.
@@ -442,11 +463,11 @@ pub(super) fn move_shadows(
         let lies_right = body.flip_x;
         let rise_row = RISE_ROW + usize::from(lies_right || *facing == FacingDirection::Left);
         let index = if let Some(remains) = remains {
-            let share = (remains.restlessness() - SITS_UP.0) / (SITS_UP.1 - SITS_UP.0);
-            (share > 0.0).then(|| {
-                let frame = (share * RISEN_RISE.len() as f32) as usize;
-                rise_row * COLUMNS + frame.min(RISEN_RISE.len() - 1)
-            })
+            let share = remains.restlessness();
+            POSES
+                .iter()
+                .rfind(|(from, _)| share >= *from)
+                .map(|(_, frame)| rise_row * COLUMNS + frame)
         } else if is_dead {
             None
         } else if rising.is_some() {

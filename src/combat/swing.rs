@@ -10,9 +10,9 @@ use bevy::prelude::*;
 use super::hitbox::HurtBox;
 use crate::prelude::*;
 use crate::tuning::{
-    CLASH_ANSWER_SECONDS, CLASH_HIT_STOP, CLASH_SECONDS, CLASH_SHAKE, CLASH_SHOVE, CLASH_STAGGER,
-    FIGHT_RANGE, GIVEN_BACK, HEAVY_JOLT, HIT_SHAKE_SECONDS, HURT_JOLT, KICK, KICK_PER_DAMAGE,
-    KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT, MOST_KICK,
+    ATTACK_BUFFER_SECONDS, CLASH_ANSWER_SECONDS, CLASH_HIT_STOP, CLASH_SECONDS, CLASH_SHAKE,
+    CLASH_SHOVE, CLASH_STAGGER, FIGHT_RANGE, GIVEN_BACK, HEAVY_JOLT, HIT_SHAKE_SECONDS, HURT_JOLT,
+    KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT, MOST_KICK,
 };
 
 /// What shows where a blow lands (`vfx/blows.rs`, `vfx/star.rs`), apart from blood.
@@ -81,9 +81,16 @@ impl Combo {
         blow
     }
 
-    /// Has the next swing be `blow`, if it starts by `until`.
+    /// Has the next swing be `blow`, if it starts by `until`. The answer to a clash is not given up
+    /// for another.
     pub fn call(&mut self, blow: usize, until: f32) {
-        self.called = Some((blow, until));
+        let now = until - ATTACK_BUFFER_SECONDS;
+        let has_answer = self
+            .called
+            .is_some_and(|(called, ends)| called == GIVEN_BACK && now < ends);
+        if !has_answer {
+            self.called = Some((blow, until));
+        }
     }
 }
 
@@ -529,6 +536,7 @@ pub(super) fn on_clash(
     mut commands: Commands,
     time: Res<Time>,
     swings: Query<&Swing>,
+    kinds: Query<&EnemyKind>,
     mut combos: Query<&mut Combo>,
     mut hit_stop: ResMut<HitStop>,
     mut shake: ResMut<CameraShake>,

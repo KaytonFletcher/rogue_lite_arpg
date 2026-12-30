@@ -15,12 +15,15 @@
 use bevy::prelude::*;
 use bevy_enhanced_input::prelude::*;
 
+use super::input::BufferedAttack;
 use super::interact::PlayerInteractionInput;
 use crate::character::enemy::GivenRest;
+use crate::character::perception::KnownTargets;
 use crate::prelude::*;
 use crate::tuning::{
-    BREATH_SECONDS, FIGHT_RANGE, KNEEL_SECONDS, RELEASE_CALMS, RELEASE_RANGE, RELEASE_SHOVE,
-    RELEASE_STAGGER, REST_FOR_ALL, TEND_BREATHS, TEND_HEALTH, TEND_MANA, TEND_REACH, TEND_SIDE,
+    BREATH_SECONDS, FIGHT_RANGE, KNEEL_SECONDS, KNEELS_AGAIN, RELEASE_CALMS, RELEASE_RANGE,
+    RELEASE_SHOVE, RELEASE_STAGGER, REST_FOR_ALL, RISING, TEND_BREATHS, TEND_HEALTH, TEND_MANA,
+    TEND_REACH, TEND_SIDE,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -34,12 +37,17 @@ pub(super) fn plugin(app: &mut App) {
     .add_observer(on_interact_pressed)
     .add_observer(on_interact_released)
     .add_observer(on_hurt_lose_the_breath)
-    .add_observer(on_dodge_get_up);
+    .add_observer(on_dodge_get_up)
+    .add_observer(on_swing_get_up);
 }
 
 /// Interact is held.
 #[derive(Component, Clone, Copy, Debug)]
 struct WantsToTend;
+
+/// When he last came up off his knees with a blow, in game time.
+#[derive(Component, Clone, Copy, Debug)]
+struct CameUpSwinging(f32);
 
 /// On his knees by a body.
 #[derive(Component, Clone, Debug)]
@@ -51,7 +59,12 @@ pub struct Tending {
     elapsed: f32,
     /// How much of the running breath is over, in seconds.
     breath: f32,
+    /// Seconds he has stayed there once it was done.
+    stays: Option<f32>,
 }
+
+/// Seconds he stays on his knees after the last breath, with nothing moving.
+const QUIET_SECONDS: f32 = 0.45;
 
 impl Tending {
     /// Kneels on the side of the trunk that `from` is on.
@@ -69,6 +82,7 @@ impl Tending {
             facing,
             elapsed: 0.0,
             breath: 0.0,
+            stays: None,
         }
     }
 
@@ -82,7 +96,7 @@ impl Tending {
     pub fn frame(&self) -> usize {
         if self.elapsed < KNEEL_SECONDS {
             0
-        } else if self.breath < BREATH_SECONDS * 0.45 {
+        } else if self.stays.is_none() && self.breath < BREATH_SECONDS * 0.45 {
             2
         } else {
             1
@@ -101,6 +115,11 @@ impl Tending {
             self.breath -= BREATH_SECONDS;
         }
         is_over
+    }
+
+    /// Whether the last breath is given.
+    pub fn is_done(&self) -> bool {
+        self.stays.is_some()
     }
 
     /// The share of the running breath that is over.
@@ -144,20 +163,29 @@ pub(super) fn body_near(feet: Vec2, fallen: &Fallen) -> Option<(Entity, Vec2)> {
 /// Kneels as soon as he can while interact is held: also straight out of a dodge, and by the next
 /// body once one is at rest.
 fn kneel_down(
+    time: Res<Time>,
     mut commands: Commands,
     fallen: Fallen,
     players: Query<
-        (Entity, &Transform, InterruptionState),
+        (
+            Entity,
+            &Transform,
+            InterruptionState,
+            Option<&CameUpSwinging>,
+        ),
         (
             With<WantsToTend>,
             Without<Tending>,
             Without<Dodge>,
             Without<Swing>,
+            Without<BufferedAttack>,
         ),
     >,
 ) {
-    for (player, transform, interruption) in &players {
-        if interruption.is_interrupted() {
+    let now = time.elapsed_secs();
+    for (player, transform, interruption, up_since) in &players {
+        let is_just_up = up_since.is_some_and(|since| now < since.0 + KNEELS_AGAIN);
+        if interruption.is_interrupted() || is_just_up {
             continue;
         }
         let here = transform.translation.xy();
@@ -178,9 +206,17 @@ fn tend(
     mut players: Query<(Entity, &mut Tending, &Transform, &mut Mana)>,
     mut fallen: Query<(Entity, &Transform, &Corpse, &mut Remains)>,
     enemies: Query<(Entity, &Transform, &Health), With<Enemy>>,
+    known_targets: KnownTargets,
     mut shake: ResMut<CameraShake>,
 ) {
     for (player, mut tending, transform, mut mana) in &mut players {
+        if let Some(stays) = &mut tending.stays {
+            *stays += time.delta_secs();
+            if *stays > QUIET_SECONDS {
+                commands.entity(player).try_remove::<Tending>();
+            }
+            continue;
+        }
         let Ok((body, body_transform, corpse, mut remains)) = fallen.get_mut(tending.body) else {
             commands.entity(player).try_remove::<Tending>();
             continue;
@@ -203,7 +239,7 @@ fn tend(
             entity: player,
             amount: TEND_HEALTH,
         });
-        commands.entity(player).try_remove::<Tending>();
+        tending.stays = Some(0.0);
         commands.trigger(GivenRest { entity: body });
         shake.start(2.0, 0.2);
 
@@ -214,7 +250,8 @@ fn tend(
             if health.is_dead() {
                 continue;
             }
-            is_fighting |= away.length() < FIGHT_RANGE;
+            // Others farther off who haven't noticed him don't count.
+            is_fighting |= away.length() < FIGHT_RANGE && known_targets.target(enemy).is_some();
             if away.length() <= RELEASE_RANGE {
                 let shove = KnockedBack::new(away, RELEASE_SHOVE, RELEASE_STAGGER);
                 commands.entity(enemy).try_insert(shove);
@@ -243,6 +280,25 @@ pub struct Breathed {
 
 fn on_hurt_lose_the_breath(hurt: On<DamageDealt>, mut commands: Commands) {
     commands.entity(hurt.entity).try_remove::<Tending>();
+}
+
+/// A blow brings him to his feet, whatever it is.
+fn on_swing_get_up(
+    swing: On<Add<Swing>>,
+    time: Res<Time>,
+    mut commands: Commands,
+    kneeling: Query<(), With<Tending>>,
+    swings: Query<&Swing>,
+) {
+    let is_rising = swings
+        .get(swing.entity)
+        .is_ok_and(|swing| swing.blow == RISING);
+    if kneeling.contains(swing.entity) || is_rising {
+        commands
+            .entity(swing.entity)
+            .try_remove::<Tending>()
+            .try_insert(CameUpSwinging(time.elapsed_secs()));
+    }
 }
 
 fn on_dodge_get_up(dodge: On<Add<Dodge>>, mut commands: Commands) {

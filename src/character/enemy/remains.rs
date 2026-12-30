@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use super::{EnemyKind, Experience};
 use crate::character::perception::Camp;
 use crate::prelude::*;
-use crate::tuning::{REMAINS_RISE_SECONDS, RISEN_RISE, TEND_BREATHS};
+use crate::tuning::{MOST_RISEN, REMAINS_RISE_SECONDS, RISEN_RISE, RISES_APART, TEND_BREATHS};
 
 impl EnemyKind {
     /// What one of these stands up as once it has fallen.
@@ -36,6 +36,8 @@ pub struct Remains {
     breaths: usize,
     /// Whether someone kneels by it in this frame, so that its time stands still.
     is_calmed: bool,
+    /// How far a Risen has hauled it up, from 0 to 1, in this frame.
+    hauled: f32,
     /// How far it has been brought back to rest, from 0 to 1. It follows the breaths and slips
     /// back.
     rest: f32,
@@ -50,8 +52,8 @@ const TWITCHES: [f32; 2] = [0.2, 0.32];
 const JERK_SECONDS: f32 = 0.17;
 const JERK_EVERY: (f32, f32) = (0.85, 0.2);
 /// Shares of its time at which what it lost starts to come back, and all of it has.
-const CALLS_FROM: f32 = 0.12;
-const CALLED_BY: f32 = 0.8;
+const CALLS_FROM: f32 = 0.08;
+const CALLED_BY: f32 = 0.6;
 /// How fast it finds rest while someone kneels there, and loses it again, per second.
 const EASES: f32 = 3.0;
 const SLIPS: f32 = 0.8;
@@ -67,6 +69,20 @@ impl Remains {
     /// The share of its time that is over.
     pub fn fraction(&self) -> f32 {
         (self.age / REMAINS_RISE_SECONDS).min(1.0)
+    }
+
+    pub fn age(&self) -> f32 {
+        self.age
+    }
+
+    pub fn is_being_tended(&self) -> bool {
+        self.rest > 0.0 && self.rest > self.breaths as f32 / TEND_BREATHS as f32
+    }
+
+    /// A Risen pulls at it: `share` of the way to its feet.
+    pub(super) fn is_hauled(&mut self, share: f32) {
+        self.hauled = share;
+        self.age = self.age.max(share * REMAINS_RISE_SECONDS);
     }
 
     fn is_over(&self) -> bool {
@@ -171,26 +187,35 @@ pub struct GivenRest {
     pub entity: Entity,
 }
 
-/// It stays down, and only now it pays: nothing does for a kill.
+/// It stays down.
 pub(super) fn on_given_rest(
     rest: On<GivenRest>,
     mut commands: Commands,
-    bodies: Query<&Experience, With<Remains>>,
-    mut player: Single<&mut Player>,
+    bodies: Query<(), With<Remains>>,
 ) {
-    let Ok(experience) = bodies.get(rest.entity) else {
-        return;
-    };
-    player.experience += **experience;
-    commands
-        .entity(rest.entity)
-        .try_remove::<Remains>()
-        .try_insert(AtRest::default());
+    if bodies.contains(rest.entity) {
+        commands
+            .entity(rest.entity)
+            .try_remove::<Remains>()
+            .try_insert(AtRest::default());
+    }
 }
 
-pub(super) fn lie_at_rest(time: Res<Time>, mut bodies: Query<&mut AtRest>) {
-    for mut body in &mut bodies {
+/// Seconds after which it pays, once the moment itself has passed.
+const PAYS_AFTER: f32 = 0.9;
+
+/// Only one at rest pays: nothing does for a kill.
+pub(super) fn lie_at_rest(
+    time: Res<Time>,
+    mut bodies: Query<(&mut AtRest, &Experience)>,
+    mut player: Single<&mut Player>,
+) {
+    for (mut body, experience) in &mut bodies {
+        let before = body.age;
         body.age += time.delta_secs();
+        if before < PAYS_AFTER && body.age >= PAYS_AFTER {
+            player.experience += **experience;
+        }
     }
 }
 
@@ -235,17 +260,33 @@ pub(super) struct StandUp {
     pub breaths: usize,
 }
 
-/// Runs down the time of every body, and swaps it for the one that stands up.
+/// Runs down the time of every body, and swaps it for the one that stands up. They don't all come
+/// at once: one whose time is over waits, dead still, until it is long enough since the last.
 pub(super) fn stir_remains(
     time: Res<Time>,
     mut commands: Commands,
+    mut last_rise: Local<f32>,
+    standing: Query<(&EnemyKind, &Health)>,
     mut bodies: Query<(Entity, &mut Remains, &EnemyKind, &Transform, &Sprite, &Camp)>,
 ) {
+    let now = time.elapsed_secs();
+    let risen = standing
+        .iter()
+        .filter(|(kind, health)| **kind == EnemyKind::Risen && !health.is_dead())
+        .count();
     for (body, mut remains, kind, transform, sprite, &camp) in &mut bodies {
         remains.tick(time.delta_secs());
         if !remains.is_over() {
             continue;
         }
+        let is_hauled = remains.hauled >= 0.99;
+        let is_crowded =
+            risen >= MOST_RISEN || (*last_rise > 0.0 && now - *last_rise < RISES_APART);
+        if is_crowded && !is_hauled {
+            remains.age = REMAINS_RISE_SECONDS;
+            continue;
+        }
+        *last_rise = now;
         commands.entity(body).try_despawn();
         if let Some(kind) = kind.rises_as() {
             // The fall is drawn facing right.
@@ -325,7 +366,7 @@ mod tests {
     fn what_it_lost_comes_back_until_someone_tends_it() {
         let mut remains = Remains::default();
         let step = 1.0 / 60.0;
-        while remains.fraction() < 0.7 {
+        while remains.fraction() < 0.5 {
             remains.tick(step);
         }
         let before = remains.called_back();

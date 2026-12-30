@@ -8,11 +8,13 @@
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
+use super::haul::Haul;
 use crate::character::perception::KnownTargets;
 use crate::interval::Interval;
 use crate::prelude::*;
 use crate::tuning::{
-    ANSWER_DELAY, FLANK_BIAS, MAX_ATTACKERS, TURN_DISTANCE, TURN_GAP, TURN_TIMEOUT,
+    ANSWER_DELAY, FLANK_BIAS, MAX_ATTACKERS, TURN_DISTANCE, TURN_GAP, TURN_GAP_KNEELING,
+    TURN_TIMEOUT,
 };
 
 /// A melee enemy that waits for an [`AttackTurn`] before it swings.
@@ -73,9 +75,15 @@ struct Engagement {
 impl Engagement {
     /// Who goes in next, if anyone may: the closest, with a bonus for having waited and for
     /// coming from another side than whoever is already going in.
-    fn pick_next(&self, seconds_since_last: f32) -> Option<Entity> {
-        let is_too_soon = !self.attackers.is_empty() && seconds_since_last < TURN_GAP;
-        if is_too_soon || self.attackers.len() >= MAX_ATTACKERS {
+    fn pick_next(&self, seconds_since_last: f32, is_kneeling: bool) -> Option<Entity> {
+        // Someone on his knees has only one at a time to look out for.
+        let (gap, most) = if is_kneeling {
+            (TURN_GAP_KNEELING, 1)
+        } else {
+            (TURN_GAP, MAX_ATTACKERS)
+        };
+        let is_too_soon = !self.attackers.is_empty() && seconds_since_last < gap;
+        if is_too_soon || self.attackers.len() >= most {
             return None;
         }
         let cost = |waiting: &Waiting| {
@@ -109,12 +117,19 @@ pub(super) fn hand_out_turns(
         Option<&AttackTurn>,
         Has<Swing>,
         InterruptionState,
+        Has<Haul>,
     )>,
+    kneeling: Query<(), With<Tending>>,
     mut last_turn_at: Local<HashMap<Entity, f32>>,
 ) {
     let now = time.elapsed_secs();
     let mut engagements: HashMap<Entity, Engagement> = HashMap::default();
-    for (enemy, transform, mut takes_turns, turn, is_swinging, interruption) in &mut fighters {
+    for (enemy, transform, mut takes_turns, turn, is_swinging, interruption, is_hauling) in
+        &mut fighters
+    {
+        if is_hauling {
+            continue;
+        }
         let Some(target) = known_targets.target(enemy) else {
             if turn.is_some() {
                 commands.entity(enemy).try_remove::<AttackTurn>();
@@ -146,7 +161,7 @@ pub(super) fn hand_out_turns(
         let since_last = last_turn_at
             .get(&target)
             .map_or(f32::INFINITY, |last| now - last);
-        if let Some(enemy) = engagement.pick_next(since_last) {
+        if let Some(enemy) = engagement.pick_next(since_last, kneeling.contains(target)) {
             last_turn_at.insert(target, now);
             commands.entity(enemy).insert(AttackTurn {
                 ends_at: now + TURN_TIMEOUT,
@@ -192,6 +207,29 @@ pub(super) fn on_turn_choose_blow(
         commands
             .entity(mainhand.get())
             .try_insert(Reach(style.0[blow].engage_distance));
+    }
+}
+
+/// Soldiers who see a comrade fall this near hesitate that long: a moment to breathe after each
+/// kill.
+const SEES_WITHIN: f32 = 120.0;
+const HESITATES: f32 = 0.7;
+
+pub(super) fn on_comrade_fell(
+    defeated: On<Defeated>,
+    time: Res<Time<Virtual>>,
+    fallen: Query<(&Transform, &EnemyKind)>,
+    mut fighters: Query<(&Transform, &EnemyKind, &mut TakesTurns), Without<Swing>>,
+) {
+    let Ok((place, EnemyKind::Warrior)) = fallen.get(defeated.entity) else {
+        return;
+    };
+    let until = time.elapsed_secs() + HESITATES;
+    for (transform, kind, mut takes_turns) in &mut fighters {
+        let away = transform.translation.distance(place.translation);
+        if *kind == EnemyKind::Warrior && away < SEES_WITHIN {
+            takes_turns.ready_at = takes_turns.ready_at.max(until);
+        }
     }
 }
 
@@ -283,7 +321,7 @@ mod tests {
             attackers: vec![Vec2::X * 40.0; attackers],
             waiting: waiting.to_vec(),
         };
-        engagement.pick_next(seconds)
+        engagement.pick_next(seconds, false)
     }
 
     #[test]

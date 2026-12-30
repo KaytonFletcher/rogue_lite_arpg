@@ -157,7 +157,7 @@ const KNIGHT_THRUST: SwingSpec = SwingSpec {
 
 /// The button held: he draws the sword low behind him and keeps it there, and mows once he lets go.
 const KNIGHT_SCYTHE: SwingSpec = SwingSpec {
-    frames: &[0.07, 0.09, 0.09, 0.05, 0.05, 0.05, 0.12, 0.2],
+    frames: &[0.09, 0.12, 0.17, 0.05, 0.05, 0.05, 0.12, 0.2],
     commit: 8,
     strike: [(3, 4); 4],
     move_cancel: 6,
@@ -173,7 +173,7 @@ const KNIGHT_SCYTHE: SwingSpec = SwingSpec {
         held_back_until: None,
     },
     damage: Damage::Range {
-        amount: Interval::new(18.0, 23.0),
+        amount: Interval::new(16.0, 20.0),
     },
     impact: Impact {
         knockback: 42.0,
@@ -235,7 +235,7 @@ const KNIGHT_GIVEN_BACK: SwingSpec = SwingSpec {
         held_back_until: None,
     },
     damage: Damage::Range {
-        amount: Interval::new(22.0, 28.0),
+        amount: Interval::new(17.0, 21.0),
     },
     impact: Impact {
         knockback: 40.0,
@@ -253,7 +253,7 @@ const KNIGHT_GIVEN_BACK: SwingSpec = SwingSpec {
 
 /// A sword that comes down on another in the last moment before it would have cut stops it: seconds
 /// before the cut from which it does.
-pub const CLASH_SECONDS: f32 = 0.17;
+pub const CLASH_SECONDS: f32 = 0.13;
 /// How long that leaves the other one open, how far it throws him back, and how long time stands
 /// still.
 pub const CLASH_STAGGER: f32 = 0.75;
@@ -368,16 +368,16 @@ const WARRIOR_CHOP: SwingSpec = SwingSpec {
 /// From farther off: the blade level at his hip, the free hand aiming, and once he is dead still he
 /// has made up his mind where.
 const WARRIOR_THRUST: SwingSpec = SwingSpec {
-    frames: &[0.16, 0.1, 0.24, 0.05, 0.05, 0.24, 0.12, 0.18],
+    frames: &[0.16, 0.1, 0.28, 0.05, 0.05, 0.24, 0.12, 0.18],
     commit: 2,
     strike: [(3, 4); 4],
     move_cancel: 7,
     chain: 7,
-    reach: 60.0,
-    half_angle: 15.0,
-    engage_distance: 64.0,
+    reach: 58.0,
+    half_angle: 11.0,
+    engage_distance: 68.0,
     lunge: Lunge {
-        distance: [20.0; 4],
+        distance: [34.0; 4],
         frames: (3, 4),
         along_aim: true,
         held_back_until: None,
@@ -515,6 +515,8 @@ const RISEN_FURROW: SwingSpec = SwingSpec {
     ..RISEN_BLOW
 };
 
+/// How long the button has to be down before the end of a blow for the scythe to come next.
+pub const HOLD_SECONDS: f32 = 0.22;
 /// How long the shake of a landed blow takes to fade.
 pub const HIT_SHAKE_SECONDS: f32 = 0.16;
 /// How far a blow throws the camera along with it, in art pixels: at least this, more for every
@@ -558,6 +560,8 @@ pub const PLAYER_GORE: f32 = 0.75;
 pub const MOST_STAINS: usize = 250;
 /// The same for the pools under the dead.
 pub const MOST_POOLS: usize = 40;
+/// Most grooves, ruts and patches of dead grass under that.
+pub const MOST_SCARS: usize = 220;
 /// Seconds a projectile staggers for.
 pub const PROJECTILE_STAGGER_SECONDS: f32 = 0.12;
 /// After a stagger ends, blows still hurt and push but can't stagger again for this long, so
@@ -605,6 +609,10 @@ pub const KNEEL_SECONDS: f32 = 0.12;
 /// How far from the trunk of the fallen he can start, and where he then kneels, seen from it.
 pub const TEND_REACH: f32 = 38.0;
 pub const TEND_SIDE: f32 = 16.0;
+/// Nobody may kneel again this soon after coming up swinging.
+pub const KNEELS_AGAIN: f32 = 0.5;
+/// While he kneels, only one goes for him at a time, and turns start this far apart.
+pub const TURN_GAP_KNEELING: f32 = 0.9;
 /// What the last breath does to every enemy near: how near, how far it throws them, and seconds
 /// they need to find their feet. Other fallen near get that many seconds more.
 pub const RELEASE_RANGE: f32 = 78.0;
@@ -618,6 +626,23 @@ pub const TEND_MANA: f32 = 10.0;
 pub const TEND_HEALTH: f32 = 8.0;
 /// Share of a Risen's health that every breath the body had takes from him.
 pub const BREATH_WEAKENS: f32 = 0.2;
+/// Bodies stand up at least this long after one another, and only while fewer Risen than this are
+/// up.
+pub const RISES_APART: f32 = 3.0;
+pub const MOST_RISEN: usize = 2;
+
+/// A Risen without a turn hauls a comrade up who has lain for so many seconds within this distance:
+/// it takes him this long on his knees. The other one stands up at once, at that much of his own
+/// health. So much damage, or one hard blow, throws him off it.
+pub const HAUL_WAITS: f32 = 2.5;
+pub const HAUL_REACH: f32 = 120.0;
+pub const HAUL_PULLS: f32 = 1.9;
+pub const HAUL_COSTS: f32 = 20.0;
+pub const HAUL_BREAKS_AT: f32 = 15.0;
+/// Seconds after which he gives up on one he can't get to, and until he may try again.
+pub const HAUL_GIVES_UP: f32 = 2.6;
+pub const HAUL_REST: f32 = 8.0;
+
 /// Fraction of a blow's knockback and stagger the Risen feels.
 pub const RISEN_FLINCH: f32 = 0.4;
 /// Seconds a Risen drags its blade before the next swing. Blows don't hurry it.

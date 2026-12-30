@@ -188,5 +188,9 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
             color = vec4(flesh.soak_tones[tone - 1].rgb, color.a);
         }
     }
-    return get_final_color(color, mesh.instance_index);
+    // The flash of a hit lies over all of it. Multiplied, it would leave blood red or purple, which
+    // has no green in it to turn white.
+    let flash = get_final_color(vec4(1.0), mesh.instance_index);
+    let shown_color = get_final_color(color, mesh.instance_index);
+    return select(shown_color, vec4(0.737, 0.784, 0.831, color.a), flash.r > 100.0 && color.a > 0.5);
 }

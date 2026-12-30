@@ -70,6 +70,8 @@ const FELT_WITHIN: f32 = 180.0;
 
 /// How far around a body its blood comes back from. It starts with the nearest.
 const CALLS_WITHIN: f32 = 84.0;
+/// Share of its time at which the grass round it begins to die.
+const WITHERS_AT: f32 = 0.05;
 /// Share of its time at which black water starts to well up under it.
 const WELLS_UP_AT: f32 = 0.2;
 
@@ -187,6 +189,9 @@ pub(super) fn call_back(
                     });
                 }
             });
+        }
+        if remains.passes(WITHERS_AT) && ground.at(trunk) == Footing::Grass {
+            stains.wither(trunk, now);
         }
         if let Some(filling) = look.wells_up
             && remains.passes(WELLS_UP_AT)

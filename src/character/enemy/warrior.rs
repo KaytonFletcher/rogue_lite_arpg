@@ -233,7 +233,7 @@ pub(super) static WARRIOR: BrainDefinition = BrainDefinition {
 const HEAL_COOLDOWN: f32 = 1.0;
 /// Seconds a drink takes before the potion heals.
 const HEAL_WINDUP_SECONDS: f32 = 0.6;
-const HEAL_GLOW_COLOR: Color = Color::srgb(0.3, 1.0, 0.4);
+const HEAL_GLOW_COLOR: Color = Color::srgb_u32(0x88_804F);
 
 /// Spawns a sword-carrying warrior on top of the shared enemy `base` scene.
 pub(super) fn spawn_warrior(

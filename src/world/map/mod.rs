@@ -75,6 +75,7 @@ pub use self::recipe::MapRecipe;
 #[cfg(feature = "dev")]
 pub use self::recipe_catalog::RecipeCatalog;
 pub use self::spawn::{TILE_SIZE, TileToWorld};
+pub use self::wind::Hush;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
@@ -86,5 +87,7 @@ pub(super) fn plugin(app: &mut App) {
         sky::plugin,
         spawn::plugin,
         water::plugin,
-    ));
+    ))
+    .init_resource::<wind::Hush>()
+    .add_systems(Update, wind::let_go.before(VfxSystems::Animate));
 }

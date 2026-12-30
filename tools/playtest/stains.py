@@ -3,7 +3,7 @@
 python3 tools/playtest/stains.py OUT.png
 
 Columns are ages: 0.03, 0.4, 1.2, 3, 8 and 30 seconds. Rows: drops, splashes, smears, scraps, pools of
-blood, of what the Risen hold and of bats. Prints what the shader compiler has to say.
+blood, of black water and of bats, dying grass, grooves. Prints what the shader compiler has to say.
 """
 
 import base64
@@ -41,13 +41,13 @@ tones = [
     for tone in colors
     for shift in (16, 8, 0, -1)
 ]
-W, H = 960, 440
+W, H = 960, 560
 V = []
 
 
 def quad(cx, cy, born, seed, fil, kind, a, b, turn):
     e = max(a, b) * 1.5 + 3
-    if kind == 1:
+    if kind in (1, 4):
         ex, ey = a * 1.5 + 2, b * 1.5 + 2
     else:
         ex = ey = e
@@ -116,8 +116,11 @@ for k, age in enumerate(ages):
         quad(x0 + 78, 170 + j * 50, NOW - age, random.random(), 0, 1, 28, 13.5, 0)
     quad(x0 + 78, 320, NOW - age, random.random(), 1, 1, 28, 13.5, 0)
     quad(x0 + 78, 370, NOW - age, random.random(), 2, 1, 14, 7, 0)
+    quad(x0 + 78, 440, NOW - age, random.random(), 4, 4, 45, 23, 0)
+    for j in range(5):
+        quad(x0 + 18 + j * 30, 510, NOW - age, random.random(), 3, 5, 5 + j * 1.5, 0.5 + j * 0.3, j * 0.7)
 js = """async([src,V,tones,W,H,now])=>{const cv=document.createElement('canvas');cv.width=W;cv.height=H;document.body.append(cv);const ad=await navigator.gpu.requestAdapter();const d=await ad.requestDevice();const errs=[];d.addEventListener('uncapturederror',e=>errs.push(e.error.message));
-const m=d.createShaderModule({code:src});const info=await m.getCompilationInfo();for(const x of info.messages)errs.push(x.type+' '+x.lineNum+' '+x.message);
+const m=d.createShaderModule({code:src});const info=await m.getCompilationInfo();for(const x of info.messages)errs.push(x.type+' '+x.lineNum+' '+x.message);if(errs.length)return [errs,'',0];
 const tex=d.createTexture({size:[W,H],format:'rgba8unorm',usage:17});const vb=d.createBuffer({size:V.length*4,usage:40});d.queue.writeBuffer(vb,0,new Float32Array(V));const ub=d.createBuffer({size:tones.length*4,usage:72});d.queue.writeBuffer(ub,0,new Float32Array(tones));const g=d.createBuffer({size:16,usage:72});d.queue.writeBuffer(g,0,new Float32Array([now,0,0,0]));
 const pl=await d.createRenderPipelineAsync({layout:'auto',vertex:{module:m,entryPoint:'vs',buffers:[{arrayStride:48,attributes:[{shaderLocation:0,offset:0,format:'float32x2'},{shaderLocation:1,offset:8,format:'float32x2'},{shaderLocation:2,offset:16,format:'float32x4'},{shaderLocation:3,offset:32,format:'float32x4'}]}]},fragment:{module:m,entryPoint:'fragment',targets:[{format:'rgba8unorm'}]}});
 const bg=d.createBindGroup({layout:pl.getBindGroupLayout(0),entries:[{binding:0,resource:{buffer:ub}},{binding:1,resource:{buffer:g}}]});const bpr=Math.ceil(W*4/256)*256;const rb=d.createBuffer({size:bpr*H,usage:9});const e=d.createCommandEncoder();const p=e.beginRenderPass({colorAttachments:[{view:tex.createView(),loadOp:'clear',storeOp:'store',clearValue:[.26,.33,.235,1]}]});p.setPipeline(pl);p.setBindGroup(0,bg);p.setVertexBuffer(0,vb);p.draw(V.length/12);p.end();e.copyTextureToBuffer({texture:tex},{buffer:rb,bytesPerRow:bpr},[W,H]);d.queue.submit([e.finish()]);await rb.mapAsync(1);const a=new Uint8Array(rb.getMappedRange());let s='';for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode(...a.subarray(i,i+8192));return [errs,btoa(s),bpr]}"""
@@ -129,6 +132,8 @@ with sync_playwright() as pw:
     page.goto(serve(WORK / "blank"))
     errors, raw, stride = page.evaluate(js, [s, V, tones, W, H, NOW])
     browser.close()
-print("\n".join(errors) or "the shader compiles")
+if errors:
+    raise SystemExit("\n".join(errors[:6]))
+print("the shader compiles")
 picture = np.frombuffer(base64.b64decode(raw), np.uint8).reshape(H, stride // 4, 4)[:, :W, :3]
 Image.fromarray(picture).resize((W * 2, H * 2), 0).save(sys.argv[1])

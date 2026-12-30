@@ -25,6 +25,11 @@ impl Cooldown {
         }
     }
 
+    /// Has the wait that has just begun at `now` take `seconds` instead of its usual time.
+    pub fn wait_instead(&mut self, seconds: f32, now: f32) {
+        self.ready_at = now + seconds;
+    }
+
     /// Varies each wait by up to `jitter` seconds either way, so cooldowns started together do not
     /// stay in sync.
     pub fn with_jitter(self, jitter: f32) -> Self {

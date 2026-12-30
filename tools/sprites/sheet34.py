@@ -113,7 +113,13 @@ def finished(who, frames, naked=False):
             for facing in DIRECTIONS for i, drawn in enumerate(kit().frames(who, blow, facing))}
     if who == "risen" and not naked:
         out = {key: worn.worn(px, is_down(*key)) for key, px in out.items()}
+        out = {key: worn.hollow(px) if key[1] == "south" and not is_down(*key) and key[0] in FACED
+               else px for key, px in out.items()}
     return out
+
+
+# Where a Risen is seen from the front and upright.
+FACED = ("idle", "walk", "cut", "arm first", "drill", "furrow")
 
 
 def is_down(state, _, index):

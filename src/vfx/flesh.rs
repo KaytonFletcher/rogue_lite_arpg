@@ -327,6 +327,7 @@ impl Look {
             Filling::Blood => [0x32_0006, 0x6C_000D, 0xA6_0011],
             Filling::Ichor => [0x0C_0A0E, 0x20_1A21, 0x3B_3237],
             Filling::Bat => [0x13_0B1C, 0x13_0B1C, 0x33_223E],
+            Filling::Scar | Filling::Withered => [0x16_0A05, 0x2F_1D14, 0x49_3326],
         }
         .map(tone);
         Self {

@@ -17,7 +17,7 @@ use rand::{Rng, RngExt};
 use super::blood::{Filling, Mark};
 use super::particles::{Landed, Particles};
 use crate::prelude::*;
-use crate::tuning::{MOST_POOLS, MOST_STAINS};
+use crate::tuning::{MOST_POOLS, MOST_SCARS, MOST_STAINS};
 
 pub(super) fn plugin(app: &mut App) {
     embedded_asset!(app, "stains.wesl");
@@ -44,6 +44,10 @@ enum Kind {
     Pool,
     Flesh,
     Cloth,
+    /// Ground that dies from the middle out, for as long as a body lies there.
+    Patch,
+    /// A line drawn into the ground.
+    Groove,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -61,13 +65,16 @@ struct Stain {
     goes_at: f32,
 }
 
-/// Every mark on this map, in two rings in which the oldest make room.
+/// Every mark on this map, in three rings in which the oldest make room.
 #[derive(Resource, Default)]
 pub(super) struct Stains {
     drops: Vec<Stain>,
     next_drop: usize,
     pools: Vec<Stain>,
     next_pool: usize,
+    /// What lies under all of that: scars and withered grass.
+    scars: Vec<Stain>,
+    next_scar: usize,
     has_changed: bool,
 }
 
@@ -149,6 +156,89 @@ impl Stains {
     }
 }
 
+/// Half the size of the ground that dies round a body.
+const WITHERS: Vec2 = Vec2::new(45.0, 23.0);
+
+impl Stains {
+    /// Draws a line `long` pixels long and `wide` across into the ground, along `way`.
+    pub fn cut_into(&mut self, place: Vec2, way: Vec2, long: f32, wide: f32, now: f32) {
+        self.scar(
+            Kind::Groove,
+            Filling::Scar,
+            place,
+            Vec2::new(long, wide) / 2.0,
+            way,
+            now,
+        );
+    }
+
+    /// Has the grass begin to die round `trunk`.
+    pub fn wither(&mut self, trunk: Vec2, now: f32) {
+        self.scar(Kind::Patch, Filling::Withered, trunk, WITHERS, Vec2::X, now);
+    }
+
+    /// Has it live again there.
+    pub fn revive(&mut self, trunk: Vec2, now: f32) {
+        for stain in &mut self.scars {
+            let is_here = stain.kind == Kind::Patch && stain.place.distance(trunk) < 4.0;
+            if is_here && stain.goes_at == 0.0 {
+                stain.goes_at = -now;
+                self.has_changed = true;
+            }
+        }
+    }
+
+    /// Leaves the print of a foot that stood in blood.
+    pub fn print(&mut self, foot: Vec2, way: Vec2, faint: f32, now: f32) {
+        let print = Stain {
+            place: foot.round(),
+            born: now,
+            seed: rand::random(),
+            filling: Filling::Blood,
+            kind: Kind::Splash,
+            reach: Vec2::new(2.3, 1.4) * faint,
+            turn: way.to_angle(),
+            goes_at: 0.0,
+        };
+        lay(&mut self.drops, &mut self.next_drop, MOST_STAINS, print);
+        self.has_changed = true;
+    }
+
+    /// Whether a foot there stands in a pool of blood that is still wet.
+    pub fn is_wet(&self, foot: Vec2, now: f32) -> bool {
+        self.pools.iter().any(|pool| {
+            let off = (foot - pool.place) / pool.reach;
+            pool.filling == Filling::Blood
+                && pool.goes_at == 0.0
+                && now - pool.born < 14.0
+                && off.length() < 0.8
+        })
+    }
+
+    fn scar(
+        &mut self,
+        kind: Kind,
+        filling: Filling,
+        place: Vec2,
+        reach: Vec2,
+        way: Vec2,
+        now: f32,
+    ) {
+        let scar = Stain {
+            place: place.round(),
+            born: now,
+            seed: rand::random(),
+            filling,
+            kind,
+            reach,
+            turn: way.to_angle(),
+            goes_at: 0.0,
+        };
+        lay(&mut self.scars, &mut self.next_scar, MOST_SCARS, scar);
+        self.has_changed = true;
+    }
+}
+
 /// Where blood goes that doesn't stay.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Goes {
@@ -183,16 +273,17 @@ impl Stains {
     }
 }
 
-/// The mesh of all marks: drops first, so that pools run over them.
+/// The mesh of all marks: scars first, then drops, so that pools run over them.
 fn mesh_of(stains: &Stains) -> Mesh {
-    let count = (stains.drops.len() + stains.pools.len()) * 6;
+    let count = (stains.scars.len() + stains.drops.len() + stains.pools.len()) * 6;
     let mut places: Vec<[f32; 3]> = Vec::with_capacity(count);
     let mut pixels: Vec<[f32; 2]> = Vec::with_capacity(count);
     let mut lives: Vec<[f32; 4]> = Vec::with_capacity(count);
     let mut shapes: Vec<[f32; 4]> = Vec::with_capacity(count);
-    for stain in stains.drops.iter().chain(&stains.pools) {
+    let every = stains.scars.iter().chain(&stains.drops);
+    for stain in every.chain(&stains.pools) {
         // Room for its arms and for the drops thrown clear of it, whichever way it lies.
-        let room = if stain.kind == Kind::Pool {
+        let room = if matches!(stain.kind, Kind::Pool | Kind::Patch) {
             stain.reach
         } else {
             Vec2::splat(stain.reach.max_element())
@@ -225,7 +316,7 @@ fn mesh_of(stains: &Stains) -> Mesh {
 
 /// The colors of each [`Filling`]: edge, body, rim and glint as it spurts, settled and dry, and
 /// then the meat, light and cloth of scraps. From `tools/art/palette.py`.
-const TONES: [u32; 45] = [
+const TONES: [u32; 75] = [
     0x32_0006, 0x6C_000D, 0xA6_0011, 0xD6_1E22, // blood
     0x27_0D0A, 0x32_0006, 0x6C_000D, 0xA6_0011, //
     0x16_0A05, 0x27_0D0A, 0x34_160C, 0x4E_2218, //
@@ -235,9 +326,17 @@ const TONES: [u32; 45] = [
     0x13_0B1C, 0x33_223E, 0x57_3D5D, 0x79_5E7F, // bat
     0x13_0B1C, 0x33_223E, 0x33_223E, 0x57_3D5D, //
     0x13_0B1C, 0x13_0B1C, 0x33_223E, 0x33_223E, //
+    0x2F_1D14, 0x2F_1D14, 0x49_3326, 0x49_3326, // scar
+    0x2F_1D14, 0x2F_1D14, 0x49_3326, 0x49_3326, //
+    0x2F_1D14, 0x2F_1D14, 0x49_3326, 0x49_3326, //
+    0x49_3326, 0x57_4B4E, 0x64_4B3A, 0x72_6862, // withered
+    0x49_3326, 0x57_4B4E, 0x64_4B3A, 0x72_6862, //
+    0x49_3326, 0x57_4B4E, 0x64_4B3A, 0x72_6862, //
     0x6C_000D, 0x8F_7367, 0x38_3F67, // scraps of each
     0x8F_857D, 0xAE_A39A, 0x1F_2646, //
     0x57_3D5D, 0x79_5E7F, 0x33_223E, //
+    0x49_3326, 0x64_4B3A, 0x2F_1D14, //
+    0x49_3326, 0x64_4B3A, 0x2F_1D14, //
 ];
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]

@@ -10,9 +10,10 @@ import bevy_render::color_operations::linear_to_srgb;
 
 // For each filling the edge, body, rim and wet glint, as it spurts, once settled and dry; then, for
 // each, the meat, light and cloth of the scraps that lie in it.
-@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> tones: array<vec4<f32>, 45>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> tones: array<vec4<f32>, 75>;
 
-// What the vertices carry. Kinds: a drop or splash, a pool, a bit of flesh, a bit of cloth.
+// What the vertices carry. Kinds: a drop or splash, a pool, a bit of flesh, a bit of cloth, a
+// patch of dead ground, a line drawn into it.
 struct Mark {
     born: f32,
     seed: f32,
@@ -26,6 +27,8 @@ struct Mark {
 }
 
 const POOL: i32 = 1;
+const PATCH: i32 = 4;
+const GROOVE: i32 = 5;
 const TAU: f32 = 6.2831853;
 
 fn scatter(at: vec2<f32>, seed: f32) -> f32 {
@@ -54,7 +57,7 @@ fn left_of(goes_at: f32, kind: i32) -> f32 {
     if goes_at == 0.0 {
         return 1.0;
     }
-    let takes = select(0.8, 2.6, kind == POOL) * select(1.0, 1.6, goes_at < 0.0);
+    let takes = select(0.8, 2.6, kind == POOL || kind == PATCH) * select(1.0, 1.6, goes_at < 0.0);
     return 1.0 - clamp((globals.time - abs(goes_at)) / takes, 0.0, 1.0);
 }
 
@@ -94,7 +97,46 @@ fn is_wet(mark: Mark, pixel: vec2<f32>, run: f32) -> bool {
     return false;
 }
 
+// Grass dies out from the middle, blade by blade, over the time a body lies there.
+fn withered(mark: Mark, pixel: vec2<f32>, age: f32) -> vec4<f32> {
+    let run = clamp(age / 7.5, 0.0, 1.0) * mark.left;
+    let at = pixel / mark.reach;
+    let around = atan2(at.y, at.x);
+    let uneven = 1.0 + 0.16 * sin(around * 3.0 + mark.seed * TAU) + 0.1 * sin(around * 7.0 + mark.seed * 40.0);
+    let depth = length(at) / max(run * uneven, 0.001);
+    // Clumps of two by two hang together.
+    let clump = scatter(floor(pixel / vec2(4.0, 2.0)), mark.seed);
+    let blade = scatter(pixel, mark.seed + 0.7);
+    if depth > 1.0 || clump * 0.72 + blade * 0.28 > 1.16 - depth * 0.95 {
+        discard;
+    }
+    return tones[(mark.filling * 3) * 4 + min(i32(blade * 3.4), 3)];
+}
+
+// A line cut into the ground: dark, with a lip of thrown up earth on its lower side.
+fn grooved(mark: Mark, pixel: vec2<f32>) -> vec4<f32> {
+    let at = turned(pixel + 0.5, mark.turn);
+    let ragged = scatter(pixel, mark.seed) - 0.5;
+    let along = abs(at.x) / mark.reach.x;
+    // It thins out toward both ends.
+    let wide = mark.reach.y * (1.05 - along * along * 0.8);
+    if along > 1.0 || abs(at.y) > wide + 0.9 + ragged * 0.5 {
+        discard;
+    }
+    let is_lip = abs(at.y) > wide;
+    if is_lip && (pixel.y > 0.0 || ragged < -0.1) {
+        discard;
+    }
+    return tones[(mark.filling * 3) * 4 + select(0, 2, is_lip)];
+}
+
 fn tone_of(mark: Mark, pixel: vec2<f32>, age: f32) -> vec4<f32> {
+    if mark.kind == PATCH {
+        return withered(mark, pixel, age);
+    }
+    if mark.kind == GROOVE {
+        return grooved(mark, pixel);
+    }
     let run = spread(mark, age);
     if run < 0.04 {
         discard;
@@ -105,12 +147,12 @@ fn tone_of(mark: Mark, pixel: vec2<f32>, age: f32) -> vec4<f32> {
     let roll = scatter(pixel, mark.seed + 0.37);
 
     // A scrap lies in the middle of its own small splash.
-    if mark.kind > POOL {
+    if mark.kind > POOL && mark.kind < PATCH {
         let bit = turned(pixel + 0.5, mark.turn + 0.6) / mark.reach;
         if length(bit * vec2(1.5, 1.9)) < 0.9 + roll * 0.15 {
             let is_lit = pixel.y > 0.0 && pixel.x < 1.0;
             let part = select(select(0, 1, is_lit), 2, mark.kind == 3);
-            return tones[36 + mark.filling * 3 + part];
+            return tones[60 + mark.filling * 3 + part];
         }
     }
 
