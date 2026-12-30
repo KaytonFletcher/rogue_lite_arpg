@@ -265,7 +265,7 @@ pub(super) fn spawn_ice_mage(
             @{base}
             @enemy_children(shadows)
         },
-        ice_staff(sprites, sprite_layouts),
+        mage_ice_staff(sprites, sprite_layouts),
     )
 }
 

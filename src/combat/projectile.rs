@@ -138,7 +138,7 @@ pub fn icebolt(
         ~{Element::Frost}
         Projectile {
             damage: Damage::Range {
-                amount: Interval::new(10.0, 20.0),
+                amount: Interval::new(8.0, 13.0),
             },
             speed: 350.0,
             spawn_offset: 26.0,
@@ -151,10 +151,10 @@ pub fn icebolt(
         Knockback(1250.0)
         Effects [
             Frozen
-            Lifespan::new(0.7)
+            Lifespan::new(0.55)
             --
             @stat_modifier(Stat::Speed, -1.0)
-            Lifespan::new(0.7)
+            Lifespan::new(0.55)
         ]
     }
 }

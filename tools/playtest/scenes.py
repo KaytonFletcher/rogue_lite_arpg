@@ -248,7 +248,7 @@ def haul(hand):
 # Tones that only they have on them: a bat, a fire mage, an ice mage, and the heart of a fire bolt.
 BAT = ("574b4e", "644b3a", "795e7f")
 FIRE_MAGE = ("67362b", "472019")
-ICE_MAGE = ("486c6e", "2d4953")
+ICE_MAGE = ("486c6e", "2d4953", "142933")
 BOLT = ("ffecba", "f8b872")
 RISEN = ("1f2646",)
 
@@ -313,7 +313,7 @@ def bats(hand):
         i += 1
 
 
-def mage(hand, tones=FIRE_MAGE):
+def mage(hand, tones=FIRE_MAGE, spell=BOLT):
     """Cuts the first spells in two, then goes for him."""
     game, cuts = hand.game, 0
     i = 0
@@ -325,7 +325,7 @@ def mage(hand, tones=FIRE_MAGE):
             continue
         far = np.hypot(*at)
         game.aim_at(at / max(far, 1) * 60)
-        bolt = nearest(game, BOLT, 14, beyond=30)
+        bolt = nearest(game, spell, 14, beyond=42)
         comes = bolt is not None and np.hypot(*(bolt - at)) > 40 and np.dot(bolt, at) > 0
         if comes and np.hypot(*bolt) < 95 and cuts < 4:
             cuts += 1
@@ -348,7 +348,7 @@ def mage(hand, tones=FIRE_MAGE):
 
 
 def ice(hand):
-    mage(hand, ICE_MAGE)
+    mage(hand, ICE_MAGE, ("dfe5eb", "b8dacd"))
 
 
 def risen(hand):

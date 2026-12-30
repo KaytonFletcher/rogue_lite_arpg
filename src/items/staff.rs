@@ -30,6 +30,7 @@ const STAFF_FIRE_SECONDS: f32 = 0.25;
 pub const STAFF_CAST_SECONDS: f32 = 0.4;
 /// Seconds from the bolt leaving to the end of the cast.
 const STAFF_RETURN_SECONDS: f32 = STAFF_CAST_SECONDS - STAFF_FIRE_SECONDS;
+const MAGE_ICE_STAFF_COOLDOWN: f32 = 1.8;
 /// Mana each flame staff cast costs.
 const FLAME_STAFF_MANA_COST: f32 = 6.0;
 /// Mana each single-bolt cast of a fire mage's staff costs.
@@ -106,6 +107,19 @@ pub fn ice_staff(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) ->
     bsn! {
         ~Item::new(2050, ItemKind::Staff)
         @staff(sprites.ice_staff.clone(), ICE_STAFF_COOLDOWN)
+        Name::new("Staff of Ice")
+        ManaCost(ICE_STAFF_MANA_COST)
+        Projectiles [
+            @icebolt(sprites, sprite_layouts, 0.0)
+        ]
+    }
+}
+
+/// An ice mage's staff: slow enough that whoever one bolt froze can move before the next is there.
+pub fn mage_ice_staff(sprites: &SpriteAssets, sprite_layouts: &SpriteSheetLayouts) -> impl Scene {
+    bsn! {
+        ~Item::new(2050, ItemKind::Staff)
+        @staff(sprites.ice_staff.clone(), MAGE_ICE_STAFF_COOLDOWN)
         Name::new("Staff of Ice")
         ManaCost(ICE_STAFF_MANA_COST)
         Projectiles [

@@ -19,7 +19,7 @@ pub mod prelude {
     pub use super::offhand::{Shield, knight_shield, magic_shield, tome_of_healing};
     pub use super::staff::{
         STAFF_CAST_SECONDS, STAFF_REACH, fire_staff, ice_staff, mage_fire_staff_fan,
-        mage_fire_staff_single_bolt,
+        mage_fire_staff_single_bolt, mage_ice_staff,
     };
     pub use super::{Item, ItemKind, WeaponFamily};
 }
