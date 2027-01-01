@@ -17,18 +17,23 @@ from bot import Bot, T, keys, navy_at, windup
 from game import FPS, Game, Map, health, reticle
 
 WAY = [
-    (12, 11.5),
-    (20, 12),
-    (27, 11),
-    (38, 11.5),
-    (47, 10),
-    (49, 12),
-    (55, 12.5),
-    (60, 14),
-    (64, 15.5),
-    (69, 13),
-    (69.5, 8),
-    (69.5, 5),
+    (12, 21.5),
+    (20, 20.5),
+    (27, 21),
+    (36, 20.5),
+    (44, 18.5),
+    (47, 24),
+    (53, 30),
+    (47, 24),
+    (55, 17.5),
+    (66, 17),
+    (76, 19.5),
+    (84, 21.5),
+    (88, 21),
+    (94, 18),
+    (99, 13),
+    (100.5, 9),
+    (100.5, 5.5),
 ]
 
 
@@ -118,7 +123,7 @@ def duel(args):
 def moor(args):
     g = Game("M", args.out)
     g.play()
-    bot = Bot(g, Map("Moor"), T(4, 14))
+    bot = Bot(g, Map("Moor"), T(5, 21))
     for c, r in WAY:
         there = bot.walk(T(c, r), limit=1500)
         print(

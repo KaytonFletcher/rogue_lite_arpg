@@ -179,7 +179,7 @@ class Map:
         occ = np.zeros((s.h // G, s.w // G), bool)
         for r, row in enumerate(gl):
             for c, ch in enumerate(row):
-                if ch in "%~":
+                if ch in "%~o":
                     occ[r * 4 : r * 4 + 4, c * 4 : c * 4 + 4] = True
         sol = solids()
         s.n = 0

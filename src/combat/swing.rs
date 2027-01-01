@@ -557,7 +557,7 @@ impl ThrownOpen {
     }
 
     /// The frame of it that shows. The last one holds.
-    pub fn frame(&self) -> usize {
+    pub fn frame(self) -> usize {
         let mut left = self.age;
         THROWN_OPEN_FRAMES
             .iter()

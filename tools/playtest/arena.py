@@ -15,7 +15,7 @@ import shutil
 from game import WORK
 
 MOOR = (
-    'hub:(name:"HubTown",zone:Moor,next:"Moor",size_x_range:(76,76),size_y_range:(27,27),'
+    'hub:(name:"HubTown",zone:Moor,next:"Moor",size_x_range:(108,108),size_y_range:(46,46),'
     'floor:Grass,structures:[(kind:Structure("Moor"),at:Center)],start_clearance:8,presets:[],'
     "spawns:[]),"
 )
