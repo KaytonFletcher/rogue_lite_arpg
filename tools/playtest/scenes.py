@@ -387,7 +387,7 @@ def leavings(hand):
             for i in range(frames(0.4)):
                 look()
                 hand.step(keys(hand.away) if hand.far > 38 else (), press=hand.far < 66 and i < 3)
-            if missing > frames(1.5) or flat > frames(0.7):
+            if missing > frames(5) or flat > frames(0.7):
                 break
             continue
         full = health(game.im)
@@ -405,7 +405,7 @@ def leavings(hand):
             for i in range(frames(0.4)):
                 look()
                 hand.step(keys(hand.away) if hand.far > 40 else (), press=hand.far < 62 and i < 3)
-        if missing > frames(1.5) or flat > frames(0.7):
+        if missing > frames(5) or flat > frames(0.7):
             break
     hand.marks["fell"] = game.n
     for _ in range(frames(1.5)):
