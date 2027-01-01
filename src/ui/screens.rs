@@ -32,7 +32,7 @@ pub(super) fn start_screen() -> impl Scene {
     bsn! {
         @splash_screen(
             AppState::StartScreen,
-            "Baba Yaga",
+            "Blood and Bones",
             begin_button(),
             "She is a mysterious witch and ogress from Slavic folklore",
         )

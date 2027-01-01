@@ -152,7 +152,7 @@ impl ZLayer {
 pub(super) fn window_plugin() -> WindowPlugin {
     WindowPlugin {
         primary_window: Some(Window {
-            title: String::from("Baba Yaga"),
+            title: String::from("Blood and Bones"),
             fit_canvas_to_parent: cfg!(target_arch = "wasm32"),
             resizable: false,
             resolution: if cfg!(target_arch = "wasm32") {

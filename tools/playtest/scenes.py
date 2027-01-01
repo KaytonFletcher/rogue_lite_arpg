@@ -220,6 +220,7 @@ FIRE_MAGE = ("67362b", "472019")
 ICE_MAGE = ("486c6e", "2d4953", "142933")
 BOLT = ("ffecba", "f8b872")
 RISEN = ("1f2646",)
+BONES = ("cdc2b8", "8f857d")
 
 
 def nearest(game, tones, least, beyond=0):
@@ -346,6 +347,51 @@ def risen(hand):
         for i in range(frames(0.5)):
             hand.step(keys(-hand.away), also=[" "] if i < 2 else [])
     hand.wait(1.0)
+
+
+def leavings(hand):
+    """Wakes it, slips past what it does, strikes while it is busy, and kneels by what is left."""
+    game = hand.game
+
+    def look():
+        seen = nearest(game, BONES, 40, beyond=26)
+        hand.gone = 0 if seen is not None else hand.gone + 1
+        hand.away = hand.away if seen is None else seen
+        game.aim_at(hand.away / hand.far * 60)
+
+    for _ in range(frames(1.5)):
+        hand.step(("d",))
+        look()
+        if hand.far < 78:
+            break
+    hand.marks["wakes"] = game.n
+    for i in range(frames(2.5)):
+        look()
+        hand.step(("a",) if i < frames(0.5) else ())
+    hand.marks["fights"] = game.n
+    for _ in range(9):
+        full = health(game.im)
+        # It warns for most of a second; out of its way just before it comes.
+        for i in range(frames(1.5)):
+            look()
+            walk = keys(hand.away) if hand.far > 92 else keys(-hand.away) if hand.far < 58 else ()
+            hand.step(walk)
+            if health(game.im) < full - 3:
+                break
+        way = keys(np.array([-hand.away[1], hand.away[0]]))
+        for i in range(frames(0.34)):
+            hand.step(way, also=[" "] if i < 2 else [])
+        for _ in range(4):
+            for i in range(frames(0.4)):
+                look()
+                hand.step(keys(hand.away) if hand.far > 40 else (), press=hand.far < 62 and i < 3)
+        if hand.gone > frames(0.6):
+            break
+    hand.marks["fell"] = game.n
+    hand.wait(0.5)
+    look()
+    kneel(hand)
+    hand.wait(3)
 
 
 def main():

@@ -54,11 +54,10 @@ impl EnemyKind {
     pub fn brain(self) -> &'static BrainDefinition {
         match self {
             Self::Warrior => &warrior::WARRIOR,
-            Self::Risen => &risen::RISEN,
+            Self::Risen | Self::Leavings => &risen::RISEN,
             Self::IceMage => &mage::ICE_MAGE,
             Self::FireMage => &mage::FIRE_MAGE,
             Self::Bat => &bat::BAT,
-            Self::Leavings => &risen::RISEN,
         }
     }
 }

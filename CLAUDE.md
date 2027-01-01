@@ -1,4 +1,4 @@
-# River Returns You (`baba_yaga`)
+# Blood and Bones (`baba_yaga`)
 
 A top-down action RPG in Bevy (Rust) by one developer, who usually reads on a phone: keep replies
 short, lead with the result, and show it (a clip or an enlarged sheet).
@@ -6,7 +6,8 @@ short, lead with the result, and show it (a clip or an enlarged sheet).
 **Where the work is.** Everything current is on `mvp/village-and-moor`, draft PR #9 into the fork's
 `main`. Its description lists what is in and what is missing; keep it true. Push there:
 `git push origin HEAD:mvp/village-and-moor`. The design, rules and tracker are claude.ai artifacts,
-listed in `claude/README.md` of the project "Bevy Arpg Game".
+listed in `claude/README.md` of the project "Bevy Arpg Game". The name is a stand-in (since 2027-01-01);
+before that it was River Returns You, which the artifacts still say.
 
 ## The loop
 
@@ -42,9 +43,10 @@ Bevy's own source helps with shaders and rendering:
 | Who attacks when, circling | `src/character/enemy/pack.rs`, `warrior.rs`, `risen.rs` |
 | Dust, sparks, the slash of a hit | `src/vfx/dust.rs`, `blows.rs`, `star.rs` |
 | A body that stirs and stands up as a Risen | `src/character/enemy/remains.rs`, `src/vfx/remains.rs`, `tools/sprites/rise.py` |
-| What the dead look like (six looks, L goes through them), long shadow, still wind | `src/vfx/unreturned.rs`, `flesh.wesl`; his worn kit: `tools/sprites/worn.py` |
+| What the dark does with the dead (five looks, L goes through them), still wind | `src/vfx/unreturned.rs`, `flesh.wesl`; what is rib and arm is marked in his sheet: `tools/sprites/hollow.py`; his worn kit: `worn.py` |
+| The beast of bones | `src/character/enemy/leavings.rs`, `LEAVINGS_*` in `src/tuning.rs`, `tools/sprites/leavings.py` |
+| A blow that is stopped | `ThrownOpen` in `src/combat/swing.rs`; its frames: `STOPPED` in `tools/sprites/blows/fighters` |
 | Tending: kneeling, breaths, what it pays | `src/character/player/tending.rs`, `src/vfx/rest.rs`, `tools/sprites/kneel.py` |
-| A Risen hauling a comrade up | `src/character/enemy/haul.rs` |
 | Which blow an enemy picks, and what he goes on into | `src/character/enemy/pack.rs`, numbers in `src/tuning.rs` |
 | Bats: hanging, diving, biting | `src/character/enemy/bat.rs`, `src/vfx/bats.rs` |
 | Spells: gathering, broken casts, what they leave | `src/combat/projectile.rs`, `src/vfx/spells.rs` |
@@ -54,7 +56,8 @@ Bevy's own source helps with shaders and rendering:
 | Standing, walks, the dodge | `tools/sprites/mend/` and its README |
 | The mages: robe, hood, staff, their cast | `tools/sprites/mage.py` |
 | The slash of a hit by an axe | `tools/sprites/draw_impact.py` |
-| Maps | `assets/config/map_recipes.ron`, `props.ron` |
+| The Moor | `tools/maps/moor.py` (writes it into `map_recipes.ron`, checks the room between things, draws it with `--look`) |
+| Other maps | `assets/config/map_recipes.ron`, `props.ron` |
 
 Numbers and drawings must agree. `tools/sprites/blows/check.py` says where they don't, and CI runs it
 and fails if a committed sheet is not what the tools draw.
@@ -65,8 +68,8 @@ Learned from his reviews. Don't undo these without asking.
 
 - Hand always on the hilt, sword in the right hand in all four directions, blade of one length.
 - Sword blows look like Drifter, which he chose of five on 2026-12-28 ("so good"): big crescents of two
-  true circles, white with a second tone inside (river green for the knight, ember for the warrior,
-  gray for the Risen), which go in shards. No other mark of the hit than the victim white for a moment
+  true circles, white with gray inside, the same for everyone ("no blue or orange", 2027-01-01), which go
+  in shards. They lie as deep as their fighter: over whoever stands farther up the map. No other mark of the hit than the victim white for a moment
   and square bits of light. Red cuts and ribbons he liked least.
 - No sword on the middle frames of a blow, only the smear. Before and after, sword and forearm in one
   line, at most a little lag, never a bent wrist; elbows that bend as elbows do.
@@ -83,8 +86,12 @@ Learned from his reviews. Don't undo these without asking.
 - The dead must fit the realistic dark world. He tried a glitch look of his own idea (torn pixel rows,
   bright purple and green) and turned it down on 2026-12-30: "the colors and effects clash too much".
   So: no neon, no glitches, nothing outside the palette. Turned down before: colored outlines, veins,
-  a body that waves. What a Risen shows instead comes from the story: blood that crawls back to him, a
-  shadow that moves before he does, an empty helmet, grass that dies where nobody buried him.
+  a body that waves, and on 2027-01-01 kit that rattles and a long shadow. What he likes: blood that crawls
+  back, and the black where a face should be. Blood and bone are what power is made of in this world.
+- Tending is the kneel: on one knee, head bowed, the same face as ever, hands quiet. Arms held out with open
+  palms looked bad to him.
+- Cut for now (2027-01-01): a rising cut off the knees, and Risen hauling comrades up.
+- Maps have room to fight, and every thing on them stands where it does for a reason.
 - The Risen writhes, moves too big, with an arm too long, and winds up long. Before he strikes, and
   before a body stands up, all of it stops dead, the wind too: that is the warning.
 - Gold means giving back, nothing else.
@@ -92,7 +99,7 @@ Learned from his reviews. Don't undo these without asking.
 
 ## Not done yet
 
-- L goes through six looks of the dead (`LOOKS` in `src/vfx/unreturned.rs`) until the owner has chosen.
+- L goes through five looks of the dead (`LOOKS` in `src/vfx/unreturned.rs`) until the owner has chosen.
   Then remove the key and the others.
 - A warrior pays experience when he is laid to rest, not when he falls, and his Risen pays nothing. His
   loot still drops when he falls. The owner hasn't said yet whether that should wait too.
@@ -102,6 +109,5 @@ Learned from his reviews. Don't undo these without asking.
   shows a walking frame.
 - A chop still hurts as wide an arc as a swipe, though its smear is narrow. The owner knows.
 - The inventory says "Press ESC to unpause", which does nothing on the web (there it is I).
-- The bot dies at the camp on the Moor, halfway (2026-12-30). It doesn't tend, stop blows or cut spells,
-  and the camp has lost a warrior since. How hard it is for a player is unknown.
+- How hard the Moor is for a player is unknown: the bot doesn't tend, stop blows or cut spells.
 - How the web build runs on real phones and laptops is unmeasured.
