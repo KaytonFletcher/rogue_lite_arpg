@@ -104,15 +104,16 @@ def stand(feet=None, rise=0.0, pitch=0.0, ribs=0.0, neck=0.0, yaw=0.0, belly=1.0
     bones["skull"] = (head(0, 0, 0), head(7, 0, -5), 4.6, 3.6)
     bones["snout"] = (head(7, 0, -5), head(16, 0, -13), 3.2, 1.7)
     for side in (-1, 1):
-        root, fork, tine = head(0, side * 3, 3), head(-4, side * 9, 13), head(0, side * 14, 23)
+        root, fork, tine = head(0, side * 3, 3), head(-5, side * 12, 10), head(-3, side * 21, 18)
         bones[f"antler {side} root"] = (root, fork, 1.7, 1.4)
         bones[f"antler {side} beam"] = (fork, tine, 1.4, 1.1)
-        bones[f"antler {side} tip"] = (tine, head(-4, side * 16, 32), 1.0, 0.6)
-        bones[f"antler {side} tine"] = (fork, head(7, side * 13, 20), 1.1, 0.8)
-        bones[f"antler {side} tine tip"] = (head(7, side * 13, 20), head(10, side * 14, 28), 0.8, 0.5)
-        bones[f"antler {side} prong"] = (tine, head(7, side * 17, 29), 0.9, 0.5)
+        bones[f"antler {side} tip"] = (tine, head(-6, side * 23, 29), 1.0, 0.6)
+        bones[f"antler {side} tine"] = (fork, head(6, side * 11, 20), 1.1, 0.8)
+        bones[f"antler {side} tine tip"] = (head(6, side * 11, 20), head(9, side * 9, 27), 0.8, 0.5)
+        bones[f"antler {side} prong"] = (tine, head(5, side * 28, 24), 0.9, 0.5)
+        bones[f"antler {side} low"] = (fork, head(6, side * 17, 9), 0.9, 0.5)
     spots = {"belly": (trunk(-1, 0, 32), (18 * belly, (8.5 + 3 * ribs) * belly, 9 * belly)),
-             "eye": (head(4, 3.4, -1), None), "other eye": (head(4, -3.4, -1), None), "hips": (hips, None)}
+             "chest": (trunk(9, 0, 31), (8 * belly, 7 * belly, 9 * belly)), "eye": (head(4, 3.4, -1), None), "other eye": (head(4, -3.4, -1), None), "hips": (hips, None)}
     return bones, spots
 
 
@@ -192,8 +193,8 @@ def drawn(bones, spots, facing, belly=1.0, blood=0.0, pulse=0):
     for name, (a, b, r, s) in bones.items():
         one, other = seen(a, facing), seen(b, facing)
         parts.append(((one[2] + other[2]) / 2, name, one, other, r, s))
-    if belly > 0.05:
-        middle, (rx, ry, rz) = spots["belly"]
+    for spot in ("belly", "chest") if belly > 0.05 else ():
+        middle, (rx, ry, rz) = spots[spot]
         sx, sy, near = seen(middle, facing)
         wide = rx if facing in ("east", "west") else ry
         tall = rz + (ry if facing in ("east", "west") else rx * 0.8) * SLANT * 0.5
@@ -207,11 +208,16 @@ def drawn(bones, spots, facing, belly=1.0, blood=0.0, pulse=0):
             continue
         share = (near - low) / max(high - low, 1e-6)
         tones = NEAR if share > 0.55 or name.split()[0] in ("skull", "snout", "spine", "antler") and share > 0.15 else MID if share > 0.3 else FAR
+        if facing == "south" and name.split()[0] in ("front", "man"):
+            tones = MID         # the skull hangs before them
         tube(px, one, other, r, s, tones)
     for name in ("eye", "other eye"):
         x, y, near = seen(spots[name][0], facing)
         hides = seen(spots["eye" if name == "other eye" else "other eye"][0], facing)[2] > near + 3
         if not hides and facing != "north" and blood >= 0:
+            if facing == "south":       # two holes, side by side
+                x += 1.2 if x < seen(bones["skull"][0], facing)[0] else -1.2
+                y += 1
             px[round(y) - 1:round(y) + 1, round(x) - 1:round(x) + 1] = (*INK, 255)
     # What holds it together.
     ties = [("spine 1", 1, "rib 2 1 up", 1), ("spine 0", 1, "back 1 up", 1), ("spine 3", 0, "front 1 up", 1),
@@ -241,7 +247,7 @@ def step(i, lag, long=9, high=5):
 def idle():
     for i in range(4):
         breath = (0, 0.3, 0.55, 0.3)[i]
-        yield stand(rise=(0, 0, -1, -1)[i], ribs=breath, neck=(4, 6, 9, 6)[i], yaw=(0, 4, 6, 2)[i]), dict(pulse=i)
+        yield stand(rise=(0, 0, -1, -1)[i], ribs=breath, neck=(10, 12, 15, 12)[i], yaw=(0, 4, 6, 2)[i]), dict(pulse=i)
 
 
 def walk():
@@ -250,7 +256,7 @@ def walk():
         drag = (i / 8) % 1
         feet[4] = (7 - 17 * drag, 0) if drag < 0.85 else (-3, 4)
         bob = (0, -1, 0, 1, 0, -1, 0, 1)[i]
-        yield stand(feet, rise=bob, pitch=(2, 3, 1, 0, 2, 3, 1, 0)[i], neck=8 + 4 * math.sin(i / 8 * math.tau),
+        yield stand(feet, rise=bob, pitch=(2, 3, 1, 0, 2, 3, 1, 0)[i], neck=14 + 4 * math.sin(i / 8 * math.tau),
                     yaw=5 * math.sin(i / 8 * math.tau + 1)), dict(pulse=i)
 
 
