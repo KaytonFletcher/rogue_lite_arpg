@@ -327,6 +327,10 @@ pub(super) fn on_fire_catch(
 /// Seconds for which one goes on that can't stand up yet.
 const WRITHES_ON: f32 = 1.2;
 
+/// Seconds for which the body still lies under the one that stands up. That one can't be drawn in
+/// its first frame, and without this there would be nothing at all.
+const GIVES_WAY: f32 = 0.05;
+
 /// Runs down the time of every body, and swaps it for the one that stands up. They don't all come
 /// at once: one whose time is over writhes on for a bit, until it is long enough since the last.
 pub(super) fn stir_remains(
@@ -334,7 +338,10 @@ pub(super) fn stir_remains(
     mut commands: Commands,
     mut last_rise: Local<f32>,
     standing: Query<(&EnemyKind, &Health)>,
-    mut bodies: Query<(Entity, &mut Remains, &EnemyKind, &Transform, &Sprite, &Camp)>,
+    mut bodies: Query<
+        (Entity, &mut Remains, &EnemyKind, &Transform, &Sprite, &Camp),
+        Without<Lifespan>,
+    >,
 ) {
     let now = time.elapsed_secs();
     let risen = standing
@@ -353,7 +360,7 @@ pub(super) fn stir_remains(
             continue;
         }
         *last_rise = now;
-        commands.entity(body).try_despawn();
+        commands.entity(body).try_insert(Lifespan::new(GIVES_WAY));
         if let Some(kind) = kind.rises_as() {
             // The fall is drawn facing right.
             let facing = if sprite.flip_x {
