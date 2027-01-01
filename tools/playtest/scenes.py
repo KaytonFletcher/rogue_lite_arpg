@@ -223,7 +223,7 @@ RISEN = ("1f2646",)
 BONES = ("cdc2b8", "8f857d")
 
 
-def nearest(game, tones, least, beyond=0):
+def nearest(game, tones, least, beyond=0, widest=640):
     """From the knight to the middle of the nearest patch of `tones` on screen, or None."""
     rgb = [np.array([int(tone[i:i + 2], 16) for i in (4, 2, 0)]) for tone in tones]
     mask = np.zeros(game.im.shape[:2], np.uint8)
@@ -233,7 +233,8 @@ def nearest(game, tones, least, beyond=0):
     mask[325:] = 0
     whole = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
     count, _, stats, middles = cv2.connectedComponentsWithStats(whole, 8)
-    found = [middles[i] - (320, 180) for i in range(1, count) if stats[i][4] >= least]
+    found = [middles[i] - (320, 180) for i in range(1, count)
+             if stats[i][4] >= least and stats[i][2] <= widest]
     found = [at for at in found if np.hypot(*at) > beyond]
     return min(found, key=lambda at: np.hypot(*at), default=None)
 
@@ -349,14 +350,26 @@ def risen(hand):
     hand.wait(1.0)
 
 
+def is_heap(game, away):
+    """Whether what lies there is flat: no bones as high as its back."""
+    x, y = (np.array([320, 180]) + away).astype(int)
+    tones = [np.array([int(tone[i:i + 2], 16) for i in (4, 2, 0)]) for tone in BONES]
+    part = game.im[max(y - 90, 0):y + 60, max(x - 60, 0):x + 60].astype(int)
+    rows = np.flatnonzero(sum(np.abs(part - tone).sum(-1) < 12 for tone in tones).sum(1) > 1)
+    return len(rows) > 0 and np.ptp(rows) < 34
+
+
 def leavings(hand):
     """Wakes it, slips past what it does, strikes while it is busy, and kneels by what is left."""
     game = hand.game
+    missing = flat = 0  # frames since it was seen, and for which it has been no more than a heap
 
     def look():
-        seen = nearest(game, BONES, 40, beyond=26)
-        hand.gone = 0 if seen is not None else hand.gone + 1
+        nonlocal missing, flat
+        seen = nearest(game, BONES, 130, widest=120)      # not the wall of the meadow
+        missing = 0 if seen is not None else missing + 1
         hand.away = hand.away if seen is None else seen
+        flat = flat + 1 if is_heap(game, hand.away) else 0
         game.aim_at(hand.away / hand.far * 60)
 
     for _ in range(frames(1.5)):
@@ -369,7 +382,14 @@ def leavings(hand):
         look()
         hand.step(("a",) if i < frames(0.5) else ())
     hand.marks["fights"] = game.n
-    for _ in range(9):
+    for nth in range(40):
+        if nth > 2:         # enough seen of what it does: at it
+            for i in range(frames(0.4)):
+                look()
+                hand.step(keys(hand.away) if hand.far > 38 else (), press=hand.far < 66 and i < 3)
+            if missing > frames(1.5) or flat > frames(0.7):
+                break
+            continue
         full = health(game.im)
         # It warns for most of a second; out of its way just before it comes.
         for i in range(frames(1.5)):
@@ -381,16 +401,19 @@ def leavings(hand):
         way = keys(np.array([-hand.away[1], hand.away[0]]))
         for i in range(frames(0.34)):
             hand.step(way, also=[" "] if i < 2 else [])
-        for _ in range(4):
+        for _ in range(3):
             for i in range(frames(0.4)):
                 look()
                 hand.step(keys(hand.away) if hand.far > 40 else (), press=hand.far < 62 and i < 3)
-        if hand.gone > frames(0.6):
+        if missing > frames(1.5) or flat > frames(0.7):
             break
     hand.marks["fell"] = game.n
-    hand.wait(0.5)
-    look()
-    kneel(hand)
+    for _ in range(frames(1.5)):
+        look()
+        hand.step(keys(hand.away) if hand.far > 22 else ())
+    hand.marks["kneels"] = game.n
+    for _ in range(frames(2.4)):
+        hand.step(also=["e"])
     hand.wait(3)
 
 

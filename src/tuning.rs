@@ -591,7 +591,7 @@ pub const TEND_BREATHS: usize = 3;
 pub const BREATH_SECONDS: f32 = 0.42;
 pub const KNEEL_SECONDS: f32 = 0.12;
 /// How far from the trunk of the fallen he can start, and where he then kneels, seen from it.
-pub const TEND_REACH: f32 = 38.0;
+pub const TEND_REACH: f32 = 46.0;
 pub const TEND_SIDE: f32 = 22.0;
 /// While he kneels, only one goes for him at a time, and turns start this far apart.
 pub const TURN_GAP_KNEELING: f32 = 0.9;
