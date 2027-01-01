@@ -109,6 +109,10 @@ const SOLES: f32 = 0.823;
 const NECK: f32 = 0.42;
 const WAIST: f32 = 0.6;
 
+// Rows from the trunk of a body on the ground to the sword that lies before it. It stays straight and where
+// it is, whatever the body does.
+const SWORD: f32 = 9.0;
+
 // How far off a pixel is read: head and chest jerk as one piece each, and one on the ground arches
 // its back.
 fn pulled(shown: vec2<f32>, cell: vec2<f32>) -> vec2<f32> {
@@ -169,7 +173,14 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     if shown.y < 0.62 * cell.y {
         pixel.y -= flesh.bend.y;
     }
-    pixel -= pulled(shown, cell);
+    let sword = select(cell.y, flesh.wounds.w + SWORD, flesh.wounds.z > 0.0 && cell.x < 100.0);
+    if shown.y < sword {
+        pixel -= pulled(shown, cell);
+        // Nor does the body show any of it.
+        if pixel.y >= sword {
+            pixel = vec2(-1.0);
+        }
+    }
     var color = picture(pixel, cell, mesh.instance_index);
 
     let brightness = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));

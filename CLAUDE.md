@@ -43,7 +43,9 @@ Bevy's own source helps with shaders and rendering:
 | Who attacks when, circling | `src/character/enemy/pack.rs`, `warrior.rs`, `risen.rs` |
 | Dust, sparks, the slash of a hit | `src/vfx/dust.rs`, `blows.rs`, `star.rs` |
 | A body that stirs and stands up as a Risen | `src/character/enemy/remains.rs`, `src/vfx/remains.rs`, `tools/sprites/rise.py` |
-| What the dark does with the dead (five looks, L goes through them), still wind | `src/vfx/unreturned.rs`, `flesh.wesl`; what is rib and arm is marked in his sheet: `tools/sprites/hollow.py`; his worn kit: `worn.py` |
+| Blood in a Risen, still wind | `src/vfx/unreturned.rs`, `flesh.wesl`; his worn kit and empty face: `tools/sprites/worn.py` |
+| Blood drawn into a body until it stands | `src/vfx/remains.rs`; how hard: `thirst` in `src/character/enemy/remains.rs` |
+| A sword: its length, thickness and tones, at every angle | `tools/sprites/mend/sword.py`; swords put into generated frames: `rearmed.py` |
 | The beast of bones | `src/character/enemy/leavings.rs`, `LEAVINGS_*` in `src/tuning.rs`, `tools/sprites/leavings.py` |
 | A blow that is stopped | `ThrownOpen` in `src/combat/swing.rs`; its frames: `STOPPED` in `tools/sprites/blows/fighters` |
 | Tending: kneeling, breaths, what it pays | `src/character/player/tending.rs`, `src/vfx/rest.rs`, `tools/sprites/kneel.py` |
@@ -66,10 +68,11 @@ and fails if a committed sheet is not what the tools draw.
 
 Learned from his reviews. Don't undo these without asking.
 
-- Hand always on the hilt, sword in the right hand in all four directions, blade of one length.
+- Hand always on the hilt, sword in the right hand in all four directions. In every frame of every animation
+  it is the same sword, in shape and size. Draw it with `sword.py` and bend nothing after that.
 - Sword blows look like Drifter, which he chose of five on 2026-12-28 ("so good"): big crescents of two
   true circles, white with gray inside, the same for everyone ("no blue or orange", 2027-01-01), which go
-  in shards. They lie as deep as their fighter: over whoever stands farther up the map. No other mark of the hit than the victim white for a moment
+  in shards. They lie over every character, on a layer of their own. No other mark of the hit than the victim white for a moment
   and square bits of light. Red cuts and ribbons he liked least.
 - No sword on the middle frames of a blow, only the smear. Before and after, sword and forearm in one
   line, at most a little lag, never a bent wrist; elbows that bend as elbows do.
@@ -86,10 +89,12 @@ Learned from his reviews. Don't undo these without asking.
 - The dead must fit the realistic dark world. He tried a glitch look of his own idea (torn pixel rows,
   bright purple and green) and turned it down on 2026-12-30: "the colors and effects clash too much".
   So: no neon, no glitches, nothing outside the palette. Turned down before: colored outlines, veins,
-  a body that waves, and on 2027-01-01 kit that rattles and a long shadow. What he likes: blood that crawls
-  back, and the black where a face should be. Blood and bone are what power is made of in this world.
+  a body that waves, and on 2027-01-01 kit that rattles and a long shadow. Nor any more void than
+  the black where a face should be, which he likes: no open ribs, black arms or torn wounds. "Blood only is
+  best": it crawls back from the first stirring until he stands, and ever more aggressively. Blood and bone are what power is made of in this world.
 - Tending is the kneel: on one knee, head bowed, the same face as ever, hands quiet. Arms held out with open
-  palms looked bad to him.
+  palms looked bad to him. What is seen of it is subtle: a very faint, small glow, and at the end a few
+  shimmering groups of 1 or 2 pixels.
 - Cut for now (2027-01-01): a rising cut off the knees, and Risen hauling comrades up.
 - Maps have room to fight, and every thing on them stands where it does for a reason.
 - The Risen writhes, moves too big, with an arm too long, and winds up long. Before he strikes, and
@@ -99,8 +104,6 @@ Learned from his reviews. Don't undo these without asking.
 
 ## Not done yet
 
-- L goes through five looks of the dead (`LOOKS` in `src/vfx/unreturned.rs`) until the owner has chosen.
-  Then remove the key and the others.
 - A warrior pays experience when he is laid to rest, not when he falls, and his Risen pays nothing. His
   loot still drops when he falls. The owner hasn't said yet whether that should wait too.
 - The Risen still has his generated walk and idle. The walk could be a `gait.py` cycle with a limp.

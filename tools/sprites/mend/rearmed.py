@@ -2,13 +2,14 @@
 out, and the fighter's one sword put in its place. The Risen's standing and walking, and all three deaths.
 """
 import functools
+from dataclasses import replace
 
 import numpy as np
 from scipy import ndimage
 
-from pixels import AROUND, CROSS, colours, crumbs, heal, outline, shift
+from pixels import AROUND, CROSS, colours, crumbs, heal, outline, over, shift
 from source import FACINGS, Frame, drawn_frames
-from sword import direction
+from sword import direction, drawn
 
 INKS = {"knight": colours("160a05 0c0a0e 141720 270d0a"), "warrior": colours("0c0a0e 141720"),
         "risen": colours("0c0a0e 141720 201a21")}
@@ -108,6 +109,16 @@ def risen(state, facing):
     return out
 
 
+def with_hilt(px, at):
+    """`px` with the grip and guard of a warrior's sword that lies level on the ground, its blade from `at`. In
+    every other frame they are in the drawing, in his hand."""
+    import warrior
+    whole = replace(warrior.SWORD, guard=tuple(colours("aeb5bd 808790")), grip=warrior.BELT_LEATHER, start=2.6)
+    hilt = drawn(whole, (at[0] - 3, at[1]), 0)
+    hilt[:, at[0]:] = 0
+    return over(px, hilt)
+
+
 @functools.cache
 def death(who):
     out = []
@@ -119,7 +130,8 @@ def death(who):
             px[y0:y1, x0:x1] = 0
         if who != "knight":
             px = without_blade(px, *ends(px, FELL[who][i]), INKS[who])
-        out.append(Frame(crumbs(outline(px, INKS[who][0], INKS[who]), 9), at, angle))
+        px = crumbs(outline(px, INKS[who][0], INKS[who]), 9)
+        out.append(Frame(with_hilt(px, at) if who == "warrior" and i == 6 else px, at, angle))
     return out
 
 

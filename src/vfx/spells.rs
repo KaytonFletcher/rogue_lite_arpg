@@ -552,7 +552,8 @@ pub(super) fn burn_the_dead(
 pub(super) fn on_healed(
     healed: On<Healed>,
     mut particles: ResMut<Particles>,
-    characters: Query<&Transform>,
+    // Tending has a light of its own, and a quiet one.
+    characters: Query<&Transform, Without<Tending>>,
 ) {
     if let Ok(transform) = characters.get(healed.entity) {
         let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);

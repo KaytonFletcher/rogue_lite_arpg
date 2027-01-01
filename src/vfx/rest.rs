@@ -17,9 +17,10 @@ const DRINKS_WITHIN: f32 = 62.0;
 const PALE: Color = Color::srgb_u32(0xFF_F4CD);
 const GOLD: Color = Color::srgb_u32(0xE2_BF7B);
 
-/// Half the width of the glow, from the first breath to the last, and how much of it is seen.
+/// Half the width of the glow, from the first breath to the last, and how much is seen of each
+/// of its layers.
 const WIDE: (f32, f32) = (4.0, 8.0);
-const SEEN: (f32, f32) = (0.06, 0.15);
+const SEEN: (f32, f32) = (0.05, 0.11);
 /// Its rows from the middle outward, as shares of its width.
 const ROWS: [f32; 4] = [1.0, 0.92, 0.75, 0.45];
 
@@ -43,10 +44,10 @@ pub(super) fn glow(
         let trunk = transform.translation.xy() + corpse.trunk();
         let middle = (trunk + Vec2::new(0.0, 3.0)).round();
         let depth = ZLayer::OnGround.z() - YSort::sort_depth(trunk.y - 6.0, map_height);
-        // A wide one, and a smaller one over it.
-        for (part, rows) in [(1.0, 3), (0.55, 2)] {
+        // Three over each other, brightest in the middle.
+        for (part, rows, color) in [(1.0, 3, GOLD), (0.7, 2, GOLD), (0.4, 1, PALE)] {
             let wide = WIDE.0.lerp(WIDE.1, share) * part;
-            let color = GOLD.with_alpha(SEEN.0.lerp(SEEN.1, share));
+            let color = color.with_alpha(SEEN.0.lerp(SEEN.1, share));
             for row in -rows..=rows {
                 let half = (wide * ROWS[i32::abs(row) as usize]).round().max(1.0);
                 let corner = middle + Vec2::new(-half, row as f32);
@@ -93,7 +94,7 @@ const LASTS: f32 = 1.1;
 const RISES: f32 = 9.0;
 const SHIMMERS: f32 = 11.0;
 /// How much of a mote is seen at its brightest.
-const MOTE_SEEN: f32 = 0.6;
+const MOTE_SEEN: f32 = 0.8;
 
 /// How bright a mote is in the `step`th moment of its group: dark, dim or lit, each on its own.
 fn shimmer_of(group: usize, mote: usize, step: u32) -> f32 {

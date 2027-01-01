@@ -59,8 +59,8 @@ const FELT_WITHIN: f32 = 180.0;
 const CALLS_WITHIN: f32 = 84.0;
 /// The ground gives up what it drank before, too. By how hard it is drawn: threads a second, pixels
 /// a second they come, how long they are, and how far off they start.
-const COME_UP: (f32, f32) = (2.0, 46.0);
-const SPEED: (f32, f32) = (30.0, 150.0);
+const COME_UP: (f32, f32) = (2.0, 75.0);
+const SPEED: (f32, f32) = (30.0, 175.0);
 const LONG: (f32, f32) = (8.0, 24.0);
 const FROM: (f32, f32) = (30.0, 84.0);
 /// How hard one has to draw for threads two pixels thick to be among them.
@@ -104,7 +104,7 @@ impl Threads {
             come: -waits,
             speed: SPEED.0.lerp(SPEED.1, thirst) * rng.random_range(0.8..1.25),
             long: LONG.0.lerp(LONG.1, thirst) as usize,
-            is_thick: thirst > THICK_FROM && rng.random::<f32>() < thirst * 0.5,
+            is_thick: thirst > THICK_FROM && rng.random::<f32>() < thirst * 0.65,
         });
     }
 
