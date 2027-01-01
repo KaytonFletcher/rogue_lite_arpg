@@ -22,8 +22,8 @@ A warrior who is cut down, stands up as a Risen and fights again (10 min):
 
     GFPS=60 python3 tools/playtest/rising.py rise
 
-One scene at a time, each in its own meadow (5 min; `scenes.py -h` lists them: tending, a body rising or
-being hauled up, every move, a clash, bats, mages):
+One scene at a time, each in its own meadow (5 min; `scenes.py -h` lists them: tending, a body rising,
+every move, a clash, bats, mages):
 
     GFPS=30 python3 tools/playtest/scenes.py tend s_tend
 

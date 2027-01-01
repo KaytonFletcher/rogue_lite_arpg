@@ -3,8 +3,8 @@ pulls at it.
 
 python3 tools/playtest/flesh.py OUT.mp4 [--sheet enemies/risen_34.png] [--row 0] [--column 0]
 
-Columns are how high blood has soaked into him, 0 to 60 pixels; in the second row his head and chest are
-pulled about as well. Prints what the shader compiler has to say. `render` draws any other list of
+In the first row blood soaks into him, 0 to 60 pixels high. In the second the dark does what it can: his
+chest opens, his arms blacken, his wounds tear open, all of that, and he goes out. Prints what the shader compiler has to say. `render` draws any other list of
 frames, and `stage.py` puts whole scenes together from it.
 
 It samples the sheet the way the game does, on purpose: a shader that does so inside a branch is refused
@@ -60,15 +60,23 @@ BLOOD = (0x320006, 0x6C000D, 0xA60011, 0xD61E22)
 
 
 def look(clock=0.0, seed=7.0, bend=(0, 0, 0, 0), wounds=(0, 0, 0, 0), filling=BLOOD, pull=(0, 0, 0, 0),
-         soak=0.0, runs_up=True, tones=BLOOD):
+         soak=0.0, runs_up=True, tones=BLOOD, dark_side=(0, 0, 0, 0), cuts=()):
     """The uniform of flesh.rs, in its order."""
     values = [*bend, *wounds]
     for tone in filling[:3]:
         values += linear(tone)
-    values += [0] * 28 + [*pull, soak, float(runs_up), seed, clock]
+    for cut in range(7):
+        values += [*cuts[cut], 0] if cut < len(cuts) else [0] * 4
+    values += [*pull, soak, float(runs_up), seed, clock]
     for tone in tones:
         values += linear(tone)
-    return [float(v) for v in values]
+    return [float(v) for v in [*values, *dark_side]]
+
+
+def cuts_on(who, row, column, seed=7):
+    """Where the wounds of `who` are in a cell of his sheet, as flesh.rs picks them."""
+    table = np.fromfile(REPO / f"src/vfx/wounds/{who}.bin", np.uint8).reshape(-1, 10, 10, 3)
+    return [table[row, column, (seed + cut * 3) % 10].tolist() for cut in range(7)]
 
 
 def render(sheets, draws, columns, key=None):
@@ -128,14 +136,19 @@ def main():
     parser.add_argument("--column", type=int, default=0)
     args = parser.parse_args()
     at = args.column * CELL, args.row * CELL
-    draws = [
-        [
-            (0, *at, t / 30, look(t / 30, soak=soak, pull=(t // 3 % 5 - 2, -(t // 5 % 3), 0, 0) if pulls else (0, 0, 0, 0)))
-            for pulls in (False, True)
-            for soak in (0, 8, 16, 32, 60)
+    cuts = cuts_on("risen", args.row, args.column) if "risen" in args.sheet else ()
+    draws = []
+    for t in range(120):
+        now, share = t / 30, min(t / 60, 1)
+        worst = (share, 7, 0, 0)
+        rows = [look(now, soak=soak) for soak in (0, 8, 16, 32, 60)] + [
+            look(now, soak=12, dark_side=(12 * share, 0, 0, 0)),
+            look(now, soak=12, dark_side=(0, 12 * share, 0, 0)),
+            look(now, soak=12, wounds=worst, dark_side=(0, 0, 1, 0), cuts=cuts),
+            look(now, soak=12, wounds=worst, dark_side=(12, 3 + 9 * share, 1, 0), cuts=cuts),
+            look(now, soak=12, dark_side=(12, 3, 1, 2 * share)),
         ]
-        for t in range(120)
-    ]
+        draws.append([(0, *at, now, one) for one in rows])
     film(render([args.sheet], draws, 5), args.out)
     print("the shader compiles")
 

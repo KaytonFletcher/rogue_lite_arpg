@@ -48,21 +48,19 @@ pub const DODGE_BUFFER_SECONDS: f32 = 0.2;
 // compares them.
 
 /// The knight's sword: there, back, and a chop straight down. The others are called for by what he
-/// does: a click out of a dodge, the button held, a click on his knees, a click after blades met.
-pub static KNIGHT_SWORD: [SwingSpec; 7] = [
+/// does: a click out of a dodge, the button held, a click after blades met.
+pub static KNIGHT_SWORD: [SwingSpec; 6] = [
     KNIGHT_SWIPE,
     KNIGHT_SWIPE,
     KNIGHT_CHOP,
     KNIGHT_THRUST,
     KNIGHT_SCYTHE,
-    KNIGHT_RISING,
     KNIGHT_GIVEN_BACK,
 ];
 /// Where those are in the list. A weapon without them makes its usual next blow instead.
 pub const THRUST: usize = 3;
 pub const SCYTHE: usize = 4;
-pub const RISING: usize = 5;
-pub const GIVEN_BACK: usize = 6;
+pub const GIVEN_BACK: usize = 5;
 
 /// Out fast, a short step in, free to walk or swing again early. He holds the end of it a while,
 /// and that is the pose the next goes on from.
@@ -104,16 +102,18 @@ const KNIGHT_SWIPE: SwingSpec = SwingSpec {
 };
 
 /// Longer in the air, and the sword stays where it struck. It hurts no more than a swipe but lands
-/// harder.
+/// harder: whoever is drawing back for a blow loses it.
 const KNIGHT_CHOP: SwingSpec = SwingSpec {
     frames: &[0.055, 0.07, 0.08, 0.05, 0.05, 0.10, 0.08, 0.13],
     row_grace: 0.0,
     reach: 48.0,
     impact: Impact {
         knockback: 28.8,
+        stagger: 0.34,
         hit_stop: 0.11,
         shake: 3.5,
         is_heavy: true,
+        breaks: true,
         ..KNIGHT_SWIPE.impact
     },
     ends_in_ground: true,
@@ -147,6 +147,7 @@ const KNIGHT_THRUST: SwingSpec = SwingSpec {
         hit_stop: 0.1,
         shake: 2.5,
         is_heavy: true,
+        breaks: true,
         ..KNIGHT_SWIPE.impact
     },
     in_a_row: false,
@@ -186,34 +187,6 @@ const KNIGHT_SCYTHE: SwingSpec = SwingSpec {
     },
     in_a_row: false,
     holds: Some(2),
-    leads_to: 2,
-    ..KNIGHT_SWIPE
-};
-
-/// Up off his knees, all around. It hurts little and throws everyone back, whatever they were
-/// doing.
-const KNIGHT_RISING: SwingSpec = SwingSpec {
-    frames: &[0.05, 0.06, 0.05, 0.05, 0.1, 0.16],
-    commit: 6,
-    strike: [(2, 3); 4],
-    move_cancel: 4,
-    chain: 5,
-    row_grace: 0.24,
-    reach: 50.0,
-    half_angle: 125.0,
-    damage: Damage::Range {
-        amount: Interval::new(5.0, 7.0),
-    },
-    impact: Impact {
-        knockback: 40.0,
-        stagger: 0.4,
-        hit_stop: 0.1,
-        shake: 3.0,
-        is_heavy: true,
-        breaks: true,
-        ..KNIGHT_SWIPE.impact
-    },
-    in_a_row: false,
     leads_to: 2,
     ..KNIGHT_SWIPE
 };
@@ -258,6 +231,9 @@ pub const CLASH_SECONDS: f32 = 0.13;
 /// still.
 pub const CLASH_STAGGER: f32 = 0.75;
 pub const CLASH_SHOVE: f32 = 16.0;
+/// Seconds of each frame of someone whose blow is stopped, before the last, which holds: thrown
+/// back, reeling, caught, and hanging over his sword.
+pub static THROWN_OPEN_FRAMES: [f32; 4] = [0.07, 0.11, 0.13, 0.2];
 pub const CLASH_HIT_STOP: f32 = 0.13;
 pub const CLASH_SHAKE: f32 = 4.0;
 /// Seconds in which the knight's next blow is the one that gives it back.
@@ -616,9 +592,7 @@ pub const BREATH_SECONDS: f32 = 0.42;
 pub const KNEEL_SECONDS: f32 = 0.12;
 /// How far from the trunk of the fallen he can start, and where he then kneels, seen from it.
 pub const TEND_REACH: f32 = 38.0;
-pub const TEND_SIDE: f32 = 16.0;
-/// Nobody may kneel again this soon after coming up swinging.
-pub const KNEELS_AGAIN: f32 = 0.5;
+pub const TEND_SIDE: f32 = 22.0;
 /// While he kneels, only one goes for him at a time, and turns start this far apart.
 pub const TURN_GAP_KNEELING: f32 = 0.9;
 /// What the last breath does to every enemy near: how near, how far it throws them, and seconds
@@ -638,18 +612,6 @@ pub const BREATH_WEAKENS: f32 = 0.2;
 /// up.
 pub const RISES_APART: f32 = 3.0;
 pub const MOST_RISEN: usize = 2;
-
-/// Between two blows a Risen hauls a comrade up who has lain for so many seconds within this
-/// distance: it takes him this long on his knees. The other one stands up at once, at that much of
-/// his own health. So much damage, or one hard blow, throws him off it.
-pub const HAUL_WAITS: f32 = 3.0;
-pub const HAUL_REACH: f32 = 150.0;
-pub const HAUL_PULLS: f32 = 1.9;
-pub const HAUL_COSTS: f32 = 20.0;
-pub const HAUL_BREAKS_AT: f32 = 15.0;
-/// Seconds after which he gives up on one he can't get to, and until he may try again.
-pub const HAUL_GIVES_UP: f32 = 3.2;
-pub const HAUL_REST: f32 = 8.0;
 
 /// Fraction of a blow's knockback and stagger the Risen feels.
 pub const RISEN_FLINCH: f32 = 0.4;

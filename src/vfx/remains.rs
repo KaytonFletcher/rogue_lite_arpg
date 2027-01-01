@@ -1,5 +1,5 @@
-//! The dead coming back: the blood around a body crawls into it, something wells up under it, and
-//! it stands up out of a burst of earth.
+//! The dead coming back: the blood around a body crawls into it, and it stands up out of a burst of
+//! earth.
 
 use bevy::prelude::*;
 use rand::RngExt;
@@ -9,7 +9,6 @@ use super::dust::dust_colors;
 use super::particles::{Burst, Particles, Throw};
 use super::specks::{Shape, Specks};
 use super::stains::{Goes, Stains};
-use super::unreturned::ShownLook;
 use crate::interval::Interval;
 use crate::prelude::*;
 
@@ -72,8 +71,6 @@ const FELT_WITHIN: f32 = 180.0;
 const CALLS_WITHIN: f32 = 84.0;
 /// Share of its time at which the grass round it begins to die.
 const WITHERS_AT: f32 = 0.05;
-/// Share of its time at which black water starts to well up under it.
-const WELLS_UP_AT: f32 = 0.2;
 
 /// A thread of blood on its way over the ground.
 #[derive(Clone, Copy, Debug)]
@@ -163,20 +160,18 @@ impl Thread {
 
 pub(super) fn call_back(
     time: Res<Time>,
-    look: Res<ShownLook>,
     mut stains: ResMut<Stains>,
     mut threads: ResMut<Threads>,
     mut particles: ResMut<Particles>,
     ground: Ground,
     bodies: Query<(&Remains, &Corpse, &Transform)>,
 ) {
-    let look = look.get();
     let now = time.elapsed_secs_wrapped();
     let mut rng = rand::rng();
     for (remains, corpse, transform) in &bodies {
         let trunk = transform.translation.xy() + corpse.trunk();
         let reach = CALLS_WITHIN * remains.called_back();
-        if look.calls_blood && reach > 0.0 {
+        if reach > 0.0 {
             stains.let_go(trunk, reach, Goes::Back, now, |place| {
                 for nth in 0..THREADS {
                     let aside = Vec2::new(rng.random_range(-9.0..9.0), rng.random_range(-3.0..3.0));
@@ -192,11 +187,6 @@ pub(super) fn call_back(
         }
         if remains.passes(WITHERS_AT) && ground.at(trunk) == Footing::Grass {
             stains.wither(trunk, now);
-        }
-        if let Some(filling) = look.wells_up
-            && remains.passes(WELLS_UP_AT)
-        {
-            stains.run_out(filling, trunk, &ground, now);
         }
         if remains.jerk().is_some_and(|jerk| jerk.share < 0.12) && rng.random::<f32>() < 0.5 {
             let colors = dust_colors(ground.at(trunk));
@@ -229,7 +219,6 @@ pub(super) fn clear_threads(mut threads: ResMut<Threads>) {
 
 pub(super) fn on_rising(
     added: On<Add<Rising>>,
-    look: Res<ShownLook>,
     mut particles: ResMut<Particles>,
     mut shake: ResMut<CameraShake>,
     ground: Ground,
@@ -243,21 +232,17 @@ pub(super) fn on_rising(
     let colors = dust_colors(ground.at(feet));
     particles.throw_colored(&POP, colors, feet, 0.0, Vec2::ZERO);
     particles.throw_colored(&THROWN_UP, colors, feet, 2.0, Vec2::ZERO);
-    let look = look.get();
-    let filling = look.wells_up.unwrap_or(Filling::Blood);
-    if look.calls_blood || look.wells_up.is_some() {
-        particles.spill(
-            &SHAKEN_OFF,
-            filling,
-            Throw {
-                at: feet,
-                height: 6.0,
-                toward: Vec2::ZERO,
-                amount: 1.0,
-                force: 1.0,
-            },
-        );
-    }
+    particles.spill(
+        &SHAKEN_OFF,
+        Filling::Blood,
+        Throw {
+            at: feet,
+            height: 6.0,
+            toward: Vec2::ZERO,
+            amount: 1.0,
+            force: 1.0,
+        },
+    );
     let away = player.translation.xy().distance(transform.translation.xy());
     if away < FELT_WITHIN {
         shake.start(SHAKE, SHAKE_SECONDS);

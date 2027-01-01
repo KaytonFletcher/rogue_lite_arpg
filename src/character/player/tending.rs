@@ -21,9 +21,8 @@ use crate::character::enemy::GivenRest;
 use crate::character::perception::KnownTargets;
 use crate::prelude::*;
 use crate::tuning::{
-    BREATH_SECONDS, FIGHT_RANGE, KNEEL_SECONDS, KNEELS_AGAIN, RELEASE_CALMS, RELEASE_RANGE,
-    RELEASE_SHOVE, RELEASE_STAGGER, REST_FOR_ALL, RISING, TEND_BREATHS, TEND_HEALTH, TEND_MANA,
-    TEND_REACH, TEND_SIDE,
+    BREATH_SECONDS, FIGHT_RANGE, KNEEL_SECONDS, RELEASE_CALMS, RELEASE_RANGE, RELEASE_SHOVE,
+    RELEASE_STAGGER, REST_FOR_ALL, TEND_BREATHS, TEND_HEALTH, TEND_MANA, TEND_REACH, TEND_SIDE,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -44,10 +43,6 @@ pub(super) fn plugin(app: &mut App) {
 /// Interact is held.
 #[derive(Component, Clone, Copy, Debug)]
 struct WantsToTend;
-
-/// When he last came up off his knees with a blow, in game time.
-#[derive(Component, Clone, Copy, Debug)]
-struct CameUpSwinging(f32);
 
 /// On his knees by a body.
 #[derive(Component, Clone, Debug)]
@@ -92,7 +87,7 @@ impl Tending {
         (self.place - here) / left
     }
 
-    /// The frame on screen: going down, hands on him, and pressing as each breath begins.
+    /// The frame on screen: going down, on his knee, and his shoulders low as each breath begins.
     pub fn frame(&self) -> usize {
         if self.elapsed < KNEEL_SECONDS {
             0
@@ -163,16 +158,10 @@ pub(super) fn body_near(feet: Vec2, fallen: &Fallen) -> Option<(Entity, Vec2)> {
 /// Kneels as soon as he can while interact is held: also straight out of a dodge, and by the next
 /// body once one is at rest.
 fn kneel_down(
-    time: Res<Time>,
     mut commands: Commands,
     fallen: Fallen,
     players: Query<
-        (
-            Entity,
-            &Transform,
-            InterruptionState,
-            Option<&CameUpSwinging>,
-        ),
+        (Entity, &Transform, InterruptionState),
         (
             With<WantsToTend>,
             Without<Tending>,
@@ -182,10 +171,8 @@ fn kneel_down(
         ),
     >,
 ) {
-    let now = time.elapsed_secs();
-    for (player, transform, interruption, up_since) in &players {
-        let is_just_up = up_since.is_some_and(|since| now < since.0 + KNEELS_AGAIN);
-        if interruption.is_interrupted() || is_just_up {
+    for (player, transform, interruption) in &players {
+        if interruption.is_interrupted() {
             continue;
         }
         let here = transform.translation.xy();
@@ -286,22 +273,8 @@ fn on_hurt_lose_the_breath(hurt: On<DamageDealt>, mut commands: Commands) {
 }
 
 /// A blow brings him to his feet, whatever it is.
-fn on_swing_get_up(
-    swing: On<Add<Swing>>,
-    time: Res<Time>,
-    mut commands: Commands,
-    kneeling: Query<(), With<Tending>>,
-    swings: Query<&Swing>,
-) {
-    let is_rising = swings
-        .get(swing.entity)
-        .is_ok_and(|swing| swing.blow == RISING);
-    if kneeling.contains(swing.entity) || is_rising {
-        commands
-            .entity(swing.entity)
-            .try_remove::<Tending>()
-            .try_insert(CameUpSwinging(time.elapsed_secs()));
-    }
+fn on_swing_get_up(swing: On<Add<Swing>>, mut commands: Commands) {
+    commands.entity(swing.entity).try_remove::<Tending>();
 }
 
 fn on_dodge_get_up(dodge: On<Add<Dodge>>, mut commands: Commands) {

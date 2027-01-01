@@ -12,7 +12,7 @@ use crate::prelude::*;
 use crate::tuning::{
     ATTACK_BUFFER_SECONDS, CLASH_ANSWER_SECONDS, CLASH_HIT_STOP, CLASH_SECONDS, CLASH_SHAKE,
     CLASH_SHOVE, CLASH_STAGGER, FIGHT_RANGE, GIVEN_BACK, HEAVY_JOLT, HIT_SHAKE_SECONDS, HURT_JOLT,
-    KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT, MOST_KICK,
+    KICK, KICK_PER_DAMAGE, KICK_SECONDS, KILL_HIT_STOP, KILL_JOLT, MOST_KICK, THROWN_OPEN_FRAMES,
 };
 
 /// What shows where a blow lands (`vfx/blows.rs`, `vfx/star.rs`), apart from blood.
@@ -23,8 +23,8 @@ pub enum HitMark {
     Slash,
     /// Nothing but the flash: teeth and spells show their own.
     Bare,
-    /// No mark: all of the victim goes white, and square bits of light shoot off in the color of
-    /// whose blow it was. For weapons whose smears have that color.
+    /// No mark: all of the victim goes white, and square bits of light shoot off. For
+    /// weapons with smears.
     WhiteOut,
 }
 
@@ -543,19 +543,40 @@ pub(super) fn strike_with_swings(
     }
 }
 
-/// On one whose blade was stopped, for the seconds left in which he is open: his sword arm is flung
-/// up and he can't bring it down.
+/// On one whose blow was stopped, until he has caught himself: his sword arm is flung wide and he
+/// reels.
 #[derive(Component, Clone, Copy, Debug)]
-pub struct ThrownOpen(f32);
+pub struct ThrownOpen {
+    age: f32,
+    seconds: f32,
+}
+
+impl ThrownOpen {
+    pub fn new(seconds: f32) -> Self {
+        Self { age: 0.0, seconds }
+    }
+
+    /// The frame of it that shows. The last one holds.
+    pub fn frame(&self) -> usize {
+        let mut left = self.age;
+        THROWN_OPEN_FRAMES
+            .iter()
+            .take_while(|seconds| {
+                left -= **seconds;
+                left >= 0.0
+            })
+            .count()
+    }
+}
 
 pub(super) fn close_again(
     time: Res<Time>,
     mut commands: Commands,
     mut open: Query<(Entity, &mut ThrownOpen)>,
 ) {
-    for (fighter, mut left) in &mut open {
-        left.0 -= time.delta_secs();
-        if left.0 <= 0.0 {
+    for (fighter, mut open) in &mut open {
+        open.age += time.delta_secs();
+        if open.age >= open.seconds {
             commands.entity(fighter).try_remove::<ThrownOpen>();
         }
     }
@@ -580,7 +601,7 @@ pub(super) fn on_clash(
     let part = if is_heavy { 0.7 } else { 1.0 };
     commands.entity(clash.entity).try_insert((
         KnockedBack::new(clash.direction, CLASH_SHOVE * part, CLASH_STAGGER * part),
-        ThrownOpen(CLASH_STAGGER * part),
+        ThrownOpen::new(CLASH_STAGGER * part),
     ));
     if let Ok(mut combo) = combos.get_mut(clash.by) {
         combo.call(GIVEN_BACK, time.elapsed_secs() + CLASH_ANSWER_SECONDS);

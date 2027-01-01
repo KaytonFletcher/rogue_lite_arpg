@@ -38,8 +38,6 @@ pub struct Remains {
     breaths: usize,
     /// Whether someone kneels by it in this frame, so that its time stands still.
     is_calmed: bool,
-    /// How far a Risen has hauled it up, from 0 to 1, in this frame.
-    hauled: f32,
     /// Its age when fire got to it.
     caught_at: Option<f32>,
     /// How far it has been brought back to rest, from 0 to 1. It follows the breaths and slips
@@ -75,14 +73,6 @@ impl Remains {
         (self.age / REMAINS_RISE_SECONDS).min(1.0)
     }
 
-    pub fn age(&self) -> f32 {
-        self.age
-    }
-
-    pub fn is_being_tended(&self) -> bool {
-        self.rest > 0.0 && self.rest > self.breaths as f32 / TEND_BREATHS as f32
-    }
-
     /// Fire hurries it, once. The last moment of quiet stays.
     fn catch_fire(&mut self) {
         if self.caught_at.is_none() {
@@ -97,12 +87,6 @@ impl Remains {
     pub fn is_burning(&self) -> bool {
         self.caught_at
             .is_some_and(|caught| self.age - caught < BURNS)
-    }
-
-    /// A Risen pulls at it: `share` of the way to its feet.
-    pub(super) fn is_hauled(&mut self, share: f32) {
-        self.hauled = share;
-        self.age = self.age.max(share * REMAINS_RISE_SECONDS);
     }
 
     fn is_over(&self) -> bool {
@@ -326,10 +310,9 @@ pub(super) fn stir_remains(
         if !remains.is_over() {
             continue;
         }
-        let is_hauled = remains.hauled >= 0.99;
         let is_crowded =
             risen >= MOST_RISEN || (*last_rise > 0.0 && now - *last_rise < RISES_APART);
-        if is_crowded && !is_hauled {
+        if is_crowded {
             remains.set_back(WRITHES_ON);
             continue;
         }

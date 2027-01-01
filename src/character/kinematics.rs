@@ -5,7 +5,6 @@ use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 
 use super::corpse::BodyCollider;
-use super::enemy::Haul;
 use crate::prelude::*;
 
 /// Fraction of its intended speed below which a character counts as blocked.
@@ -58,8 +57,8 @@ impl KnockedBack {
     }
 }
 
-/// Whether a character is interrupted: staggered by a hit, stunned, defeated, still [`Rising`],
-/// busy with a [`Haul`] or [`Grounded`].
+/// Whether a character is interrupted: staggered by a hit, stunned, defeated, still [`Rising`]
+/// or [`Grounded`].
 /// An interrupted character can't start using an item or ability, and loses any use or finite
 /// motion in progress.
 #[derive(QueryData)]
@@ -68,7 +67,6 @@ pub struct InterruptionState {
     stat_multipliers: &'static StatMultipliers,
     knocked_back: Option<&'static KnockedBack>,
     is_rising: Has<Rising>,
-    is_hauling: Has<Haul>,
     is_grounded: Has<Grounded>,
 }
 
@@ -79,7 +77,6 @@ impl InterruptionStateItem<'_, '_> {
             || self.health.is_dead()
             || self.stat_multipliers.is_stunned()
             || self.is_rising
-            || self.is_hauling
             || self.is_grounded
     }
 }
@@ -175,7 +172,7 @@ pub(super) fn kinematics_to_velocity(
         Option<&mut Dodge>,
         Has<Rising>,
         &Transform,
-        (Option<&Tending>, Option<&Haul>),
+        Option<&Tending>,
     )>,
 ) {
     let delta_secs = time.delta_secs();
@@ -189,7 +186,7 @@ pub(super) fn kinematics_to_velocity(
         dodge,
         is_rising,
         transform,
-        (tending, haul),
+        tending,
     ) in &mut query
     {
         let mut walking_velocity = if is_rising {
@@ -198,8 +195,6 @@ pub(super) fn kinematics_to_velocity(
             tending.velocity(transform.translation.xy(), delta_secs)
         } else if stat_multipliers.is_stunned() {
             Vec2::ZERO
-        } else if let Some(haul) = haul {
-            haul.velocity(transform.translation.xy(), delta_secs)
         } else {
             kinematics.velocity(stat_multipliers.speed)
         };

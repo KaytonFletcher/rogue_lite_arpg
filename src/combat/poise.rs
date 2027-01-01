@@ -99,6 +99,12 @@ pub(super) fn on_damage_dealt_knockback(
     if stagger <= 0.0 && knocked_back.is_some_and(KnockedBack::is_staggered) {
         return;
     }
+    // Out of a blow he was about to make he is thrown open.
+    if swing.is_some() && stagger > 0.0 {
+        commands
+            .entity(hit.entity)
+            .try_insert(ThrownOpen::new(stagger));
+    }
     commands.entity(hit.entity).try_insert(KnockedBack::new(
         hit.direction.unwrap_or_default(),
         distance,

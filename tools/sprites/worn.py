@@ -1,6 +1,5 @@
 """What lying unburied has done to a Risen, painted over every frame he has: his kit has gone dull, the
-hem of his tabard is in strips, peat has climbed his legs, his helmet hangs to one side, and there is
-nothing under it.
+hem of his tabard is in strips, peat has climbed his legs, and there is nothing under his helmet.
 
 The drawings under it are the same as before, so nothing about how he moves changes here.
 """
@@ -82,7 +81,7 @@ def worn(px, is_down=False):
 
 
 def hollow(px):
-    """`px`, seen from the front, with his helmet askew and nothing under its brim."""
+    """`px`, seen from the front, with nothing under the brim of his helmet."""
     out = px.copy()
     red, _, blue = (px[..., i].astype(int) for i in range(3))
     # The helmet is all pale, and the first thing from above that is a mass and no blade.
@@ -103,19 +102,4 @@ def hollow(px):
         for x in range(middle - half, middle + half + 1):
             if y < 96 and px[y, x, 3]:
                 out[y, x] = (*INK, 255)
-    # It hangs to one side: every column of it a little lower than the one before.
-    helmet = out[crown - 2:brim + 1].copy()
-    for x in around:
-        down = int(round((x - middle) * 0.2))
-        if down == 0 or not 0 <= x < 96:
-            continue
-        for y in range(len(helmet)):
-            came = y - down
-            at = crown - 2 + y
-            if 0 <= came < len(helmet):
-                if helmet[came, x, 3] or at < brim - 2:
-                    out[at, x] = helmet[came, x]
-        for y in range(brim + 1, brim + 1 + max(down, 0)):
-            if helmet[-1 - (brim + down - y), x, 3]:
-                out[y, x] = helmet[-1 - (brim + down - y), x]
     return out

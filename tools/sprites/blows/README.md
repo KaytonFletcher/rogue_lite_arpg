@@ -57,8 +57,8 @@ An enemy makes only the first of his blows until he is given a `Combo`.
 - **No sword on the quick frames.** A blade and a smear on one frame never agree. The smear is the sword on
   the frame that hurts and the one or two after it.
 - **A row of blows is one movement.** Each starts in the pose the last one ended in.
-- **One look, one idea.** Of five the owner chose the plainest: white crescent, a second tone for whose it
-  is, shards as it goes, the victim white for a moment. Red lines and ribbons were the first to go.
+- **One look, one idea.** Of five the owner chose the plainest: white crescent, gray
+  inside, the same for everyone (2027-01-01), shards as it goes, the victim white for a moment. Red lines and ribbons were the first to go.
 - **The telegraph is the raised sword held still**, with a glint. He read the chop best of all.
 - **The victim shows in front of the smear**, or the hit can't be seen.
 - **The cell is bigger than you think.** What lies outside is cut off without a word: 96 px for bodies, 160

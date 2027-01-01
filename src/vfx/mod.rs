@@ -12,8 +12,8 @@
 //! water, ash, petals, smoke, critters (world/map) ─▶ Specks::draw ────────────────┘
 //! DamageDealt, Healed ─▶ numbers.rs    drops ─▶ toss.rs
 //! DamageDealt, Health ─▶ flesh.rs (wounds and recoil on the sprite), star.rs, red_edge.rs
-//! Remains, Rising, Swing of a Risen ─▶ unreturned.rs ─▶ flesh.rs (what soaks into him, jerks)
-//!                                                    └▶ his shadow
+//! Remains, Rising, Swing of a Risen ─▶ unreturned.rs ─▶ flesh.rs (blood that soaks into him, and
+//! where he is hollow)
 //! ```
 //!
 //! Nothing here changes what the rules do. Colors come from the 81 of `tools/art/palette.py`.
@@ -73,7 +73,7 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     remains::call_back,
                     remains::crawl,
-                    unreturned::shed,
+                    unreturned::draw_in,
                     rest::lift_off,
                     rest::grow_reeds,
                     rest::walk_away,
@@ -99,9 +99,6 @@ pub(super) fn plugin(app: &mut App) {
             (
                 unreturned::go_through_looks.in_set(InGameSystems::PlayerInput),
                 unreturned::hold_the_wind.in_set(VfxSystems::Particles),
-                (unreturned::cast_shadows, unreturned::move_shadows)
-                    .chain()
-                    .in_set(VfxSystems::Tint),
             ),
         )
         .add_systems(Startup, red_edge::spawn_edge)

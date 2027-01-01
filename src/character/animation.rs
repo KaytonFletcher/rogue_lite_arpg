@@ -8,13 +8,12 @@ use bevy::prelude::*;
 use bevy::sprite::Anchor;
 
 use super::corpse::{Corpse, Fall};
-use super::enemy::Haul;
 use super::perception::KnownTargets;
 use crate::interval::Interval;
 use crate::prelude::*;
 use crate::tuning::{
     BAT_FALL, DODGE_FRAMES, KNIGHT_FALL, KNIGHT_STRIDE, LPC_FALL, RISEN_FALL, RISEN_RISE,
-    RISEN_STRIDE, WARRIOR_FALL, WARRIOR_STRIDE,
+    RISEN_STRIDE, THROWN_OPEN_FRAMES, WARRIOR_FALL, WARRIOR_STRIDE,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -282,14 +281,12 @@ impl Clip {
 const FIRST_BLOW_ROW: usize = 9;
 /// Frames of a mage's cast. The spell leaves on the fourth.
 const CAST_FRAMES: usize = 6;
-/// The frame of the first blow with the sword arm all the way up and back.
-const FLUNG_UP: usize = 2;
 
 /// Which blow in `assets/vfx/swings.png` is the first of each fighter. The order is `ROSTER` in
 /// `tools/sprites/blows/kit.py`, and `check.py` there compares them.
 const KNIGHT_SMEARS: usize = 0;
-const WARRIOR_SMEARS: usize = 7;
-const RISEN_SMEARS: usize = 10;
+const WARRIOR_SMEARS: usize = 6;
+const RISEN_SMEARS: usize = 9;
 /// How that picture is laid out: so many blows side by side, each with four rows and with a cell
 /// for so many frames, from this many before the one that hurts on.
 const BLOWS_ACROSS: usize = 4;
@@ -312,10 +309,6 @@ fn smear_cell(first: usize, swing: &Swing) -> Option<usize> {
     Some(row * BLOWS_ACROSS * SMEAR_COLUMNS + column)
 }
 
-/// Depth behind the swinger that is also behind anyone in his reach: they sort by their height on
-/// the map, all of which is one deep.
-const BEHIND_THE_STRUCK: f32 = -0.07;
-
 /// Sheet layout: columns plus one clip per state and facing direction (down, right, up, left).
 #[derive(Component, Clone, Debug)]
 pub(in crate::character) struct AnimationSheet {
@@ -331,6 +324,8 @@ pub(in crate::character) struct AnimationSheet {
     /// The first of its blows in the picture of smears. Only for a sheet with four rows for every
     /// blow of its weapon.
     smears: Option<usize>,
+    /// The first of four rows that show his blow being stopped.
+    stopped: Option<usize>,
 }
 
 impl Default for AnimationSheet {
@@ -355,6 +350,7 @@ impl Default for AnimationSheet {
             drop: 0.0,
             preserve_phase: false,
             smears: None,
+            stopped: None,
         }
     }
 }
@@ -390,6 +386,7 @@ impl AnimationSheet {
             drop: 12.0,
             preserve_phase: true,
             smears: None,
+            stopped: None,
         }
     }
 
@@ -413,6 +410,7 @@ impl AnimationSheet {
             drop: 0.0,
             preserve_phase: false,
             smears: None,
+            stopped: None,
         }
     }
 
@@ -426,11 +424,11 @@ impl AnimationSheet {
             Vec2::new(-5.0, -24.0),
         );
         sheet.clips[CharacterAnimationState::Dodging.index()] =
-            Clip::new(DODGE_FRAMES.len(), 0.1).in_rows([37, 38, 39, 40]);
+            Clip::new(DODGE_FRAMES.len(), 0.1).in_rows([33, 34, 35, 36]);
         // Drawn from the side only, in the same rows.
         sheet.clips[CharacterAnimationState::Tending.index()] = Clip::new(3, 0.1)
             .starting_at(DODGE_FRAMES.len())
-            .in_rows([38, 38, 38, 40]);
+            .in_rows([34, 34, 34, 36]);
         sheet.smears = Some(KNIGHT_SMEARS);
         sheet
     }
@@ -445,6 +443,7 @@ impl AnimationSheet {
             Vec2::new(-6.0, -24.0),
         );
         sheet.smears = Some(WARRIOR_SMEARS);
+        sheet.stopped = Some(21);
         sheet
     }
 
@@ -459,8 +458,8 @@ impl AnimationSheet {
         sheet
     }
 
-    /// The Risen (Game Bible, Art experiments 8.4). The last two rows are of him standing up, to
-    /// the right and to the left.
+    /// The Risen (Game Bible, Art experiments 8.4). After his blows come two rows of him standing
+    /// up, to the right and to the left.
     pub(super) fn risen() -> Self {
         let idle = Clip::new(8, 0.15).with_opening_hold(Interval::new(0.3, 1.5));
         let walk = Clip::new(8, 0.15).with_stride(RISEN_STRIDE);
@@ -468,6 +467,7 @@ impl AnimationSheet {
         sheet.clips[CharacterAnimationState::Rising.index()] =
             Clip::paced(&RISEN_RISE).in_rows([25, 25, 25, 26]);
         sheet.smears = Some(RISEN_SMEARS);
+        sheet.stopped = Some(27);
         sheet
     }
 
@@ -503,7 +503,7 @@ fn update_animation_state(
         &Kinematics,
         &StatMultipliers,
         Option<&KnockedBack>,
-        (Option<&Dodge>, Option<&Tending>, Option<&Haul>),
+        (Option<&Dodge>, Option<&Tending>),
         &Vision,
         Option<&Health>,
         Option<&FacesTarget>,
@@ -520,7 +520,7 @@ fn update_animation_state(
         kinematics,
         stat_multipliers,
         knocked_back,
-        (dodge, tending, haul),
+        (dodge, tending),
         vision,
         health,
         faces_target,
@@ -548,16 +548,6 @@ fn update_animation_state(
         if let Some(tending) = tending {
             state.set_if_neq(CharacterAnimationState::Tending);
             facing.set_if_neq(tending.facing);
-            continue;
-        }
-
-        if let Some(haul) = haul {
-            facing.set_if_neq(haul.facing);
-            state.set_if_neq(if haul.is_pulling() {
-                CharacterAnimationState::Rising
-            } else {
-                CharacterAnimationState::Moving
-            });
             continue;
         }
 
@@ -675,9 +665,8 @@ fn play_animations(
             Option<&Dodge>,
             Option<&Tending>,
             Option<&Dive>,
-            Option<&Haul>,
             Option<&Grounded>,
-            Has<ThrownOpen>,
+            Option<&ThrownOpen>,
         ),
         Option<&Corpse>,
         &mut FrameCursor,
@@ -693,7 +682,7 @@ fn play_animations(
         kinematics,
         stat_multipliers,
         swing,
-        (dodge, tending, dive, haul, grounded, is_thrown_open),
+        (dodge, tending, dive, grounded, thrown_open),
         corpse,
         mut cursor,
         mut sprite,
@@ -723,12 +712,13 @@ fn play_animations(
             && let Some(tending) = tending
         {
             cursor.frame = tending.frame().min(clip.frame_count - 1);
-        } else if let Some(haul) = haul.filter(|haul| haul.is_pulling()) {
-            cursor.frame = haul.column().min(clip.frame_count - 1);
-        } else if is_thrown_open && corpse.is_none() && sheet.smears.is_some() {
-            clip = *sheet.get(CharacterAnimationState::Attacking, *facing);
-            clip.row = FIRST_BLOW_ROW + facing.index();
-            cursor.frame = FLUNG_UP;
+        } else if let Some(open) = thrown_open
+            && let Some(row) = sheet.stopped
+            && corpse.is_none()
+        {
+            clip = Clip::paced(&THROWN_OPEN_FRAMES);
+            clip.row = row + facing.index();
+            cursor.frame = open.frame();
         } else if stat_multipliers.is_stunned() && corpse.is_none() {
             // Frozen stiff in the middle of whatever it was.
         } else if let Some(grounded) = grounded.copied().filter(|_| corpse.is_none()) {
@@ -828,8 +818,9 @@ fn on_swing_removed(
     }
 }
 
-/// Plays each effect on the body's frame: in front of a fighter facing us, else behind him and
-/// whoever he strikes, so that a hit can be seen.
+/// Plays each effect on the body's frame. It lies as deep as its fighter, as his sword does: over
+/// whoever stands farther up the map, and under whoever stands in front of him. Only his own body
+/// hides it, when he looks away from us.
 fn show_swing_effects(
     fighters: Query<(&Swing, &AnimationSheet)>,
     mut effects: Query<(&SwingEffectOf, &mut Sprite, &mut Visibility, &mut Transform)>,
@@ -847,9 +838,9 @@ fn show_swing_effects(
         };
         atlas.index = cell;
         let depth = match swing.facing {
-            FacingDirection::Down => ZLayer::AboveSprite.z(),
-            FacingDirection::Up | FacingDirection::Left | FacingDirection::Right => {
-                BEHIND_THE_STRUCK
+            FacingDirection::Up => ZLayer::BehindSprite.z(),
+            FacingDirection::Down | FacingDirection::Left | FacingDirection::Right => {
+                ZLayer::AboveSprite.z()
             }
         };
         // A thrust goes where it is aimed, round the chest it comes from.

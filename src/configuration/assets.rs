@@ -22,13 +22,13 @@ pub struct SpriteSheetLayouts {
     #[asset(texture_atlas_layout(tile_size_x = 64, tile_size_y = 64, columns = 13, rows = 21))]
     pub player: Handle<TextureAtlasLayout>,
     /// Every character sheet `tools/sprites/sheet34.py` packs.
-    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 21))]
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 25))]
     pub three_quarter: Handle<TextureAtlasLayout>,
     /// The same with two rows of him standing up.
-    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 27))]
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 31))]
     pub risen: Handle<TextureAtlasLayout>,
     /// The same with two more blows of four rows each, and four for his dodge.
-    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 41))]
+    #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 37))]
     pub knight_sword: Handle<TextureAtlasLayout>,
     #[asset(texture_atlas_layout(tile_size_x = 48, tile_size_y = 48, columns = 4, rows = 8))]
     pub impact: Handle<TextureAtlasLayout>,

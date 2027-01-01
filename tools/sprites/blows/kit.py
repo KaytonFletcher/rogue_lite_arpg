@@ -50,8 +50,6 @@ class Blow:
     in_a_row: bool = True
     # The most an elbow bends in it. A swing needs little, a thrust is drawn far back.
     bends: int = 60
-    # Under the white of its smear, if not what the fighter has there.
-    tint: tuple = ()
     # How flat its circle lies, 1 for upright.
     squash: float = 0.88
 
@@ -64,12 +62,13 @@ class Fighter:
     torso: Callable               # (facing, body) -> (picture without the sword arm, shoulder)
     arm: Callable                 # (shoulder, elbow, hand, forearm angle, is it the far one) -> picture
     stand: Callable               # facing -> Drawn: the first frame of his idle, where a blow ends
-    tint: tuple                   # under the white of his smears, light to dark
     glint: int                    # size of the twinkle on a raised sword
     blows: dict = field(default_factory=dict)
     # (picture of the arm, hand, angle, is the sword shown) -> (picture with it, where it is held)
     hold: Callable = None
     finish: Callable = lambda px: px
+    # By facing, like a blow's: his blow is stopped. How much his body leans on each frame is LEANT_OPEN.
+    stopped: dict = field(default_factory=dict)
     # Whether a chop leaves a trace on the frame before it hurts: for whom it is a warning.
     warns: bool = False
 
@@ -179,6 +178,22 @@ def frames(name, blow, facing):
             for i, pose in enumerate(this.poses[facing])]
 
 
+# Frame by frame how far he is thrown back by it, the way he faces, and a pixel down where he catches
+# himself.
+THROWN_BACK = (-7, -10, -6, 3, 2)
+CATCHES = (0, 1, 2, 2, 1)
+
+
+@functools.cache
+def stopped(name, facing):
+    """His blow is stopped: the arm is flung wide with the sword, he reels, and hangs over it."""
+    who = fighter(name)
+    # To or from us a body can only lean to a side: after the sword.
+    way = 1 if facing in ("east", "west") else -0.6
+    return [frame(who, facing, pose, sink=CATCHES[i], lean=round(THROWN_BACK[i] * way))
+            for i, pose in enumerate(who.stopped[facing])]
+
+
 # In the order of their rows in assets/vfx/swings.png.
 ROSTER = ["knight", "warrior", "risen"]
 # Checked and shown by look.py, but not in the game: that takes the owner's word.
@@ -200,4 +215,4 @@ def empty():
 
 
 __all__ = ["AHEAD", "DRAFTS", "FACINGS", "ROSTER", "STAND", "Blow", "Drawn", "Fighter", "clear",
-           "empty", "fighter", "fill", "frames", "limbs", "standing", "tube"]
+           "empty", "fighter", "fill", "frames", "limbs", "standing", "stopped", "tube"]

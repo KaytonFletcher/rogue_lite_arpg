@@ -12,7 +12,7 @@ use bevy::shader::ShaderRef;
 
 use super::blood::{Dripping, Filling, bleeding};
 use super::rest::Moss;
-use super::unreturned::{Condition, Runs, ShownLook, Symptoms};
+use super::unreturned::{BLOOD, Condition, ShownLook, Symptoms};
 use crate::prelude::*;
 use crate::tuning::PLAYER_GORE;
 
@@ -46,6 +46,9 @@ struct Look {
     soak: Vec4,
     /// The tones of it: dark, middle, light and its glint.
     soak_tones: [Vec4; 4],
+    /// What the dark does with a Risen: rows of his chest that stand open, steps his arms are
+    /// black, whether his wounds open onto nothing, and how far he has gone out.
+    dark_side: Vec4,
 }
 
 /// Most cuts open at once.
@@ -279,15 +282,17 @@ fn show_wounds(
             swing,
             rising,
         };
-        let shown_look = shown_look.get();
-        let symptoms = Symptoms::of(condition, shown_look, clock, wounds.seed);
-        let head = symptoms.head;
-        let chest = symptoms.chest;
-        next.look.pull = Vec4::new(head.x, head.y, chest.x, chest.y);
+        let symptoms = Symptoms::of(condition, shown_look.get());
+        next.look.pull = Vec4::new(0.0, 0.0, 0.0, symptoms.arch);
+        next.look.dark_side = Vec4::new(
+            symptoms.opened,
+            symptoms.arms,
+            f32::from(u8::from(symptoms.is_torn)),
+            (symptoms.gone * STEPS).round() / STEPS,
+        );
         if symptoms.soaked > 0.0 {
-            let runs_up = f32::from(u8::from(shown_look.runs == Runs::Up));
-            next.look.soak = Vec4::new(symptoms.soaked, runs_up, wounds.seed, clock);
-            next.look.soak_tones = shown_look.tones.map(tone);
+            next.look.soak = Vec4::new(symptoms.soaked, 1.0, wounds.seed, clock);
+            next.look.soak_tones = BLOOD.map(tone);
         } else if let Some(at_rest) = at_rest {
             let moss = Moss::after(at_rest.age);
             next.look.soak = Vec4::new(moss.height, 1.0, wounds.seed, 0.0);
@@ -325,7 +330,6 @@ impl Look {
         }
         let [dark, middle, light] = match filling {
             Filling::Blood => [0x32_0006, 0x6C_000D, 0xA6_0011],
-            Filling::Ichor => [0x0C_0A0E, 0x20_1A21, 0x3B_3237],
             Filling::Bat => [0x27_0D0A, 0x32_0006, 0x6C_000D],
             Filling::Scar | Filling::Withered => [0x16_0A05, 0x2F_1D14, 0x49_3326],
         }

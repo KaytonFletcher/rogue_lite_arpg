@@ -4,8 +4,8 @@ python3 tools/sprites/blows/smears.py assets        writes assets/vfx/swings.png
 
 A crescent is drawn on a circle round the chest, which is where src/combat/swing.rs measures a blow
 from, so what is covered is what gets hurt. Its angles are degrees past straight ahead along the
-way the sword goes: on the first frame that hurts, its middle is 0. White outside, the fighter's
-tint inside, and it goes in shards.
+way the sword goes: on the first frame that hurts, its middle is 0. White outside, gray inside, the same
+for everyone, and it goes in shards.
 
 A blow takes COLUMNS cells side by side, from the second frame before it hurts on, and a row of the sheet
 holds ACROSS blows: in one column it would be too tall for the graphics of a phone.
@@ -31,6 +31,7 @@ ACROSS = 4
 INSET = (SIZE - 96) // 2
 CHEST = (48, 56)            # in the body's cell
 WHITE = c("steel", 5)
+TINT = c("steel", 4), c("steel", 3), c("steel", 3)        # light to dark
 
 
 def blank():
@@ -135,7 +136,7 @@ def swipe(who, name, facing):
     # A swipe that can't reach far round starts that much earlier instead.
     front = min(end + 8, 98)
     at, r, thick = polar(CHEST, facing, way, blow.squash), blow.reach, blow.width / 23
-    light, mid, dark = blow.tint or who.tint
+    light, mid, dark = TINT
     mask, deep, _ = crescent(at, r, -98, front, 23 * thick)
     paint(cells[blow.hit], mask, WHITE)
     paint(cells[blow.hit], mask & (deep > 0.66), light)
@@ -152,7 +153,7 @@ def chop(who, name, facing):
     blow, drawn = who.blows[name], kit.frames(who.name, name, facing)
     cells = [blank() for _ in drawn]
     hit, r, wide = blow.hit, blow.reach, blow.width
-    light, mid, _ = blow.tint or who.tint
+    light, mid, _ = TINT
     # The frame on which the sword is held up: with a trace of it falling between that and the hit, or not.
     up = hit - (2 if who.warns else 1)
     raised = drawn[up]
@@ -198,7 +199,7 @@ def thrust(who, name, facing):
     blow, drawn = who.blows[name], kit.frames(who.name, name, facing)
     cells = [blank() for _ in drawn]
     hit, r, wide = blow.hit, blow.reach, blow.width
-    light, mid, dark = blow.tint or who.tint
+    light, mid, dark = TINT
     last = drawn[hit - 1]
     glint(cells[hit - 1], tip(who.sword, last.at, last.angle), who.glint)
     way = {"east": (1, 0), "west": (-1, 0), "south": (0, 1), "north": (0, -1)}[facing]

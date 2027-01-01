@@ -3,7 +3,6 @@ goes with the arm that held it."""
 import functools
 
 from kit import Blow, Drawn, Fighter, clear, empty, fill, tube
-from palette import c
 from pixels import colours, crumbs, outline
 from source import drawn_frames
 from sword import Sword
@@ -120,11 +119,18 @@ FURROW = {
               ("lunge", 30, 34), ("up", 10, 36), ("low", 204, 196)],
 }
 FURROW["west"] = [*FURROW["east"][:6], ("low", -52, -44)]
-EARTH = (c("earth", 4), c("earth", 3), c("earth", 2))
+
+# Stopped he comes apart a little: the arm is flung far behind him and he hangs off it.
+STOPPED = {
+    "east": [("up", 118, 168), ("up", 156, 200), ("rest", 200, 232), ("low", -84, -66), ("low", -78, -62)],
+    "south": [("up", 166, 150), ("up", 190, 178), ("rest", 222, 214), ("low", 262, 272), ("low", 270, 278)],
+    "north": [("up", 20, 24), ("up", 0, -2), ("rest", -38, -34), ("low", -62, -70), ("low", -58, -64)],
+}
+STOPPED["west"] = [*STOPPED["east"][:3], ("low", -66, -54), ("low", -62, -52)]
 
 FIGHTER = Fighter(
     name="risen", string="RISEN_SWORD", sword=SWORD, torso=torso, arm=arm, stand=stand,
-    tint=(c("steel", 4), c("steel", 3), c("steel", 3)), glint=0,
+    glint=0, stopped=STOPPED,
     blows={"cut": Blow("across", "RISEN_BLOW", 6, (6, 7), CUT, reach=46, width=23, lean=LEAN,
                        long=LONG),
            "arm first": Blow("thrust", "RISEN_ARM_FIRST", 4, (4, 5), ARM_FIRST, reach=77, width=15,
@@ -134,5 +140,5 @@ FIGHTER = Fighter(
                          lean=(0, 0, 0, 9, -4, -10, 9, 3, 2, 2),
                          long=(1.0, 1.0, 1.0, 1.2, 1.3, 1.35, 1.5, 1.0, 1.0, 1.0)),
            "furrow": Blow("back", "RISEN_FURROW", 3, (3, 4), FURROW, reach=58, width=24,
-                          in_a_row=False, lean=(5, 9, 10, -4, -7, -4, 3), tint=EARTH,
+                          in_a_row=False, lean=(5, 9, 10, -4, -7, -4, 3),
                           long=(1.2, 1.3, 1.35, 1.6, 1.5, 1.05, 1.0))})

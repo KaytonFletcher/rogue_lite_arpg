@@ -6,7 +6,6 @@ import numpy as np
 
 import warrior
 from kit import STAND, Blow, Fighter, along, clear, empty, fill, standing, tube
-from palette import c
 from pixels import colours, outline, over
 from sword import clean, drawn
 
@@ -134,10 +133,18 @@ AGAIN = {
 }
 AGAIN["west"] = [("low", -52, -44), ("low", -58, -50), ("low", -60, -52), *AGAIN["east"][3:]]
 
+# Somebody's blade was there: up and back with it, farther than he likes, around, and down on its point.
+STOPPED = {
+    "east": [("up", 118, 164), ("up", 150, 196), ("rest", 196, 226), ("low", -84, -62), ("low", -76, -58)],
+    "south": [("up", 166, 150), ("up", 186, 172), ("rest", 220, 214), ("low", 262, 272), ("low", 268, 272)],
+    "north": [("up", 20, 24), ("up", 2, 2), ("rest", -34, -30), ("low", -62, -70), ("low", -58, -66)],
+}
+STOPPED["west"] = STOPPED["east"]
+
 FIGHTER = Fighter(
     name="warrior", string="WARRIOR_SWORD", sword=warrior.SWORD, torso=torso, arm=arm, stand=stand,
-    hold=hold, finish=warrior.finish, warns=True,
-    tint=(c("fire", 3), c("fire", 2), c("fire", 1)), glint=6,
+    hold=hold, finish=warrior.finish, warns=True, stopped=STOPPED,
+    glint=6,
     blows={"chop": Blow("chop", "WARRIOR_CHOP", 4, (3, 4, 5), CHOP, reach=48, width=14),
            "thrust": Blow("thrust", "WARRIOR_THRUST", 3, (3, 4), THRUST, reach=72, width=11, bends=145,
                           in_a_row=False, lean=(0, -2, -4, 3, 3, 2, 0, 0)),

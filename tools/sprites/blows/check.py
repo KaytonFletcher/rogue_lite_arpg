@@ -142,9 +142,8 @@ def rows_agree():
     down = -(-count // smears.ACROSS) * 4
     if rules.layout("swings") != (smears.SIZE, smears.COLUMNS * smears.ACROSS, down):
         yield f"swings in assets.rs is {rules.layout('swings')}, the sheet has {down} rows"
-    for name, field, last in (("knight", "knight_sword", "dodge"), ("warrior", "three_quarter", None),
-                              ("risen", "risen", "rise")):
-        last = last or list(kit.fighter(name).blows)[-1]
+    for name, field, last in (("knight", "knight_sword", "dodge"), ("warrior", "three_quarter", "stopped"),
+                              ("risen", "risen", "stopped")):
         count = sheet34.row_of(name, last, "west") + 1
         if rules.layout(field) != (sheet34.CELL, sheet34.COLUMNS, count):
             yield f"{field} in assets.rs is {rules.layout(field)}, {name}'s sheet has {count} rows"

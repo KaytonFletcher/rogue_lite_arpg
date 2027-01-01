@@ -5,7 +5,6 @@ import numpy as np
 
 import knight
 from kit import Blow, Fighter, clear, empty, fill, standing, tube
-from palette import c
 from pixels import CELL, colours, crumbs, flip, outline
 
 SLEEVE = colours("cdc2b8 aea39a 8f857d")
@@ -143,16 +142,6 @@ SCYTHE = {
               ("low", -2, 8)],
 }
 SCYTHE["west"] = [*SCYTHE["east"][:5], *SECOND["west"][5:]]
-# Up off his knees, the sword snatched from the ground.
-RISING = {
-    "east": [("low", 262, 274), ("low", 244, 256),
-             ("lunge", -20, -10), ("lunge", 40, 52), ("lunge", 84, 98), ("low", 104, 120)],
-    "south": [("low", 312, 344), ("low", 322, 366),
-              ("lunge", 280, 270), ("lunge", 236, 214), ("lunge", 208, 186), ("low", 186, 164)],
-    "north": [("low", 206, 200), ("low", 210, 212),
-              ("lunge", 84, 90), ("lunge", 30, 34), ("lunge", 6, 4), ("low", -2, 8)],
-}
-RISING["west"] = [*RISING["east"][:4], ("lunge", 110, 122), ("low", 124, 134)]
 # After blades have met: the other one's own blow, given back.
 GIVEN_BACK = {
     "east": [("up", 40, 96), ("up", 100, 128),
@@ -163,11 +152,10 @@ GIVEN_BACK = {
               ("lunge", 78, 90), ("lunge", 150, 160), ("lunge", 196, 186), ("low", 204, 196)],
 }
 GIVEN_BACK["west"] = [*GIVEN_BACK["east"][:4], ("lunge", -64, -58), ("low", -56, -50)]
-DEEP_WATER = (c("river", 4), c("river", 3), c("river", 2))
 
 FIGHTER = Fighter(
     name="knight", string="KNIGHT_SWORD", sword=knight.SWORD, torso=torso, arm=arm, stand=stand,
-    tint=(c("river", 6), c("river", 5), c("river", 4)), glint=4,
+    glint=4,
     blows={
         "first": Blow("across", "KNIGHT_SWIPE", 3, (3, 4, 5), FIRST, reach=50, width=23),
         "second": Blow("back", "KNIGHT_SWIPE", 3, (3, 4, 5), SECOND, reach=50, width=23),
@@ -176,8 +164,6 @@ FIGHTER = Fighter(
                        bends=145, lean=(-4, -6, 4, 4, 2, 0)),
         "scythe": Blow("back", "KNIGHT_SCYTHE", 3, (3, 4, 5), SCYTHE, reach=62, width=27, in_a_row=False,
                        lean=(0, -4, -7, 6, 6, 4, 2, 0), squash=0.82),
-        "rising": Blow("back", "KNIGHT_RISING", 2, (2, 3), RISING, reach=50, width=23, in_a_row=False,
-                       lean=(5, 4, 3, -2, -3, 0)),
         "given back": Blow("across", "KNIGHT_GIVEN_BACK", 2, (2, 3), GIVEN_BACK, reach=58, width=28,
-                           in_a_row=False, bends=60, lean=(-3, -7, 7, 6, 3, 0), tint=DEEP_WATER),
+                           in_a_row=False, bends=60, lean=(-3, -7, 7, 6, 3, 0)),
     })

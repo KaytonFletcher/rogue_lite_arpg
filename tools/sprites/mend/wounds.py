@@ -66,8 +66,9 @@ def nearest(mask, x, y, taken):
     return int(xs[k]), int(ys[k])
 
 
-def upright(px, facing):
-    mask, solid = flesh(px), px[..., 3] > 0
+def line(px):
+    """Top and sole of someone on his feet, and the middle of his head and of his waist."""
+    solid = px[..., 3] > 0
     trunk = ndimage.binary_opening(solid, np.ones((7, 7), bool))
     trunk = trunk if trunk.any() else solid
     ys, xs = np.nonzero(solid)
@@ -78,7 +79,12 @@ def upright(px, facing):
     tys, txs = np.nonzero(trunk)
     band = (tys > top + 16) & (tys < top + 30) & (np.abs(txs - head) < 11)
     waist = np.median(txs[band]) if band.any() else head
-    waist = float(np.clip(waist, head - 5, head + 5))
+    return top, bottom, head, float(np.clip(waist, head - 5, head + 5))
+
+
+def upright(px, facing):
+    mask, solid = flesh(px), px[..., 3] > 0
+    top, bottom, head, waist = line(px)
     out = []
     for across, down in PLACES:
         y = top + down * (bottom - top)

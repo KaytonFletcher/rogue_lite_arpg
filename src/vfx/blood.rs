@@ -19,8 +19,6 @@ use crate::tuning::{BLEEDS_BELOW, DRIP_SPACING, PLAYER_GORE};
 pub enum Filling {
     #[default]
     Blood,
-    /// Black water, which wells up under the dead.
-    Ichor,
     Bat,
     /// Not of a body: earth laid open by a blade or by heels.
     Scar,
@@ -45,16 +43,10 @@ impl Filling {
             Color::srgb_u32(0x6C_000D),
             Color::srgb_u32(0x6C_000D),
         ];
-        const ICHOR: &[Color] = &[
-            Color::srgb_u32(0x57_4B4E),
-            Color::srgb_u32(0x20_1A21),
-            Color::srgb_u32(0x20_1A21),
-        ];
         const BAT: &[Color] = &[Color::srgb_u32(0x6C_000D), Color::srgb_u32(0x32_0006)];
         const EARTH: &[Color] = &[Color::srgb_u32(0x49_3326), Color::srgb_u32(0x2F_1D14)];
         match self {
             Self::Blood => BLOOD,
-            Self::Ichor => ICHOR,
             Self::Bat => BAT,
             Self::Scar | Self::Withered => EARTH,
         }

@@ -48,16 +48,7 @@ static PIXELS: Burst = Burst {
     drag: 9.0,
     ..Burst::NONE
 };
-const RIVER_LIGHT: &[Color] = &[
-    Color::srgb_u32(0xDF_E5EB),
-    Color::srgb_u32(0xB8_DACD),
-    Color::srgb_u32(0x69_908D),
-];
-const FIRE_LIGHT: &[Color] = &[
-    Color::srgb_u32(0xDF_E5EB),
-    Color::srgb_u32(0xF8_B872),
-    Color::srgb_u32(0xE3_7845),
-];
+/// Those of every smear.
 const GRAY_LIGHT: &[Color] = &[
     Color::srgb_u32(0xDF_E5EB),
     Color::srgb_u32(0xAE_B5BD),
@@ -105,7 +96,7 @@ static TORN_CLOAK: Burst = Burst {
 static MISSED: Burst = Burst {
     count: 14,
     shapes: &[Shape::Streak, Shape::Dot],
-    colors: RIVER_LIGHT,
+    colors: GRAY_LIGHT,
     seconds: Interval::new(0.12, 0.26),
     speed: Interval::new(130.0, 190.0),
     start: 9.0,
@@ -218,7 +209,6 @@ pub(super) fn on_blow_landed(
     hit: On<DamageDealt>,
     mut particles: ResMut<Particles>,
     targets: Query<(&Transform, Option<&EnemyKind>)>,
-    attackers: Query<&EnemyKind>,
     ground: Ground,
 ) {
     let (Some(impact), Some(direction), Ok((transform, kind))) =
@@ -233,13 +223,7 @@ pub(super) fn on_blow_landed(
         HitMark::Bare => {}
         HitMark::Slash => particles.throw(&SPARKS, bite, height, direction),
         HitMark::WhiteOut => {
-            let attacker = hit.attacker.and_then(|by| attackers.get(by).ok());
-            let light = match attacker {
-                None => RIVER_LIGHT,
-                Some(EnemyKind::Risen) => GRAY_LIGHT,
-                Some(_) => FIRE_LIGHT,
-            };
-            particles.throw_colored(&PIXELS, light, bite, height, direction);
+            particles.throw_colored(&PIXELS, GRAY_LIGHT, bite, height, direction);
         }
     }
 

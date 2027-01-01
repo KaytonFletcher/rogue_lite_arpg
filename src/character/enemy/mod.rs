@@ -1,7 +1,6 @@
 use bevy::prelude::*;
 
 mod bat;
-mod haul;
 mod mage;
 mod pack;
 mod remains;
@@ -10,7 +9,6 @@ mod spawn;
 mod warrior;
 
 pub use self::bat::{Dive, Grounded};
-pub(in crate::character) use self::haul::Haul;
 pub(super) use self::pack::AttackTurn;
 pub(super) use self::remains::GivenRest;
 pub use self::remains::{AtRest, Remains, Rising};
@@ -29,8 +27,6 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(remains::on_given_rest)
         .add_observer(remains::on_fire_catch)
         .add_observer(bat::on_evaded_plough)
-        .add_observer(haul::on_hurt_let_go)
-        .add_observer(haul::on_defeated_let_go)
         .add_observer(pack::on_comrade_fell)
         .add_observer(pack::on_turn_choose_blow)
         .add_observer(pack::on_swing_started_use_turn)
@@ -42,12 +38,7 @@ pub(super) fn plugin(app: &mut App) {
             (
                 pack::hand_out_turns,
                 remains::finish_rising,
-                (
-                    haul::choose_bodies,
-                    haul::haul_bodies,
-                    remains::stir_remains,
-                )
-                    .chain(),
+                remains::stir_remains,
                 remains::lie_at_rest,
                 (bat::follow_dives, bat::flap_on_the_ground).chain(),
             )

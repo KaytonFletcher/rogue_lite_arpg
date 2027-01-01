@@ -7,7 +7,7 @@ use super::interact::PlayerInteractionInput;
 use super::tending::Tending;
 use crate::prelude::*;
 use crate::tuning::{
-    ATTACK_BUFFER_SECONDS, HOLD_SECONDS, LONGEST_HOLD, RISING, SCYTHE, THRUST, THRUST_WITHIN,
+    ATTACK_BUFFER_SECONDS, HOLD_SECONDS, LONGEST_HOLD, SCYTHE, THRUST, THRUST_WITHIN,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -193,21 +193,13 @@ pub(super) struct HeldAttack(f32);
 
 fn on_use_mainhand_input(
     use_mainhand: On<Start<UseMainhand>>,
-    time: Res<Time>,
     mut commands: Commands,
     mut actions: ActionCommands,
     status: ActionStatus,
     dodges: Query<&Dodge>,
-    // The input crate has a combo of its own.
-    mut kneeling: Query<&mut crate::prelude::Combo, With<Tending>>,
 ) {
     let player = use_mainhand.context;
     commands.entity(player).insert(HeldAttack::default());
-    // Up off his knees, swinging.
-    if let Ok(mut combo) = kneeling.get_mut(player) {
-        combo.call(RISING, time.elapsed_secs() + ATTACK_BUFFER_SECONDS);
-        commands.entity(player).remove::<Tending>();
-    }
     let result = status.can_start(player, ActionKey::MAINHAND);
     if dodges.contains(player) || result.is_err_and(is_worth_waiting_for) {
         commands.entity(player).insert(BufferedAttack::default());

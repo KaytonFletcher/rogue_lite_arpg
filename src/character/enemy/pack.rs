@@ -8,7 +8,6 @@
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
-use super::haul::Haul;
 use crate::character::perception::KnownTargets;
 use crate::interval::Interval;
 use crate::prelude::*;
@@ -117,19 +116,13 @@ pub(super) fn hand_out_turns(
         Option<&AttackTurn>,
         Has<Swing>,
         InterruptionState,
-        Has<Haul>,
     )>,
     kneeling: Query<(), With<Tending>>,
     mut last_turn_at: Local<HashMap<Entity, f32>>,
 ) {
     let now = time.elapsed_secs();
     let mut engagements: HashMap<Entity, Engagement> = HashMap::default();
-    for (enemy, transform, mut takes_turns, turn, is_swinging, interruption, is_hauling) in
-        &mut fighters
-    {
-        if is_hauling {
-            continue;
-        }
+    for (enemy, transform, mut takes_turns, turn, is_swinging, interruption) in &mut fighters {
         let Some(target) = known_targets.target(enemy) else {
             if turn.is_some() {
                 commands.entity(enemy).try_remove::<AttackTurn>();

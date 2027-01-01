@@ -13,7 +13,7 @@ directions on 80px, and the feet only line up when the canvases share a centre (
 pipeline 8). A sheet is 10 columns wide. Its rows are the same for every fighter: idle and walk, four
 each in the order down, right, up, left, then the one-direction death, then four for each blow, and
 last what only some have: the knight's dodge with him on his knees (kneel.py) after it, and the Risen standing up (rise.py) facing right and
-left. `AnimationSheet` in src/character/animation.rs counts them the same way.
+left, and then, for who can be stopped in the middle of a blow, that. `AnimationSheet` in src/character/animation.rs counts them the same way.
 """
 import argparse
 import os
@@ -23,6 +23,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
+import hollow  # noqa: E402
 import kneel  # noqa: E402
 import mage  # noqa: E402
 import rise  # noqa: E402
@@ -84,6 +85,7 @@ def row_of(who, state, direction):
     first |= {name: DEATH + 1 + 4 * i for i, name in enumerate(names)}
     if state == "rise":
         return first["dodge"] + rise.SIDES.index(direction)
+    first["stopped"] = first["dodge"] + (2 if who == "risen" else 0)
     return first[state] + (0 if state == "death" else DIRECTIONS.index(direction))
 
 
@@ -112,15 +114,19 @@ def finished(who, frames, naked=False):
         out |= mend.frames(who)
     out |= {(blow, facing, i): drawn.naked if naked else drawn.px for blow in blows(who)
             for facing in DIRECTIONS for i, drawn in enumerate(kit().frames(who, blow, facing))}
+    if kit().fighter(who).stopped:
+        out |= {("stopped", facing, i): drawn.naked if naked else drawn.px for facing in DIRECTIONS
+                for i, drawn in enumerate(kit().stopped(who, facing))}
     if who == "risen" and not naked:
         out = {key: worn.worn(px, is_down(*key)) for key, px in out.items()}
         out = {key: worn.hollow(px) if key[1] == "south" and not is_down(*key) and key[0] in FACED
                else px for key, px in out.items()}
+        out = {key: hollow.marked(px, *key[:2], key[0] == "death" or is_down(*key)) for key, px in out.items()}
     return out
 
 
 # Where a Risen is seen from the front and upright.
-FACED = ("idle", "walk", "cut", "arm first", "drill", "furrow")
+FACED = ("idle", "walk", "cut", "arm first", "drill", "furrow", "stopped")
 
 
 def is_down(state, _, index):
@@ -141,7 +147,7 @@ def approved(who, source):
     """The strips of `who`, and for the Risen what he takes from the warrior's."""
     frames = load_bodies(os.path.join(source, who), BODIES[who])
     if who == "knight":
-        frames |= kneel.frames(frames)
+        frames |= kneel.frames()
     if who == "risen":
         warrior = load_bodies(os.path.join(source, "warrior"), BODIES["warrior"])
         frames |= rise.frames(warrior, frames)

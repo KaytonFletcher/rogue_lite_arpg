@@ -5,12 +5,10 @@ GFPS=30 python3 tools/playtest/scenes.py SCENE OUT [--look N]
     tend      cuts a warrior down, kneels by him and gives him rest
     rise      cuts a warrior down, steps back, lets him stand up and strike
     moves     thrust out of a dodge, the scythe, and the row of three, in the air and on a warrior
-    knees     tends one warrior while another comes, and comes up swinging
     clash     waits for a warrior's chop and swings into it, then gives it back
     bats      fights a bat: slips past one dive, cuts into the next
     mage      cuts the spells of a fire mage in two, then goes for him; ice the same with frost
     risen     fights a Risen, dodging what is too close
-    haul      cuts a warrior down with a Risen near, and lets him haul the body up
 
 `--look` presses L that many times first (what the dead come back with). Frames and marks.json land in
 .playtest/OUT; `swings_cut.py` and `film.py` make clips of them. A few minutes each.
@@ -31,13 +29,11 @@ ARENAS = {
     "tend": ("Warrior", "(19,11)"),
     "rise": ("Warrior", "(19,11)"),
     "moves": ("Warrior", "(22,11)"),
-    "knees": ("Warrior", "(19,11) (24,13)"),
     "clash": ("Warrior", "(19,11)"),
     "bats": ("Bat", "(19,9)"),
     "mage": ("FireMage", "(22,12)"),
     "ice": ("IceMage", "(22,12)"),
     "risen": ("Risen", "(20,11)"),
-    "haul": ("Warrior", "(19,11) (24,8)Risen"),
 }
 
 
@@ -192,25 +188,6 @@ def moves(hand):
     hand.wait(1.0)
 
 
-def knees(hand):
-    hand.come()
-    hand.cut_down()
-    hand.wait(0.3)
-    kneel(hand, 1.1)
-    # The other one is there by now.
-    for _ in range(frames(2.0)):
-        hand.aim()
-        if hand.gone == 0 and hand.far < 48:
-            break
-        hand.step(also=["e"])
-    hand.marks["rises"] = hand.game.n
-    hand.aim()
-    for i in range(frames(0.6)):
-        hand.step(press=i < 3)
-    hand.cut_down()
-    hand.wait(1.5)
-
-
 def clash(hand):
     game = hand.game
     hand.come(near=46)
@@ -233,16 +210,6 @@ def clash(hand):
         way = keys(-hand.away) if hand.far < 30 else keys(hand.away) if hand.far > 58 else ()
         hand.step(way if hand.gone == 0 else ())
     hand.wait(1.0)
-
-
-def haul(hand):
-    hand.come()
-    hand.cut_down()
-    fallen = hand.away.copy()
-    for _ in range(frames(0.9)):
-        hand.step(keys(-fallen) if np.hypot(*fallen) > 1 else ())
-    hand.marks["waits"] = hand.game.n
-    hand.wait(9)
 
 
 # Tones that only they have on them: a bat, a fire mage, an ice mage, and the heart of a fire bolt.

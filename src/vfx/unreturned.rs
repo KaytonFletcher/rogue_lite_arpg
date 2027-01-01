@@ -1,19 +1,16 @@
-//! What the dead come back with. What was taken from them and never given back comes back into the
-//! body, something pulls at it, and its shadow is up before it is.
+//! What the dead come back with. Blood that was lost crawls back into them, and what was never
+//! given back is missing from them: under the helmet, behind the ribs, in a wound, there is
+//! nothing.
 //!
-//! How that shows on the body is decided here, handed over by `flesh.rs` and drawn by `flesh.wesl`:
-//! it soaks something up from the ground, and its head and chest are pulled about. The [`Shadow`]
-//! is a sprite of its own.
+//! How that shows on the body is decided here, handed over by `flesh.rs` and drawn by `flesh.wesl`.
+//! Which pixels are ribs, and which are arms, is marked in his sheet (`tools/sprites/hollow.py`).
 //!
 //! There are several [`Look`]s to choose from; L goes through them. All keep to the colors of the
 //! world.
 
 use bevy::prelude::*;
 
-use super::blood::Filling;
-use super::particles::{Burst, Particles};
-use super::specks::Shape;
-use crate::interval::Interval;
+use super::specks::Specks;
 use crate::prelude::*;
 use crate::tuning::RISEN_RISE;
 
@@ -21,125 +18,67 @@ use crate::tuning::RISEN_RISE;
 #[derive(Debug)]
 pub(super) struct Look {
     pub name: &'static str,
-    /// What soaks into the body, from dark to its glint, and which way that runs.
-    pub tones: [u32; 4],
-    pub runs: Runs,
-    /// How high it stands in one on his feet, in pixels, and how much of the body he keeps when he
-    /// draws his sword back; none if nothing soaks into him.
-    pub stands: f32,
-    pub rises: f32,
-    /// Whether the blood around it crawls back.
-    pub calls_blood: bool,
-    /// What wells up under it instead.
-    pub wells_up: Option<Filling>,
-    /// Whether its shadow is ahead of it, and whether its kit moves before it does.
-    pub has_shadow: bool,
-    pub rattles: bool,
-    /// What it sheds, and how often a second.
-    pub sheds: Option<(&'static Burst, f32)>,
+    /// Rows of his chest that stand open onto his ribs while he walks, and once he has drawn back
+    /// for a blow.
+    pub opens: (f32, f32),
+    /// How far up his arms are black, from the hands, at the same times.
+    pub arms: (f32, f32),
+    /// Whether a wound opens onto nothing instead of bleeding.
+    pub is_torn: bool,
+    /// Whether he goes out when he falls, and leaves only his steel.
+    pub goes_out: bool,
+    /// Whether motes drift into the dark under his helmet.
+    pub draws_in: bool,
 }
 
-/// Blood that comes back runs up a body; water runs off it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Runs {
-    Up,
-    Down,
-}
+/// What soaks into a body, from dark to its glint.
+pub(super) const BLOOD: [u32; 4] = [0x27_0D0A, 0x4E_0009, 0x6C_000D, 0xA6_0011];
+/// How high it stands in one on his feet, in pixels, and how much farther it climbs as he draws his
+/// sword back.
+const STANDS: f32 = 12.0;
+const CLIMBS: f32 = 15.0;
 
-const BLOOD: [u32; 4] = [0x27_0D0A, 0x4E_0009, 0x6C_000D, 0xA6_0011];
-const WATER: [u32; 4] = [0x14_1720, 0x14_2933, 0x2D_4953, 0xB8_DACD];
-const CINDERS: [u32; 4] = [0x20_1A21, 0x3B_3237, 0x72_6862, 0xE3_7845];
-
-static DRIPS: Burst = Burst {
-    count: 1,
-    shapes: &[Shape::Dot],
-    colors: &[
-        Color::srgb_u32(0x69_908D),
-        Color::srgb_u32(0x2D_4953),
-        Color::srgb_u32(0x14_2933),
-    ],
-    seconds: Interval::new(0.3, 0.5),
-    speed: Interval::new(0.0, 6.0),
-    height: Interval::new(4.0, 30.0),
-    scatter: 7.0,
-    gravity: 300.0,
-    ..Burst::NONE
-};
-static FLAKES: Burst = Burst {
-    count: 1,
-    shapes: &[Shape::Clod, Shape::Dot, Shape::Dot],
-    colors: &[
-        Color::srgb_u32(0x72_6862),
-        Color::srgb_u32(0x57_4B4E),
-        Color::srgb_u32(0x3B_3237),
-    ],
-    seconds: Interval::new(0.6, 1.3),
-    speed: Interval::new(2.0, 12.0),
-    rise: Interval::new(8.0, 26.0),
-    height: Interval::new(2.0, 40.0),
-    scatter: 9.0,
-    gravity: -8.0,
-    drag: 0.5,
-    ..Burst::NONE
-};
+/// All of his chest, and his arms up to the shoulder.
+const ALL_OF_IT: f32 = 12.0;
 
 /// In the order L goes through them. The first is how the game starts.
-static LOOKS: [Look; 6] = [
+static LOOKS: [Look; 5] = [
     Look {
-        name: "Blood, shadow and kit",
-        has_shadow: true,
-        rattles: true,
-        ..BLOOD_RECALL
-    },
-    BLOOD_RECALL,
-    Look {
-        name: "Long shadow",
-        stands: 0.0,
-        rises: 0.0,
-        calls_blood: false,
-        has_shadow: true,
-        ..BLOOD_RECALL
+        name: "Hollow",
+        opens: (ALL_OF_IT, ALL_OF_IT),
+        arms: (3.0, ALL_OF_IT),
+        is_torn: true,
+        goes_out: true,
+        draws_in: true,
     },
     Look {
-        name: "Black welling",
-        tones: WATER,
-        runs: Runs::Down,
-        stands: 20.0,
-        rises: 34.0,
-        calls_blood: false,
-        wells_up: Some(Filling::Ichor),
-        sheds: Some((&DRIPS, 14.0)),
-        ..BLOOD_RECALL
+        name: "Opens up",
+        opens: (0.0, ALL_OF_IT),
+        goes_out: true,
+        draws_in: true,
+        ..ONLY_BLOOD
     },
     Look {
-        name: "Rattling kit",
-        stands: 0.0,
-        rises: 0.0,
-        calls_blood: false,
-        rattles: true,
-        ..BLOOD_RECALL
+        name: "Black arms",
+        arms: (ALL_OF_IT, ALL_OF_IT),
+        goes_out: true,
+        ..ONLY_BLOOD
     },
     Look {
-        name: "Cold ash",
-        tones: CINDERS,
-        stands: 60.0,
-        rises: 0.0,
-        calls_blood: false,
-        sheds: Some((&FLAKES, 14.0)),
-        ..BLOOD_RECALL
+        name: "Torn open",
+        is_torn: true,
+        goes_out: true,
+        ..ONLY_BLOOD
     },
+    ONLY_BLOOD,
 ];
-const BLOOD_RECALL: Look = Look {
-    name: "Blood recall",
-    tones: BLOOD,
-    runs: Runs::Up,
-    stands: 12.0,
-    rises: 15.0,
-    calls_blood: true,
-    wells_up: None,
-    has_shadow: false,
-    rattles: false,
-    sheds: None,
+const ONLY_BLOOD: Look = Look {
+    name: "Only blood",
+    opens: (0.0, 0.0),
+    arms: (0.0, 0.0),
+    is_torn: false,
+    goes_out: false,
+    draws_in: false,
 };
 
 /// Which of the [`LOOKS`] is on.
@@ -175,11 +114,17 @@ pub(super) fn go_through_looks(
 /// How it shows on a body.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Symptoms {
-    /// How far its head and its chest are pulled, in whole pixels, y down.
-    pub head: Vec2,
-    pub chest: Vec2,
-    /// How high what it takes in has soaked, in pixels.
+    /// How far the back of one on the ground is arched, in whole pixels, y down.
+    pub arch: f32,
+    /// How high the blood it takes back has soaked, in pixels.
     pub soaked: f32,
+    /// Rows of his chest that stand open, and steps his arms are black.
+    pub opened: f32,
+    pub arms: f32,
+    /// Whether his wounds open onto nothing.
+    pub is_torn: bool,
+    /// How far he has gone out: black at 1, and gone but for his steel at 2.
+    pub gone: f32,
 }
 
 /// What a body is doing, as far as it matters here.
@@ -197,145 +142,116 @@ const LYING: f32 = 13.0;
 /// How far the back of one is arched by a jerk, and how much farther by every next, in pixels.
 const ARCH: (f32, f32) = (2.6, 0.55);
 const MOST_ARCH: f32 = 9.0;
-/// Seconds after his last fall in which it has run out of a Risen.
+/// Seconds after his last fall in which the blood has run out of a Risen; and from which, and in
+/// which, he goes out.
 const RUNS_OUT: f32 = 0.8;
-/// Every so many seconds the head of one standing may be tilted, and how often it is.
-const TILT_SECONDS: f32 = 0.3;
-const TILT_CHANCE: f32 = 0.32;
-/// Seconds from one jolt to the next as he draws his sword back.
-const JOLT_SECONDS: f32 = 0.07;
-
-/// The same number from 0 to 1 for the same `step` of the same body.
-fn roll(step: f32, salt: f32) -> f32 {
-    ((step * 12.9898 + salt * 78.233).sin().abs() * 437.585).fract()
-}
+const GOES_OUT: (f32, f32) = (0.5, 1.1);
+/// The dark moves in steps of so many rows, and stands still with him just before the blow.
+const STEP: f32 = 2.0;
 
 impl Symptoms {
-    /// Those of a body in `condition` at `clock` seconds. `seed` sets one apart from the next.
-    pub fn of(condition: Condition<'_>, look: &Look, clock: f32, seed: f32) -> Self {
+    /// Those of a body in `condition`.
+    pub fn of(condition: Condition<'_>, look: &Look) -> Self {
         if let Some(remains) = condition.remains {
-            return Self::lying(remains, look);
+            return Self::lying(remains);
         }
         if condition.kind != Some(&EnemyKind::Risen) {
             return Self::default();
         }
+        let (mut soaked, mut wound_up, mut gone) = (STANDS, 0.0, 0.0);
         if let Some(corpse) = condition.corpse {
-            let left = 1.0 - (corpse.age() / RUNS_OUT).min(1.0);
-            return Self {
-                soaked: look.stands * left,
-                ..default()
-            };
-        }
-        if let Some(rising) = condition.rising {
-            return Self::getting_up(rising, look);
-        }
-        if let Some(swing) = condition.swing {
-            return Self::swinging(swing, look, clock, seed);
-        }
-        let step = (clock / TILT_SECONDS).floor();
-        let is_tilted = look.rattles && roll(step, seed) < TILT_CHANCE;
-        let side = if roll(step, seed + 1.0) < 0.5 {
-            -2.0
-        } else {
-            2.0
-        };
-        Self {
-            head: if is_tilted {
-                Vec2::new(side, 0.0)
-            } else {
-                Vec2::ZERO
-            },
-            chest: Vec2::ZERO,
-            soaked: look.stands,
-        }
-    }
-
-    fn lying(remains: &Remains, look: &Look) -> Self {
-        let mut symptoms = Self {
-            soaked: if look.stands > 0.0 {
-                LYING * remains.called_back()
-            } else {
-                0.0
-            },
-            ..default()
-        };
-        let Some(jerk) = remains.jerk() else {
-            return symptoms;
-        };
-        let nth = jerk.nth as f32;
-        let arch =
-            (ARCH.0 + ARCH.1 * nth).min(MOST_ARCH) * (jerk.share * std::f32::consts::PI).sin();
-        if look.rattles {
-            // Helmet and body take turns, a short tick each.
-            let ticks = if jerk.share < 0.5 { 1.0 } else { 0.0 };
-            if jerk.nth.is_multiple_of(2) {
-                symptoms.head = Vec2::new(-ticks, -ticks * (1.0 + (nth / 6.0).floor()).min(3.0));
-                symptoms.chest.y = -(arch * 0.4).round();
-            } else {
-                symptoms.chest.y = -arch.round();
+            soaked *= 1.0 - (corpse.age() / RUNS_OUT).min(1.0);
+            if look.goes_out {
+                gone = ((corpse.age() - GOES_OUT.0) / GOES_OUT.1).clamp(0.0, 1.0) * 2.0;
             }
-        } else {
-            symptoms.chest.y = -arch.round();
+        } else if let Some(rising) = condition.rising {
+            let all = RISEN_RISE.iter().sum::<f32>();
+            soaked *= (2.0 - rising.age() / all).max(1.0);
+        } else if let Some(swing) = condition.swing
+            && swing.wound_up() < 1.0
+        {
+            // It climbs as he draws back.
+            wound_up = (swing.wound_up() / swing.still_from()).min(1.0);
+            soaked += CLIMBS * wound_up;
         }
-        symptoms
+        let climb = |(from, to): (f32, f32)| (from.lerp(to, wound_up) / STEP).ceil() * STEP;
+        Self {
+            arch: 0.0,
+            soaked,
+            opened: climb(look.opens),
+            arms: climb(look.arms),
+            is_torn: look.is_torn,
+            gone,
+        }
     }
 
-    /// His helmet is up first on every frame, and he hangs in his kit and catches up.
-    fn getting_up(rising: &Rising, look: &Look) -> Self {
-        let mut symptoms = Self {
-            soaked: look.stands * (2.0 - rising.age() / RISEN_RISE.iter().sum::<f32>()).max(1.0),
+    fn lying(remains: &Remains) -> Self {
+        let arch = remains.jerk().map_or(0.0, |jerk| {
+            let arch = (ARCH.0 + ARCH.1 * jerk.nth as f32).min(MOST_ARCH);
+            -(arch * (jerk.share * std::f32::consts::PI).sin()).round()
+        });
+        Self {
+            arch,
+            soaked: LYING * remains.called_back(),
             ..default()
-        };
-        if look.rattles {
-            let (frame, since) = rising.frame();
-            let left = 1.0 - (since / 0.09).min(1.0);
-            let side = if frame.is_multiple_of(2) { -3.0 } else { 3.0 };
-            symptoms.head = Vec2::new(side * left, -3.0 * left).round();
-            symptoms.chest = Vec2::new(0.0, -4.0 * left).round();
         }
-        symptoms
-    }
-
-    fn swinging(swing: &Swing, look: &Look, clock: f32, seed: f32) -> Self {
-        let mut symptoms = Self {
-            soaked: look.stands,
-            ..default()
-        };
-        // It climbs up him as he draws back, and stands still with him just before the blow.
-        let still_from = swing.still_from();
-        let wound_up = swing.wound_up();
-        if wound_up < 1.0 {
-            symptoms.soaked += look.rises * (wound_up / still_from).min(1.0);
-        }
-        if look.rattles && wound_up < still_from {
-            let step = (clock / JOLT_SECONDS).floor();
-            symptoms.head = Vec2::new(
-                (roll(step, seed) * 6.0 - 3.0).round(),
-                -(roll(step, seed + 2.0) * 3.0).round(),
-            );
-            symptoms.chest.x = (roll(step, seed + 3.0) * 2.0 - 1.0).round();
-        }
-        symptoms
     }
 }
 
-/// What falls or rises off him.
-pub(super) fn shed(
+/// How many motes are on their way into him, while he walks and as he draws back; how far off they
+/// start, in pixels; and seconds each takes.
+const MOTES: (usize, usize) = (3, 11);
+const FROM: f32 = 24.0;
+const SECONDS: f32 = 0.9;
+/// Where the dark under his helmet is, from his middle.
+const FACE: Vec2 = Vec2::new(0.0, 3.0);
+
+/// Bits of ash and grass drift into the dark under his helmet, more of them as he draws back for a
+/// blow, and none once he stands still.
+pub(super) fn draw_in(
     time: Res<Time>,
+    map: Res<TileToWorld>,
     look: Res<ShownLook>,
-    mut particles: ResMut<Particles>,
-    bodies: Query<(&EnemyKind, &Transform), Without<Corpse>>,
+    mut specks: ResMut<Specks>,
+    bodies: Query<
+        (Entity, &EnemyKind, &Transform, Option<&Swing>),
+        (Without<Corpse>, Without<Rising>),
+    >,
 ) {
-    let Some((burst, rate)) = look.get().sheds else {
+    if !look.get().draws_in {
         return;
-    };
-    for (kind, transform) in &bodies {
-        if *kind == EnemyKind::Risen && rand::random::<f32>() < rate * time.delta_secs() {
-            let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
-            particles.throw(burst, feet, 0.0, Vec2::ZERO);
+    }
+    let clock = time.elapsed_secs_wrapped() / SECONDS;
+    for (body, kind, transform, swing) in &bodies {
+        let wound_up = swing.map_or(0.0, Swing::wound_up);
+        let is_still = swing.is_some_and(|swing| wound_up >= swing.still_from());
+        if *kind != EnemyKind::Risen || is_still {
+            continue;
+        }
+        let here = transform.translation.xy();
+        let face = here + FACE;
+        let depth = ZLayer::OnGround.z()
+            - YSort::sort_depth(here.y + CHARACTER_FEET_POS_OFFSET - 1.0, map.world_size().y);
+        let count = if wound_up > 0.0 { MOTES.1 } else { MOTES.0 };
+        for nth in 0..count {
+            let own = body.index_u32() as f32 * 0.37 + nth as f32 * 0.618;
+            let (round, share) = ((clock + own).floor(), (clock + own).fract());
+            let angle = (round * 2.4 + nth as f32 * 1.9 + own).rem_euclid(std::f32::consts::TAU);
+            // Slow at first, and then it falls in.
+            let away = FROM * (1.0 - share * share);
+            let swirl = Vec2::from_angle(angle + share * 1.1);
+            let place = (face + Vec2::new(swirl.x, swirl.y * 0.7) * away).round();
+            let size = if share > 0.55 || nth % 3 > 0 {
+                1.0
+            } else {
+                2.0
+            };
+            specks.draw(place, Vec2::splat(size), depth, MOTE);
         }
     }
 }
+
+const MOTE: Color = Color::srgb_u32(0x0C_0A0E);
 
 /// The wind stops around whoever is about to strike, to stand up or to give the alarm, and is let
 /// go when he does.
@@ -365,141 +281,6 @@ pub(super) fn hold_the_wind(
     }
 }
 
-/// The shadow of a Risen, or of a body about to be one. It does everything he does a little before
-/// him.
-#[derive(Component, Clone, Copy, Debug)]
-pub(super) struct Shadow {
-    owner: Entity,
-}
-
-/// On a body that has one.
-#[derive(Component, Clone, Copy, Debug)]
-pub(super) struct HasShadow;
-
-/// Seconds it is ahead.
-const AHEAD: f32 = 0.3;
-/// The shares of a body's stirring at which its shadow is in the next pose, and which frame of his
-/// getting up that is: it doesn't drift but snaps from one to the next, up on an elbow, sitting, on
-/// its knees, on its feet.
-const POSES: [(f32, usize); 4] = [(0.12, 1), (0.45, 3), (0.72, 4), (0.9, 6)];
-/// Which way it falls, to the lower right, how long it is, and how it lies over the ground.
-const FALLS: f32 = -1.97;
-const LONG: f32 = 0.95;
-const DARK: Color = Color::srgba(0.03, 0.05, 0.03, 0.82);
-/// Over blood, under everyone.
-const SHADOW_Z: f32 = 2.6;
-/// The soles in a cell of 96 pixels, from its middle.
-const SOLES: f32 = -31.0;
-/// Rows of his sheet with him standing up and with his first blow, and its columns.
-const RISE_ROW: usize = 25;
-const BLOWS_ROW: usize = 9;
-const COLUMNS: usize = 10;
-
-pub(super) fn cast_shadows(
-    mut commands: Commands,
-    look: Res<ShownLook>,
-    sprites: Res<SpriteAssets>,
-    layouts: Res<SpriteSheetLayouts>,
-    bodies: Query<
-        (Entity, Option<&EnemyKind>, Option<&Remains>, Has<Corpse>),
-        (With<Enemy>, Without<HasShadow>),
-    >,
-) {
-    if !look.get().has_shadow {
-        return;
-    }
-    for (owner, kind, remains, is_dead) in &bodies {
-        let stands = kind == Some(&EnemyKind::Risen) && !is_dead;
-        if !stands && remains.is_none() {
-            continue;
-        }
-        commands.spawn((
-            Name::new("Long shadow"),
-            Shadow { owner },
-            Sprite {
-                color: DARK,
-                ..Sprite::from_atlas_image(
-                    sprites.risen_sprite_sheet.clone(),
-                    TextureAtlas {
-                        layout: layouts.risen.clone(),
-                        index: 0,
-                    },
-                )
-            },
-            bevy::sprite::Anchor(Vec2::new(0.0, SOLES / 96.0)),
-            Transform::from_xyz(0.0, 0.0, SHADOW_Z)
-                .with_rotation(Quat::from_rotation_z(FALLS))
-                .with_scale(Vec3::new(1.0, LONG, 1.0)),
-            Visibility::Hidden,
-            DespawnOnExit(AppState::Playing),
-        ));
-        commands.entity(owner).insert(HasShadow);
-    }
-}
-
-pub(super) fn move_shadows(
-    mut commands: Commands,
-    look: Res<ShownLook>,
-    mut shadows: Query<(
-        Entity,
-        &Shadow,
-        &mut Sprite,
-        &mut Transform,
-        &mut Visibility,
-    )>,
-    owners: Query<
-        (
-            &Transform,
-            &Sprite,
-            &FacingDirection,
-            Option<&Remains>,
-            Option<&Rising>,
-            Option<&Swing>,
-            Has<Corpse>,
-        ),
-        Without<Shadow>,
-    >,
-) {
-    for (shadow, &Shadow { owner }, mut sprite, mut transform, mut visibility) in &mut shadows {
-        let body = owners.get(owner).ok();
-        let Some((place, body, facing, remains, rising, swing, is_dead)) =
-            body.filter(|body| look.get().has_shadow && (!body.6 || body.3.is_some()))
-        else {
-            commands.entity(shadow).despawn();
-            commands.entity(owner).try_remove::<HasShadow>();
-            continue;
-        };
-        let lies_right = body.flip_x;
-        let rise_row = RISE_ROW + usize::from(lies_right || *facing == FacingDirection::Left);
-        let index = if let Some(remains) = remains {
-            let share = remains.restlessness();
-            POSES
-                .iter()
-                .rfind(|(from, _)| share >= *from)
-                .map(|(_, frame)| rise_row * COLUMNS + frame)
-        } else if is_dead {
-            None
-        } else if rising.is_some() {
-            Some(rise_row * COLUMNS + RISEN_RISE.len())
-        } else if let Some(swing) = swing {
-            let row = BLOWS_ROW + swing.blow * 4 + swing.facing.index();
-            Some(row * COLUMNS + swing.frame_in(AHEAD))
-        } else {
-            body.texture_atlas.as_ref().map(|atlas| atlas.index)
-        };
-        let Some(index) = index else {
-            visibility.set_if_neq(Visibility::Hidden);
-            continue;
-        };
-        if let Some(atlas) = &mut sprite.texture_atlas {
-            atlas.index = index;
-        }
-        let feet = place.translation.xy() + Vec2::new(0.0, SOLES + 3.0);
-        transform.translation = feet.round().extend(SHADOW_Z);
-        visibility.set_if_neq(Visibility::Inherited);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -513,14 +294,11 @@ mod tests {
                     kind: Some(kind),
                     ..default()
                 };
-                let shows = (0..40).any(|step| {
-                    Symptoms::of(condition, look, step as f32 * 0.3, 5.0) != Symptoms::default()
-                });
-                let expected = *kind == EnemyKind::Risen && (look.stands > 0.0 || look.rattles);
-                assert_eq!(shows, expected, "{kind}, {}", look.name);
+                let shows = Symptoms::of(condition, look) != Symptoms::default();
+                assert_eq!(shows, *kind == EnemyKind::Risen, "{kind}, {}", look.name);
             }
             assert_eq!(
-                Symptoms::of(Condition::default(), look, 2.0, 5.0),
+                Symptoms::of(Condition::default(), look),
                 Symptoms::default(),
                 "nor is the player"
             );
