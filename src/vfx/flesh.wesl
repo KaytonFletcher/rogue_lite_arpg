@@ -164,7 +164,10 @@ fn soaked(pixel: vec2<f32>, cell: vec2<f32>, brightness: f32) -> i32 {
 @fragment
 fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     let cell = sprite.vertex_scale;
-    let shown = floor(mesh.uv * cell);
+    // A fighter stands on half pixels at times. Where the screen has one pixel for each of his, every one of it
+    // then falls on the line between two of them, and which it takes is chance: a blade lost a column here and
+    // got one there. A hair to one side they all take the same.
+    let shown = floor(mesh.uv * cell + 0.02);
 
     // Which pixel of the picture is seen here. The feet stand still.
     let height = clamp((0.79 * cell.y - shown.y) / (0.42 * cell.y), 0.0, 1.0);
