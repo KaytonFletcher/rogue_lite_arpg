@@ -128,6 +128,9 @@ pub enum ZLayer {
     BehindSprite,
     AboveSprite,
     SpriteForeground,
+    /// The smear of a blow: over everyone and everything that stands on the ground, whoever
+    /// strikes it.
+    Smear,
 }
 
 impl ZLayer {
@@ -145,6 +148,8 @@ impl ZLayer {
             Self::BehindSprite => -0.001,
             Self::AboveSprite => 0.001,
             Self::SpriteForeground => 2.0,
+            // What stands on the ground is sorted within 1.
+            Self::Smear => 1.0,
         }
     }
 }

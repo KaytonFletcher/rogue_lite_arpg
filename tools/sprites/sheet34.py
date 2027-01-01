@@ -3,7 +3,7 @@
 python3 tools/sprites/sheet34.py tools/sprites/pixellab34 assets
 
 mend/ goes over the knight's and the warrior's standing, walking and dodging, blows/ draws their
-attacks. The mages are mage.py's. Their deaths and the Risen are packed as they came. The smears are blows/smears.py's.
+attacks. The mages are mage.py's. The deaths and the Risen are as they came, with our swords in hand. The smears are blows/smears.py's.
 
 pixellab34/ holds the PixelLab strips exactly as its read-only tools returned them: `join --as
 rows` sheets for the bodies (an 18px label header, frames on flat slate). Nothing is recoloured.
@@ -23,12 +23,13 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mend"))
-import hollow  # noqa: E402
 import kneel  # noqa: E402
 import mage  # noqa: E402
+import rearmed  # noqa: E402
 import rise  # noqa: E402
 import worn  # noqa: E402
 
+STRIPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pixellab34")
 HEADER = 18
 SLATE = (31, 37, 44)
 CELL = 96
@@ -105,8 +106,11 @@ def finished(who, frames, naked=False):
     """`frames` with what mend/ and blows/ make of them; `naked` for the bodies without a sword."""
     import build as mend  # it reads the strips through this file
     out = {key: px for key, px in frames.items() if key[0] != "attack"}
+    out |= {key: frame.body if naked else held(frame, kit().fighter(who).sword)
+            for key, frame in rearmed.frames(who).items()}
     if who not in mend.WHO:
-        pass            # standing and walking as they came
+        # Before he stood up he was a warrior, and lay as one.
+        out |= rise.frames(finished("warrior", approved("warrior"), naked), out)
     elif naked:
         out |= {(state, facing, i): frame.body for state in mend.WHO[who].CLIPS
                 for facing in DIRECTIONS for i, frame in enumerate(mend.clip(who, state, facing))}
@@ -121,7 +125,26 @@ def finished(who, frames, naked=False):
         out = {key: worn.worn(px, is_down(*key)) for key, px in out.items()}
         out = {key: worn.hollow(px) if key[1] == "south" and not is_down(*key) and key[0] in FACED
                else px for key, px in out.items()}
-        out = {key: hollow.marked(px, *key[:2], key[0] == "death" or is_down(*key)) for key, px in out.items()}
+    return out
+
+
+def swords(who):
+    """{(state, facing, index): (hand, angle)} for every finished frame, or None where the smear is the sword.
+    The second half of a mirrored pair is missing: it is the first turned round."""
+    import build as mend
+    out = {key: (frame.at, frame.angle) for key, frame in rearmed.frames(who).items()}
+    if who in mend.WHO:
+        out |= {(state, facing, i): (frame.at, frame.angle) for state in mend.WHO[who].CLIPS
+                for facing in DIRECTIONS for i, frame in enumerate(mend.clip(who, state, facing))}
+    for blow in blows(who):
+        hidden = kit().fighter(who).blows[blow].hidden
+        out |= {(blow, facing, i): None if i in hidden else (drawn.at, drawn.angle) for facing in DIRECTIONS
+                for i, drawn in enumerate(kit().frames(who, blow, facing))}
+    if kit().fighter(who).stopped:
+        out |= {("stopped", facing, i): (drawn.at, drawn.angle) for facing in DIRECTIONS
+                for i, drawn in enumerate(kit().stopped(who, facing))}
+    if who == "knight":
+        out |= {("dodge", "east", kneel.FIRST_COLUMN + i): kneel.HOLDS for i in range(3)}
     return out
 
 
@@ -143,15 +166,15 @@ def pack(frames, who):
     return out
 
 
-def approved(who, source):
-    """The strips of `who`, and for the Risen what he takes from the warrior's."""
+def held(frame, sword):
+    from sword import held as with_sword
+    return with_sword(frame.body, sword, frame.at, frame.angle, frame.behind)
+
+
+def approved(who, source=STRIPS):
+    """The strips of `who`, and the knight on his knees."""
     frames = load_bodies(os.path.join(source, who), BODIES[who])
-    if who == "knight":
-        frames |= kneel.frames()
-    if who == "risen":
-        warrior = load_bodies(os.path.join(source, "warrior"), BODIES["warrior"])
-        frames |= rise.frames(warrior, frames)
-    return frames
+    return frames | kneel.frames() if who == "knight" else frames
 
 
 def save(array, path):

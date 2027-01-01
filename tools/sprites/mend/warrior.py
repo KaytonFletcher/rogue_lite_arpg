@@ -22,7 +22,7 @@ BELT_LEATHER = colours("493326")[0]
 # Near leg, far leg.
 HOSE = [colours("383f67 1f2646 141720"), colours("1f2646 141720 141720")]
 BOOT = [colours("7e654f 644b3a 2f1d14"), colours("644b3a 493326 2f1d14")]
-SWORD = Sword(length=20, rows=2, tones=(STEEL[0], STEEL[1], STEEL[2]), line=INK)
+SWORD = Sword(length=20, width=2.0, tones=(STEEL[1], STEEL[2]), line=INK)
 
 # Where the drawn hilt ends and how the sword hangs while he stands or walks.
 HOLD = {"south": ((37, 65), 225), "east": ((49, 63), -27), "north": ((61, 65), -27),

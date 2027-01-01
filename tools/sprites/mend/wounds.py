@@ -38,16 +38,6 @@ def flesh(px):
     return solid & lit & inside
 
 
-def without_steel(px):
-    """The Risen's sword is part of its drawing: take away what is as thin as a blade and pale."""
-    out = px.copy()
-    solid = px[..., 3] > 0
-    trunk = ndimage.binary_opening(solid, np.ones((6, 6), bool))
-    near = ndimage.binary_dilation(trunk, np.ones((3, 3), bool), iterations=2)
-    out[solid & ~near] = 0
-    return out
-
-
 def runs(mask, solid, x, y):
     """Pixels straight down that are still body."""
     length = 0
@@ -112,9 +102,7 @@ def fallen(px, frame):
 
 def frames_of(who):
     """{(state, facing, index): the body without its sword}"""
-    source = os.path.join(HERE, "..", "pixellab34")
-    frames = {k: without_steel(v) for k, v in sheet34.approved(who, source).items()}
-    return sheet34.finished(who, frames, naked=True)
+    return sheet34.finished(who, sheet34.approved(who), naked=True)
 
 
 def table(who):

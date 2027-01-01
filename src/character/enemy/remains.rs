@@ -56,9 +56,8 @@ const TWITCHES: [f32; 2] = [0.2, 0.32];
 /// Seconds of a jerk, and from one to the next as it starts to stir and just before it stops.
 const JERK_SECONDS: f32 = 0.17;
 const JERK_EVERY: (f32, f32) = (0.85, 0.2);
-/// Shares of its time at which what it lost starts to come back, and all of it has.
+/// Share of its time at which what it lost starts to come back. It goes on until it stands.
 const CALLS_FROM: f32 = 0.08;
-const CALLED_BY: f32 = 0.6;
 /// How fast it finds rest while someone kneels there, and loses it again, per second.
 const EASES: f32 = 3.0;
 const SLIPS: f32 = 0.8;
@@ -138,8 +137,14 @@ impl Remains {
     /// How much of what it lost has come back into it, from 0 to 1. Whoever tends it has it let go
     /// of that again.
     pub fn called_back(&self) -> f32 {
-        let share = (self.fraction() - CALLS_FROM) / (CALLED_BY - CALLS_FROM);
+        let share = (self.fraction() - CALLS_FROM) / (1.0 - CALLS_FROM);
         share.clamp(0.0, 1.0) * (1.0 - self.rest)
+    }
+
+    /// How hard it draws blood in, from 0 to 1: gently for long, and ever harder toward the end.
+    /// Not even the last quiet moment stops that.
+    pub fn thirst(&self) -> f32 {
+        self.called_back().powi(2)
     }
 
     /// How far it is on the way from its first stirring to the last, from 0 to 1.
@@ -454,7 +459,7 @@ mod tests {
             remains.tick(step);
         }
         let before = remains.called_back();
-        assert!(before > 0.6, "most of it, {before}");
+        assert!((0.35..0.6).contains(&before), "about half of it, {before}");
         let age = remains.age;
         for _ in 0..30 {
             remains.calm();
@@ -469,6 +474,21 @@ mod tests {
         let after = remains.called_back();
         assert!(after > 0.3, "left alone it goes on, {after}");
         assert!(after < 0.75, "but the breath it had counts, {after}");
+    }
+
+    #[test]
+    fn it_draws_blood_in_harder_until_it_stands() {
+        let (mut last, mut halfway) = (0.0, 0.0);
+        lie(|remains| {
+            let thirst = remains.thirst();
+            assert!(thirst >= last, "never less");
+            last = thirst;
+            if remains.fraction() < 0.5 {
+                halfway = thirst;
+            }
+        });
+        assert!(0.0 < halfway && halfway < 0.3, "gently at first, {halfway}");
+        assert!(last > 0.95, "and with all it has, {last}");
     }
 
     #[test]

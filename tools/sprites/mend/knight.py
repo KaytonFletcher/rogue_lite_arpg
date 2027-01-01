@@ -23,8 +23,8 @@ BOOT = colours("7e654f 644b3a 2f1d14")
 FAR_BOOT = colours("644b3a 493326 270d0a")
 CLOTH = colours("644b3a 493326 2f1d14")
 SLEEVE = colours("aea39a 8f857d 726862")
-SWORD = Sword(length=18, rows=3, tones=tuple(colours("dfe5eb aeb5bd 808790")),
-              line=colours("141720")[0], guard=tuple(colours("808790 555b64")),
+SWORD = Sword(length=18, width=2.2, tones=tuple(colours("dfe5eb aeb5bd")),
+              line=colours("141720")[0], guard=tuple(colours("808790 555b64")), grip=colours("4e2218")[0],
               fist=tuple(colours("b79f8e 8f7367 664b46")), cuff=INK, start=2.6)
 
 # The old sword in each drawing: boxes, and whether to take only steel or everything.

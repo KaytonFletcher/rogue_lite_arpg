@@ -12,8 +12,7 @@
 //! water, ash, petals, smoke, critters (world/map) ─▶ Specks::draw ────────────────┘
 //! DamageDealt, Healed ─▶ numbers.rs    drops ─▶ toss.rs
 //! DamageDealt, Health ─▶ flesh.rs (wounds and recoil on the sprite), star.rs, red_edge.rs
-//! Remains, Rising, Swing of a Risen ─▶ unreturned.rs ─▶ flesh.rs (blood that soaks into him, and
-//! where he is hollow)
+//! Remains, Rising, Swing of a Risen ─▶ unreturned.rs ─▶ flesh.rs (blood that soaks into him)
 //! ```
 //!
 //! Nothing here changes what the rules do. Colors come from the 81 of `tools/art/palette.py`.
@@ -54,7 +53,6 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<numbers::WaitingNumbers>()
         .init_resource::<remains::Threads>()
         .init_resource::<bats::Bites>()
-        .init_resource::<unreturned::ShownLook>()
         .add_systems(Startup, spells::make_glow)
         .add_systems(
             OnEnter(AppState::Playing),
@@ -73,10 +71,8 @@ pub(super) fn plugin(app: &mut App) {
                 (
                     remains::call_back,
                     remains::crawl,
-                    unreturned::draw_in,
-                    rest::lift_off,
-                    rest::grow_reeds,
-                    rest::walk_away,
+                    rest::glow,
+                    rest::shimmer,
                     bats::show_bites,
                     bats::trail_dives,
                     (spells::gather, spells::burn_the_dead).chain(),
@@ -96,10 +92,7 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(Update, specks::follow_camera.in_set(VfxSystems::Select))
         .add_systems(
             Update,
-            (
-                unreturned::go_through_looks.in_set(InGameSystems::PlayerInput),
-                unreturned::hold_the_wind.in_set(VfxSystems::Particles),
-            ),
+            unreturned::hold_the_wind.in_set(VfxSystems::Particles),
         )
         .add_systems(Startup, red_edge::spawn_edge)
         .add_systems(
@@ -112,7 +105,6 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(red_edge::on_player_hurt)
         .add_observer(blows::on_clash)
         .add_observer(remains::on_rising)
-        .add_observer(rest::on_breath)
         .add_observer(rest::on_at_rest)
         .add_observer(numbers::on_damage_dealt)
         .add_observer(numbers::on_healed)

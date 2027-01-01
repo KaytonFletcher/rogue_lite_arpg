@@ -153,9 +153,12 @@ ONWARD = {"south": 1, "east": 1, "north": -1, "west": -1}
 def frame(fighter, facing, pose, shown=True, sink=0, lean=0, long=1.0):
     if pose == STAND:
         return fighter.stand(facing)
-    torso = fighter.torso(facing, pose[0])[0]
-    shoulder, elbow, hand, fore, angle = limbs(fighter, facing, pose, long)
     lean *= ONWARD[facing]
+    torso = np.roll(leaning(fighter.torso(facing, pose[0])[0], lean), sink, 0)
+    *joined, fore, angle = limbs(fighter, facing, pose, long)
+    # His joints go along with him. What he holds is drawn there as it always is: leaning the finished
+    # picture bent the sword.
+    shoulder, elbow, hand = [(x + leant(y, lean), y + sink) for x, y in joined]
     # Facing away and going left his sword arm is the far one.
     is_far = facing in ("north", "west")
     arm = fighter.arm(shoulder, elbow, hand, fore, is_far)
@@ -163,9 +166,8 @@ def frame(fighter, facing, pose, shown=True, sink=0, lean=0, long=1.0):
     out = []
     for blade in (shown, False):
         layer, at = hold(arm, hand, angle, blade)
-        whole = fighter.finish(over(layer, torso) if is_far else over(torso, layer))
-        out.append(np.roll(leaning(whole, lean) if lean else whole, sink, 0))
-    return Drawn(*out, (at[0] + leant(at[1], lean), at[1] + sink), angle)
+        out.append(fighter.finish(over(layer, torso) if is_far else over(torso, layer)))
+    return Drawn(*out, at, angle)
 
 
 @functools.cache

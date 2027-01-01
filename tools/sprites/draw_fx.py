@@ -18,7 +18,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "art"))
+sys.path[:0] = [os.path.join(os.path.dirname(__file__), *part) for part in (("..", "art"), ("mend",), ("",))]
 from palette import ALL, PAL, c, drawing, srgb_to_oklab  # noqa: E402
 
 
@@ -166,13 +166,13 @@ GROUNDED_ICE = [
 
 # --- older pictures brought into the palette ----------------------------------------------------
 
-ITEMS = ["sword", "axe", "fire_staff", "ice_staff", "knight_shield", "magic_shield",
+ITEMS = ["axe", "fire_staff", "ice_staff", "knight_shield", "magic_shield",
          "tome_of_healing"]
 
 
 def in_palette(path):
     """Every pixel in the nearest style colour. Cyan steel turns to the gray steel of the 3/4
-    sheets by its lightness alone, so a dropped sword looks like the one that was swung. Running
+    sheets by its lightness alone. Running
     it again changes nothing."""
     pixels = np.array(Image.open(path).convert("RGBA"))
     solid = pixels[..., 3] > 127
@@ -192,6 +192,13 @@ def in_palette(path):
     return out
 
 
+def sword_item():
+    """The knight's sword, lying there for him to pick up: the one he swings."""
+    import knight
+    from sword import drawn as held_up
+    return held_up(knight.SWORD, (48, 48), 90)[48 - 26:48 + 6, 48 - 16:48 + 16]
+
+
 def save(array, path):
     Image.fromarray(array).save(path, optimize=True)
     print(path, array.shape[1], "x", array.shape[0])
@@ -207,6 +214,7 @@ def main():
         (fireball_sheet(), "projectiles/fireball.png"),
         (ice_bolt_sheet(), "projectiles/ice_bolt.png"),
         (drawing(GROUNDED_ICE, ICE), "vfx/grounded_ice.png"),
+        (sword_item(), "items/sword.png"),
         *[(in_palette(os.path.join(args.assets, f"items/{name}.png")), f"items/{name}.png")
           for name in ITEMS],
     ]:

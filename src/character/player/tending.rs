@@ -194,7 +194,6 @@ fn tend(
     mut fallen: Query<(Entity, &Transform, &Corpse, &mut Remains)>,
     enemies: Query<(Entity, &Transform, &Health), With<Enemy>>,
     known_targets: KnownTargets,
-    mut shake: ResMut<CameraShake>,
 ) {
     for (player, mut tending, transform, mut mana) in &mut players {
         if let Some(stays) = &mut tending.stays {
@@ -212,12 +211,7 @@ fn tend(
         if !tending.breathe(time.delta_secs()) {
             continue;
         }
-        let breaths = remains.breathe();
-        commands.trigger(Breathed {
-            entity: body,
-            breaths,
-        });
-        if breaths < TEND_BREATHS {
+        if remains.breathe() < TEND_BREATHS {
             continue;
         }
         let trunk = body_transform.translation.xy() + corpse.trunk();
@@ -228,7 +222,6 @@ fn tend(
         });
         tending.stays = Some(0.0);
         commands.trigger(GivenRest { entity: body });
-        shake.start(2.0, 0.2);
 
         let here = transform.translation.xy();
         let mut is_fighting = false;
@@ -256,13 +249,6 @@ fn tend(
             }
         }
     }
-}
-
-/// A whole breath given to a body, and how many it has had.
-#[derive(EntityEvent, Clone, Copy, Debug)]
-pub struct Breathed {
-    pub entity: Entity,
-    pub breaths: usize,
 }
 
 fn on_hurt_lose_the_breath(hurt: On<DamageDealt>, mut commands: Commands) {

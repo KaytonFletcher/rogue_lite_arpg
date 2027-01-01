@@ -27,10 +27,6 @@ struct Flesh {
     soak: vec4<f32>,
     // The tones of what has: dark, middle, light and its glint.
     soak_tones: array<vec4<f32>, 4>,
-    // What the dark does with a Risen: rows of his chest that stand open, steps his arms are black from the
-    // hand up, whether his wounds open onto nothing, and how far he has gone out: black at 1, and gone but
-    // for his steel at 2.
-    dark_side: vec4<f32>,
 }
 @group(constants::MATERIAL_BIND_GROUP) @binding(20) var<uniform> flesh: Flesh;
 
@@ -98,46 +94,6 @@ fn blood_at(pixel: vec2<f32>, cell: f32) -> i32 {
         }
     }
     return tone;
-}
-
-const NOTHING: vec3<f32> = vec3(0.0037, 0.003, 0.0044);
-const BONE: vec3<f32> = vec3(0.2747, 0.2346, 0.2051);
-const LIT_BONE: vec3<f32> = vec3(0.6105, 0.5395, 0.4793);
-
-// The sheet of the Risen says in its alpha what a pixel is to the dark (tools/sprites/hollow.py): 1 to 3 in
-// his chest, nothing or bone or lit bone, 4 on an arm, 5 for steel; and how far along it is.
-fn marked(alpha: f32) -> vec2<i32> {
-    let code = i32(round(alpha * 255.0));
-    if code > 254 || code < 196 {
-        return vec2(0);
-    }
-    if code == 196 {
-        return vec2(5, 0);
-    }
-    if code <= 214 {
-        return vec2(4, 214 - code);
-    }
-    return vec2(1 + (254 - code) % 3, (254 - code) / 3);
-}
-
-// Whether a wound that opens onto nothing is at this pixel.
-fn is_torn(pixel: vec2<f32>) -> bool {
-    for (var index = 0; index < 4; index++) {
-        let opens_at = f32(index) * 0.22;
-        let open = clamp((flesh.wounds.x - opens_at) / 0.2, 0.0, 1.0);
-        let cut = flesh.cuts[index];
-        if open <= 0.0 || cut.x <= 0.0 {
-            continue;
-        }
-        let place = scatter(vec2(f32(index) * 7.0 + 1.0, flesh.wounds.y));
-        let away = pixel - cut.xy;
-        let lean = (place.z - 0.5) * 1.6;
-        let along = away.x + away.y * lean * 0.5;
-        if length(vec2(along / (1.2 + 1.7 * open), away.y / (0.7 + 1.3 * open))) <= 1.0 {
-            return true;
-        }
-    }
-    return false;
 }
 
 // The pixel of the picture, clear outside of it. It samples, so never call it inside a branch or
@@ -217,12 +173,7 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
     var color = picture(pixel, cell, mesh.instance_index);
 
     let brightness = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
-    let mark = select(vec2(0), marked(color.a), cell.x > 90.0);
-    if mark.x > 0 {
-        color.a = 1.0;
-    }
-    let is_torn_open = flesh.dark_side.z > 0.0;
-    if !is_torn_open && flesh.wounds.x > 0.0 && color.a > 0.5 && brightness > OUTLINE {
+    if flesh.wounds.x > 0.0 && color.a > 0.5 && brightness > OUTLINE {
         var tone = blood_at(pixel, cell.x);
         if tone > 0 {
             // It takes the shading of what it runs over.
@@ -238,32 +189,6 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
         let tone = soaked(pixel, cell, brightness);
         if tone > 0 {
             color = vec4(flesh.soak_tones[tone - 1].rgb, color.a);
-        }
-    }
-    // The dark lies over the blood. He is hollow, and his arms are not his.
-    let is_open = mark.x >= 1 && mark.x <= 3 && f32(mark.y) < flesh.dark_side.x;
-    if is_open {
-        color = vec4(select(select(NOTHING, BONE, mark.x == 2), LIT_BONE, mark.x == 3), color.a);
-    }
-    if mark.x == 4 && f32(mark.y) < flesh.dark_side.y {
-        color = vec4(NOTHING, color.a);
-    }
-    if is_torn_open && color.a > 0.5 && brightness > OUTLINE && mark.x != 5 && !is_open {
-        if is_torn(pixel) {
-            color = vec4(NOTHING, color.a);
-        } else if is_torn(pixel + vec2(0.0, 1.0)) {
-            color = vec4(LIT_BONE, color.a);
-        }
-    }
-    // He goes out: black, in blocks, and then the blocks go. His helmet and his sword stay.
-    let gone = flesh.dark_side.w;
-    if gone > 0.0 && mark.x != 5 {
-        let block = scatter(floor(pixel / 2.0) + 5.0 + flesh.wounds.y).x;
-        if block < gone {
-            color = vec4(NOTHING, color.a);
-        }
-        if block < gone - 1.0 {
-            color.a = 0.0;
         }
     }
     // The flash of a hit lies over all of it. Multiplied, it would leave blood red or purple, which

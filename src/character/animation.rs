@@ -843,9 +843,7 @@ fn on_swing_removed(
     }
 }
 
-/// Plays each effect on the body's frame. It lies as deep as its fighter, as his sword does: over
-/// whoever stands farther up the map, and under whoever stands in front of him. Only his own body
-/// hides it, when he looks away from us.
+/// Plays each effect on the body's frame, over everyone.
 fn show_swing_effects(
     fighters: Query<(&Swing, &AnimationSheet)>,
     mut effects: Query<(&SwingEffectOf, &mut Sprite, &mut Visibility, &mut Transform)>,
@@ -863,17 +861,11 @@ fn show_swing_effects(
             continue;
         };
         atlas.index = cell;
-        let depth = match swing.facing {
-            FacingDirection::Up => ZLayer::BehindSprite.z(),
-            FacingDirection::Down | FacingDirection::Left | FacingDirection::Right => {
-                ZLayer::AboveSprite.z()
-            }
-        };
         // A thrust goes where it is aimed, round the chest it comes from.
         let turn = swing.turned();
         let chest = Vec2::new(0.0, -8.0);
         let place = swing.sprite_offset() + chest - Vec2::from_angle(turn).rotate(chest);
-        transform.translation = place.round().extend(depth);
+        transform.translation = place.round().extend(ZLayer::Smear.z());
         transform.rotation = Quat::from_rotation_z(turn);
         visibility.set_if_neq(Visibility::Inherited);
     }

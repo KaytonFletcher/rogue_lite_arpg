@@ -20,7 +20,7 @@ pub use self::input::PlayerAim;
 pub use self::input::{PlayerMovement, UseMainhand, UseOffhand, place_player_aim};
 pub use self::interact::{InteractionZone, PlayerInteraction, PlayerInteractionRadius};
 pub use self::progression::{Attribute, GameProgress, PlayerAttributes};
-pub use self::tending::{Breathed, Tending};
+pub use self::tending::Tending;
 use crate::character::Character;
 use crate::prelude::*;
 use crate::tuning::KNIGHT_SPEED;

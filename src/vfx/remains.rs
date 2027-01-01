@@ -1,18 +1,17 @@
-//! The dead coming back: the blood around a body crawls into it, and it stands up out of a burst of
-//! earth.
+//! The dead coming back: the blood around a body crawls into it, ever more and faster, until it
+//! stands up out of a burst of earth.
 
 use bevy::prelude::*;
 use rand::RngExt;
 
-use super::blood::{Filling, Mark};
 use super::dust::dust_colors;
-use super::particles::{Burst, Particles, Throw};
+use super::particles::{Burst, Particles};
 use super::specks::{Shape, Specks};
 use super::stains::{Goes, Stains};
 use crate::interval::Interval;
 use crate::prelude::*;
 
-/// What he stands up out of: earth thrown out along the ground, clods, and what he had soaked up.
+/// What he stands up out of: earth thrown out along the ground, and clods.
 static POP: Burst = Burst {
     count: 22,
     shapes: &[
@@ -40,17 +39,6 @@ static THROWN_UP: Burst = Burst {
     bounce: 0.2,
     ..Burst::NONE
 };
-static SHAKEN_OFF: Burst = Burst {
-    count: 16,
-    shapes: &[Shape::Clod, Shape::Dot],
-    seconds: Interval::new(1.0, 1.1),
-    speed: Interval::new(20.0, 100.0),
-    rise: Interval::new(50.0, 130.0),
-    scatter: 8.0,
-    gravity: 430.0,
-    leaves: Some(Mark::Drop),
-    ..Burst::NONE
-};
 /// Slips off the cloth of a body every time it jerks.
 static STIRRED: Burst = Burst {
     count: 3,
@@ -69,6 +57,16 @@ const FELT_WITHIN: f32 = 180.0;
 
 /// How far around a body its blood comes back from. It starts with the nearest.
 const CALLS_WITHIN: f32 = 84.0;
+/// The ground gives up what it drank before, too. By how hard it is drawn: threads a second, pixels
+/// a second they come, how long they are, and how far off they start.
+const COME_UP: (f32, f32) = (2.0, 46.0);
+const SPEED: (f32, f32) = (30.0, 150.0);
+const LONG: (f32, f32) = (8.0, 24.0);
+const FROM: (f32, f32) = (30.0, 84.0);
+/// How hard one has to draw for threads two pixels thick to be among them.
+const THICK_FROM: f32 = 0.45;
+/// How much of his rising is over when the last of them start. They reach him as he stands.
+const LAST_AT: f32 = 0.7;
 /// Share of its time at which the grass round it begins to die.
 const WITHERS_AT: f32 = 0.05;
 
@@ -80,77 +78,51 @@ struct Thread {
     seed: f32,
     /// Pixels it has come; negative while it waits.
     come: f32,
-    kind: Kind,
+    /// Pixels a second, halfway there, and how many pixels long it is.
+    speed: f32,
+    long: usize,
+    is_thick: bool,
 }
 
-/// Blood crawls in; once a body is at rest, light runs out the same ways.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Blood,
-    Light,
-}
-
-impl Kind {
-    /// Pixels a second.
-    fn speed(self) -> f32 {
-        match self {
-            Self::Blood => 46.0,
-            Self::Light => 92.0,
-        }
-    }
-
-    /// The color of a pixel that many behind its head.
-    fn color(self, back: usize) -> Color {
-        let tones: [u32; 4] = match self {
-            Self::Blood => [0xA6_0011, 0x6C_000D, 0x6C_000D, 0x6C_000D],
-            Self::Light => [0xFF_F4CD, 0xE2_BF7B, 0xBF_924F, 0x9B_6830],
-        };
-        Color::srgb_u32(tones[(back / 2).min(3)])
-    }
-}
+/// Its color by pairs of pixels from its head.
+const TONES: [u32; 2] = [0xA6_0011, 0x6C_000D];
 
 /// Every one there is.
 #[derive(Resource, Default)]
 pub(super) struct Threads(Vec<Thread>);
 
 impl Threads {
-    /// Sends light from `trunk` to where blood lay at `place`.
-    pub fn run_out(&mut self, trunk: Vec2, place: Vec2) {
-        for nth in 0..THREADS {
-            self.0.push(Thread {
-                from: trunk,
-                to: place,
-                seed: place.x * 0.7 + nth as f32,
-                come: -APART * nth as f32,
-                kind: Kind::Light,
-            });
-        }
-    }
-}
-
-impl Threads {
-    /// Blood that soaked into the ground long ago comes up out of it, all round `middle`.
-    fn draw_in(&mut self, middle: Vec2) {
+    /// One on its way from `from` to somewhere under the body at `trunk`, drawn by so much
+    /// `thirst`. It waits for so many pixels first.
+    fn send(&mut self, from: Vec2, trunk: Vec2, thirst: f32, waits: f32) {
         let mut rng = rand::rng();
-        for nth in 0..DRAWN_IN {
-            let turn = (nth as f32 + rng.random_range(0.0..0.8)) / DRAWN_IN as f32;
-            let way = Vec2::from_angle(turn * std::f32::consts::TAU) * Vec2::new(1.0, 0.7);
-            self.0.push(Thread {
-                from: middle + way * rng.random_range(38.0..84.0),
-                to: middle + way * 6.0,
-                seed: rng.random_range(0.0..6.0),
-                come: rng.random_range(-14.0..0.0),
-                kind: Kind::Blood,
-            });
+        let aside = Vec2::new(rng.random_range(-9.0..9.0), rng.random_range(-3.0..3.0));
+        self.0.push(Thread {
+            from,
+            to: trunk + aside,
+            seed: rng.random_range(0.0..6.0),
+            come: -waits,
+            speed: SPEED.0.lerp(SPEED.1, thirst) * rng.random_range(0.8..1.25),
+            long: LONG.0.lerp(LONG.1, thirst) as usize,
+            is_thick: thirst > THICK_FROM && rng.random::<f32>() < thirst * 0.5,
+        });
+    }
+
+    /// What comes up out of the ground all round `trunk` in `delta_secs`.
+    fn come_up(&mut self, trunk: Vec2, thirst: f32, delta_secs: f32) {
+        let mut rng = rand::rng();
+        let count = COME_UP.0.lerp(COME_UP.1, thirst) * delta_secs + rng.random::<f32>();
+        for _ in 0..count as usize {
+            let way = Vec2::from_angle(rng.random_range(0.0..std::f32::consts::TAU));
+            let far = rng.random_range(FROM.0..FROM.0.lerp(FROM.1, thirst) + 8.0);
+            self.send(trunk + way * Vec2::new(1.0, 0.7) * far, trunk, thirst, 0.0);
         }
     }
 }
-const DRAWN_IN: usize = 26;
 
-/// How many come from one mark, and how far apart, and how long they are.
+/// How many come from one mark, and how far apart.
 const THREADS: usize = 2;
 const APART: f32 = 13.0;
-const LONG: usize = 11;
 /// Pixels of it after which every other one is missing.
 const COMES_APART: usize = 5;
 /// It ends that far from the middle of the body, underneath it.
@@ -173,7 +145,13 @@ impl Thread {
     }
 
     fn is_there(&self) -> bool {
-        self.come - LONG as f32 > self.from.distance(self.to)
+        self.come - self.long as f32 > self.from.distance(self.to)
+    }
+
+    /// Goes on, and faster the nearer it is.
+    fn crawl(&mut self, delta_secs: f32) {
+        let near = (self.come / self.from.distance(self.to).max(1.0)).clamp(0.0, 1.0);
+        self.come += self.speed * (0.6 + 0.8 * near) * delta_secs;
     }
 }
 
@@ -184,6 +162,7 @@ pub(super) fn call_back(
     mut particles: ResMut<Particles>,
     ground: Ground,
     bodies: Query<(&Remains, &Corpse, &Transform)>,
+    risers: Query<(&Rising, &Transform)>,
 ) {
     let now = time.elapsed_secs_wrapped();
     let mut rng = rand::rng();
@@ -191,18 +170,13 @@ pub(super) fn call_back(
         let trunk = transform.translation.xy() + corpse.trunk();
         let reach = CALLS_WITHIN * remains.called_back();
         if reach > 0.0 {
+            let thirst = remains.thirst();
             stains.let_go(trunk, reach, Goes::Back, now, |place| {
                 for nth in 0..THREADS {
-                    let aside = Vec2::new(rng.random_range(-9.0..9.0), rng.random_range(-3.0..3.0));
-                    threads.0.push(Thread {
-                        from: place,
-                        to: trunk + aside,
-                        seed: rng.random_range(0.0..6.0),
-                        come: -APART * nth as f32,
-                        kind: Kind::Blood,
-                    });
+                    threads.send(place, trunk, thirst, APART * nth as f32);
                 }
             });
+            threads.come_up(trunk, thirst, time.delta_secs());
         }
         if remains.passes(WITHERS_AT) && ground.at(trunk) == Footing::Grass {
             stains.wither(trunk, now);
@@ -212,21 +186,30 @@ pub(super) fn call_back(
             particles.throw_colored(&STIRRED, colors, trunk, 2.0, Vec2::ZERO);
         }
     }
+    for (rising, transform) in &risers {
+        if !rising.waits() && rising.share() < LAST_AT {
+            let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+            threads.come_up(feet, 1.0, time.delta_secs());
+        }
+    }
 }
 
 pub(super) fn crawl(time: Res<Time>, mut threads: ResMut<Threads>, mut specks: ResMut<Specks>) {
     let delta_secs = time.delta_secs();
     threads.0.retain_mut(|thread| {
-        thread.come += thread.kind.speed() * delta_secs;
+        thread.crawl(delta_secs);
         !thread.is_there()
     });
     for thread in &threads.0 {
-        for back in 0..LONG {
-            if back >= COMES_APART && back % 2 == 0 {
+        for back in 0..thread.long {
+            if back >= COMES_APART.max(thread.long / 2) && back % 2 == 0 {
                 continue;
             }
             if let Some(place) = thread.at(thread.come - back as f32) {
-                specks.draw(place, Vec2::ONE, THREAD_Z, thread.kind.color(back));
+                let is_thick = thread.is_thick && back < thread.long / 3;
+                let size = Vec2::splat(if is_thick { 2.0 } else { 1.0 });
+                let color = Color::srgb_u32(TONES[(back / 2).min(1)]);
+                specks.draw(place, size, THREAD_Z, color);
             }
         }
     }
@@ -239,36 +222,21 @@ pub(super) fn clear_threads(mut threads: ResMut<Threads>) {
 pub(super) fn on_rising(
     added: On<Add<Rising>>,
     mut particles: ResMut<Particles>,
-    mut threads: ResMut<Threads>,
     mut shake: ResMut<CameraShake>,
     ground: Ground,
-    risers: Query<(&Transform, &Rising, &EnemyKind)>,
+    risers: Query<(&Transform, &Rising)>,
     player: Single<&Transform, With<Player>>,
 ) {
-    let Ok((transform, rising, kind)) = risers.get(added.entity) else {
+    let Ok((transform, rising)) = risers.get(added.entity) else {
         return;
     };
     if rising.waits() {
         return;
     }
     let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
-    if *kind == EnemyKind::Leavings {
-        threads.draw_in(feet);
-    }
     let colors = dust_colors(ground.at(feet));
     particles.throw_colored(&POP, colors, feet, 0.0, Vec2::ZERO);
     particles.throw_colored(&THROWN_UP, colors, feet, 2.0, Vec2::ZERO);
-    particles.spill(
-        &SHAKEN_OFF,
-        Filling::Blood,
-        Throw {
-            at: feet,
-            height: 6.0,
-            toward: Vec2::ZERO,
-            amount: 1.0,
-            force: 1.0,
-        },
-    );
     let away = player.translation.xy().distance(transform.translation.xy());
     if away < FELT_WITHIN {
         shake.start(SHAKE, SHAKE_SECONDS);
@@ -286,7 +254,9 @@ mod tests {
             to: Vec2::ZERO,
             seed: 1.0,
             come: 0.0,
-            kind: Kind::Blood,
+            speed: 50.0,
+            long: 11,
+            is_thick: false,
         };
         assert!(thread.at(0.0).expect("starts").distance(thread.from) < 4.0);
         let mut last = thread.from;

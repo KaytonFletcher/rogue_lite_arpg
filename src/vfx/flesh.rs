@@ -11,8 +11,7 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
 use super::blood::{Dripping, Filling, bleeding};
-use super::rest::Moss;
-use super::unreturned::{BLOOD, Condition, ShownLook, Symptoms};
+use super::unreturned::{BLOOD, Condition, Symptoms};
 use crate::prelude::*;
 use crate::tuning::PLAYER_GORE;
 
@@ -46,9 +45,6 @@ struct Look {
     soak: Vec4,
     /// The tones of it: dark, middle, light and its glint.
     soak_tones: [Vec4; 4],
-    /// What the dark does with a Risen: rows of his chest that stand open, steps his arms are
-    /// black, whether his wounds open onto nothing, and how far he has gone out.
-    dark_side: Vec4,
 }
 
 /// Most cuts open at once.
@@ -221,14 +217,12 @@ fn show_wounds(
             Option<&Remains>,
             Option<&Swing>,
             Option<&Rising>,
-            Option<&AtRest>,
             &StatMultipliers,
         ),
         &Sprite,
     )>,
     layouts: Res<Assets<TextureAtlasLayout>>,
     sprites: Res<SpriteAssets>,
-    shown_look: Res<ShownLook>,
 ) {
     let clock = (time.elapsed_secs_wrapped() * SOAK_FPS).floor() / SOAK_FPS;
     for (mut wounds, mut material, own, health, kind, corpse, doing, sprite) in &mut fighters {
@@ -274,7 +268,7 @@ fn show_wounds(
         {
             next.look.cuts = cuts_on(places, atlas.index, wounds.seed);
         }
-        let (remains, swing, rising, at_rest, multipliers) = doing;
+        let (remains, swing, rising, multipliers) = doing;
         let condition = Condition {
             kind,
             corpse,
@@ -282,21 +276,11 @@ fn show_wounds(
             swing,
             rising,
         };
-        let symptoms = Symptoms::of(condition, shown_look.get());
+        let symptoms = Symptoms::of(condition);
         next.look.pull = Vec4::new(0.0, 0.0, 0.0, symptoms.arch);
-        next.look.dark_side = Vec4::new(
-            symptoms.opened,
-            symptoms.arms,
-            f32::from(u8::from(symptoms.is_torn)),
-            (symptoms.gone * STEPS).round() / STEPS,
-        );
         if symptoms.soaked > 0.0 {
             next.look.soak = Vec4::new(symptoms.soaked, 1.0, wounds.seed, clock);
             next.look.soak_tones = BLOOD.map(tone);
-        } else if let Some(at_rest) = at_rest {
-            let moss = Moss::after(at_rest.age);
-            next.look.soak = Vec4::new(moss.height, 1.0, wounds.seed, 0.0);
-            next.look.soak_tones = Moss::TONES.map(tone);
         } else if let Some((height, tones)) = taken_by(kind, corpse, *multipliers) {
             next.look.soak = Vec4::new(height, 1.0, wounds.seed, 0.0);
             next.look.soak_tones = tones.map(tone);

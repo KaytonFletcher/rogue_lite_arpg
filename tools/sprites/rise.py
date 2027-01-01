@@ -42,7 +42,7 @@ def dead(px, face, hand):
 
 
 def frames(warrior, risen):
-    """{("rise", side, index): picture} from the strips of both, as sheet34 reads them."""
+    """{("rise", side, index): picture} from the finished frames of both."""
     (sits, *seat), (lies, *bed) = SITTING, LYING
     lying = dead(warrior["death", "east", lies], *bed)
     sitting = dead(warrior["death", "east", sits], *seat)
@@ -58,9 +58,7 @@ def frames(warrior, risen):
 
 def main():
     import sheet34
-    drawn = {who: sheet34.load_bodies(os.path.join(HERE, "pixellab34", who), sheet34.BODIES[who])
-             for who in ("warrior", "risen")}
-    every = frames(drawn["warrior"], drawn["risen"])
+    every = {key: px for key, px in sheet34.finished("risen", sheet34.approved("risen")).items() if key[0] == "rise"}
     board = Image.new("RGBA", (8 * 96, 2 * 96), (66, 84, 60, 255))
     for (_, side, i), px in every.items():
         board.alpha_composite(Image.fromarray(px), (i * 96, SIDES.index(side) * 96))

@@ -2,18 +2,20 @@
 goes with the arm that held it."""
 import functools
 
+import rearmed
 from kit import Blow, Drawn, Fighter, clear, empty, fill, tube
 from pixels import colours, crumbs, outline
 from source import drawn_frames
-from sword import Sword
+from sword import Sword, held
 
 INK = colours("0c0a0e")[0]
 INKS = colours("0c0a0e 141720 201a21")
 TUNIC, TUNIC_DARK, TUNIC_BLACK = colours("383f67 1f2646 141720")
 SLEEVE = colours("aea39a 8f857d 574b4e")
 FAR_SLEEVE = colours("8f857d 726862 3b3237")
-SWORD = Sword(length=19, rows=2, tones=tuple(colours("dfe5eb aeb5bd 808790")), line=INK,
-              guard=tuple(colours("726862 3b3237")), fist=tuple(colours("795e7f 573d5d 33223e")),
+# The one he had when he lived; worn.py dulls it with the rest of him.
+SWORD = Sword(length=20, width=2.0, tones=tuple(colours("dfe5eb aeb5bd")), line=INK,
+              guard=tuple(colours("726862 3b3237")), grip=colours("2f1d14")[0], fist=tuple(colours("795e7f 573d5d 33223e")),
               cuff=INK, start=2.6)
 
 # What of each drawing is arm and sword, and goes; what they hid, and is painted over; the shoulder.
@@ -60,8 +62,9 @@ def arm(shoulder, elbow, hand, fore, is_far):
 
 
 def stand(facing):
-    px = drawn_frames("risen")["idle", facing, 0]
-    return Drawn(px, px, None, 0)
+    frame = rearmed.risen("idle", facing)[0]
+    px = held(frame.body, SWORD, frame.at, frame.angle, frame.behind)
+    return Drawn(px, frame.body, frame.at, frame.angle)
 
 
 # He hunches, throws himself back, is wrenched forward and back again, and hangs there with an arm that
@@ -79,7 +82,7 @@ CUT = {
               ("lunge", 78, 90), ("lunge", 150, 160), ("lunge", 196, 186), ("low", 204, 196)],
 }
 CUT["west"] = [*CUT["east"][:8], ("lunge", -60, -52), ("low", -52, -44)]
-LEAN = (7, -8, 9, -7, 4, -9, 8, 9, 5, 0)
+LEAN = (7, -8, 9, -7, 4, -9, 8, 9, 3, 0)
 LONG = (1.0, 1.15, 1.35, 1.2, 1.35, 1.3, 1.5, 1.4, 1.2, 1.0)
 
 # The arm goes first: it points, keeps still, and is there. He is dragged after it.
@@ -137,7 +140,7 @@ FIGHTER = Fighter(
                              in_a_row=False, lean=(6, 0, -3, -6, -6, -4, 2, 3, 4, 2),
                              long=(1.0, 1.0, 1.1, 1.1, 1.9, 1.9, 1.0, 1.0, 1.0, 1.0)),
            "drill": Blow("chop", "RISEN_DRILL", 6, (6,), DRILL, reach=58, width=16, in_a_row=False,
-                         lean=(0, 0, 0, 9, -4, -10, 9, 3, 2, 2),
+                         lean=(0, 0, 0, 9, -4, -10, 9, 1, 1, 2),
                          long=(1.0, 1.0, 1.0, 1.2, 1.3, 1.35, 1.5, 1.0, 1.0, 1.0)),
            "furrow": Blow("back", "RISEN_FURROW", 3, (3, 4), FURROW, reach=58, width=24,
                           in_a_row=False, lean=(5, 9, 10, -4, -7, -4, 3),

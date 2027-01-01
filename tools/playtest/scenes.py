@@ -1,6 +1,6 @@
 """Films one scene of a fight at a time in the deployed build, each in its own small meadow.
 
-GFPS=30 python3 tools/playtest/scenes.py SCENE OUT [--look N]
+GFPS=30 python3 tools/playtest/scenes.py SCENE OUT
 
     tend      cuts a warrior down, kneels by him and gives him rest
     rise      cuts a warrior down, steps back, lets him stand up and strike
@@ -11,8 +11,7 @@ GFPS=30 python3 tools/playtest/scenes.py SCENE OUT [--look N]
     risen     fights a Risen, dodging what is too close
     leavings  wakes the heap of bones, fights it, and lays it to rest
 
-`--look` presses L that many times first (what the dead come back with). Frames and marks.json land in
-.playtest/OUT; `swings_cut.py` and `film.py` make clips of them. A few minutes each.
+Frames and marks.json land in .playtest/OUT; `swings_cut.py` and `film.py` make clips of them. A few minutes each.
 """
 
 import argparse
@@ -423,16 +422,12 @@ def main():
     )
     parser.add_argument("scene", choices=ARENAS)
     parser.add_argument("out")
-    parser.add_argument("--look", type=int, default=0)
     args = parser.parse_args()
     enemy, tiles = ARENAS[args.scene]
     arena = [sys.executable, str(REPO / "tools/playtest/arena.py"), f"arena_{args.out}", tiles]
     subprocess.run([*arena, "--enemy", enemy], check=True, stdout=subprocess.DEVNULL)
     game = begin(f"arena_{args.out}", args.out)
     hand = Hand(game)
-    for _ in range(args.look):
-        for i in range(4):
-            hand.step(also=["l"] if i < 2 else [])
     globals()[args.scene](hand)
     hand.marks["end"] = game.n
     finish(game, hand.marks)

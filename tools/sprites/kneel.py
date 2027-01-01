@@ -25,10 +25,13 @@ SLEEVE = colours("cdc2b8 aea39a 8f857d")
 FAR_SLEEVE = colours("aea39a 8f857d 726862")
 SKIN = colours("b79f8e 8f7367 664b46")
 CUFF = colours("80000c")[0]
-GRIP, POMMEL, STRAP = colours("4e2218 808790 4e2218")
+STRAP = colours("4e2218")[0]
 BELT, NECK = 61, 46         # rows of the drawing he stands in
 HIP = 46, 67                # on one knee
 
+
+# Where he holds his sword, and how it stands.
+HOLDS = (60, 57), -90
 
 SHUT = {(51, 43): SKIN[1], (52, 43): SKIN[2], (53, 43): SKIN[2]}
 
@@ -134,23 +137,10 @@ def limb(shoulder, hand, side, tones, half=1.5):
     return lined(px)
 
 
-def planted(at):
-    """His sword standing in the earth, the grip up."""
-    x, y = at
-    px = drawn(knight.SWORD, (x, y), -90)
-    px[77:] = 0
-    for dy, tone in ((-3, POMMEL), (-2, GRIP), (-1, GRIP), (0, GRIP), (1, GRIP)):
-        px[y + dy, x] = (*tone, 255)
-    px = lined(px)
-    px[77:] = 0
-    return px
-
-
-def lying():
-    px = drawn(knight.SWORD, (40, 80), 0)
-    for x in (37, 38, 39, 40, 41):
-        px[80, x] = (*(POMMEL if x == 37 else GRIP), 255)
-    return lined(px)
+def sword(at, angle):
+    """His own, as in every other frame. Standing, its point is on the ground and not in it: cut off at the
+    earth it looked like some other weapon."""
+    return drawn(knight.SWORD, at, angle)
 
 
 def kneeling(pose, down=1.0, breath=0):
@@ -160,18 +150,14 @@ def kneeling(pose, down=1.0, breath=0):
     body = trunk(sink, 4 if down == 1 else 2, 24 if down == 1 else 8)
     cloak = gait.cloak(0, (46, 48 + sink), knight.CLOTH, 17 if down == 1 else 18, 27, INK, INKS, (1.6, 3.2), 0)
     near, far = (50, 49 + sink), (53, 49 + sink)
-    none = gait.clear()
-    back, front, sword = {
-        "hand laid on": (none, limb(near, (57, 70 + breath), 1, SLEEVE), lying()),
-        "both on the sword": (limb(far, (60, 58), 1, FAR_SLEEVE), limb(near, (59, 60), 1, SLEEVE), planted((60, 59))),
-        "one on each": (limb(far, (60, 59), 1, FAR_SLEEVE), limb(near, (55, 71 + breath), 1, SLEEVE), planted((61, 59))),
-        "on his knee": (none, limb(near, (55, 63), 1, SLEEVE), lying()),
+    planted, lying = sword(*HOLDS), sword((40, 80), 0)
+    back, front = {
+        "both on the sword": ([planted, limb(far, (60, 56), 1, FAR_SLEEVE)], [limb(near, (59, 57), 1, SLEEVE)]),
+        "one on each": ([planted, limb(far, (60, 57), 1, FAR_SLEEVE)], [limb(near, (55, 71 + breath), 1, SLEEVE)]),
+        "hand laid on": ([], [limb(near, (57, 70 + breath), 1, SLEEVE), lying]),
+        "on his knee": ([], [limb(near, (55, 63), 1, SLEEVE), lying]),
     }[pose]
-    under = [sword] if pose in ("one on each",) else []
-    on_top = [sword] if pose not in ("one on each",) else []
-    if pose == "both on the sword":
-        return crumbs(gait.together(sword, back, far_leg, near_leg, cloak, body, front), 9)
-    return crumbs(gait.together(*under, back, far_leg, near_leg, cloak, body, front, *on_top), 9)
+    return crumbs(gait.together(*back, far_leg, near_leg, cloak, body, *front), 9)
 
 
 POSES = ("hand laid on", "both on the sword", "one on each", "on his knee")

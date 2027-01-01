@@ -1,5 +1,5 @@
 """The Leavings: game that was shot and left to rot, pulled together again by the blood that soaked into the
-ground there. An elk of bones over nothing, with a fifth leg that was a man's.
+ground there. An elk of bones, with a fifth leg that was a man's.
 
 python3 tools/sprites/leavings.py assets/enemies/leavings.png      writes its sheet
 python3 tools/sprites/leavings.py --look OUT.png                   looks at it, enlarged
@@ -61,10 +61,10 @@ def turn(point, about, pitch=0.0, yaw=0.0):
     return about + v(x, y, z)
 
 
-def stand(feet=None, rise=0.0, pitch=0.0, ribs=0.0, neck=0.0, yaw=0.0, belly=1.0, ahead=0.0, drag=0.0):
+def stand(feet=None, rise=0.0, pitch=0.0, ribs=0.0, neck=0.0, yaw=0.0, ahead=0.0, drag=0.0):
     """Its bones as {name: (from, to, half width there, half width here)}. `feet` is (ahead, up) for front
     right, front left, back right, back left and the man's; `rise` lifts the trunk, `pitch` lowers its front;
-    `ribs` opens them, `neck` lowers the skull and `yaw` turns it; `belly` is how much nothing is in it."""
+    `ribs` opens them, `neck` lowers the skull and `yaw` turns it."""
     feet = feet or [(0, 0)] * 5
     hips = v(-20, 0, 33 + rise)
 
@@ -112,8 +112,7 @@ def stand(feet=None, rise=0.0, pitch=0.0, ribs=0.0, neck=0.0, yaw=0.0, belly=1.0
         bones[f"antler {side} tine tip"] = (head(6, side * 11, 20), head(9, side * 9, 27), 0.8, 0.5)
         bones[f"antler {side} prong"] = (tine, head(5, side * 28, 24), 0.9, 0.5)
         bones[f"antler {side} low"] = (fork, head(6, side * 17, 9), 0.9, 0.5)
-    spots = {"belly": (trunk(-1, 0, 32), (18 * belly, (8.5 + 3 * ribs) * belly, 9 * belly)),
-             "chest": (trunk(9, 0, 31), (8 * belly, 7 * belly, 9 * belly)), "eye": (head(4, 3.4, -1), None), "other eye": (head(4, -3.4, -1), None), "hips": (hips, None)}
+    spots = {"eye": (head(4, 3.4, -1), None), "other eye": (head(4, -3.4, -1), None), "hips": (hips, None)}
     return bones, spots
 
 
@@ -186,26 +185,16 @@ def tube(px, a, b, r, s, tones, line=True):
         px[inside & mask] = (*tones[tone], 255)
 
 
-def drawn(bones, spots, facing, belly=1.0, blood=0.0, pulse=0):
+def drawn(bones, spots, facing, blood=0.0, pulse=0):
     """The picture of it. `blood` is how many of the threads that hold it show, 0 to 1."""
     px = np.zeros((CELL, CELL, 4), np.uint8)
     parts = []
     for name, (a, b, r, s) in bones.items():
         one, other = seen(a, facing), seen(b, facing)
         parts.append(((one[2] + other[2]) / 2, name, one, other, r, s))
-    for spot in ("belly", "chest") if belly > 0.05 else ():
-        middle, (rx, ry, rz) = spots[spot]
-        sx, sy, near = seen(middle, facing)
-        wide = rx if facing in ("east", "west") else ry
-        tall = rz + (ry if facing in ("east", "west") else rx * 0.8) * SLANT * 0.5
-        parts.append((near - 1.0, "belly", (sx, sy), (wide, tall), 0, 0))
     span = [p[0] for p in parts]
     low, high = min(span), max(span)
     for near, name, one, other, r, s in sorted(parts, key=lambda part: part[0]):
-        if name == "belly":
-            mask = ((GRID_X - one[0]) / other[0]) ** 2 + ((GRID_Y - one[1]) / other[1]) ** 2 <= 1
-            px[mask] = (*INK, 255)
-            continue
         share = (near - low) / max(high - low, 1e-6)
         tones = NEAR if share > 0.55 or name.split()[0] in ("skull", "snout", "spine", "antler") and share > 0.15 else MID if share > 0.3 else FAR
         if facing == "south" and name.split()[0] in ("front", "man"):
@@ -297,22 +286,22 @@ def parts(legs, spine, ribs, skull):
 
 
 def gathering():
-    """Out of the heap: the legs stand up alone, the spine drops on them, the ribs close, nothing fills them, and
-    the skull is last."""
-    for legs, spine, ribs, skull, belly, blood in (
-            (0, 0, 0, 0, 0, 0), (0.16, 0.05, 0.05, 0, 0, 0.3), (0.55, 0.2, 0.1, 0.05, 0, 0.5), (0.92, 0.45, 0.2, 0.1, 0, 0.7),
-            (1, 0.85, 0.4, 0.15, 0, 0.8), (1, 1, 0.75, 0.25, 0.3, 1), (1, 1, 1, 0.45, 0.8, 1), (1, 1, 1, 0.8, 1, 1),
-            (1, 1, 1, 1, 1, 1)):
-        bones, spots = stand(ribs=0.6 * (1 - belly), neck=18, belly=max(belly, 0.01))
-        yield (between(bones, parts(legs, spine, ribs, skull)), spots), dict(belly=belly, blood=blood if skull > 0.9 or blood < 1 else 1)
+    """Out of the heap: the legs stand up alone, the spine drops on them, the ribs close, and the skull is
+    last."""
+    for legs, spine, ribs, skull, open_, blood in (
+            (0, 0, 0, 0, 1, 0), (0.16, 0.05, 0.05, 0, 1, 0.3), (0.55, 0.2, 0.1, 0.05, 1, 0.5), (0.92, 0.45, 0.2, 0.1, 1, 0.7),
+            (1, 0.85, 0.4, 0.15, 1, 0.8), (1, 1, 0.75, 0.25, 0.7, 1), (1, 1, 1, 0.45, 0.2, 1), (1, 1, 1, 0.8, 0, 1),
+            (1, 1, 1, 1, 0, 1)):
+        bones, spots = stand(ribs=0.6 * open_, neck=18)
+        yield (between(bones, parts(legs, spine, ribs, skull)), spots), dict(blood=blood if skull > 0.9 or blood < 1 else 1)
 
 
 def falling():
-    """Nothing goes out of it, and then there is nothing to hold it up."""
-    for legs, spine, ribs, skull, belly in ((1, 1, 1, 1, 0.6), (1, 0.9, 0.7, 0.8, 0), (0.8, 0.6, 0.35, 0.5, 0),
+    """The blood goes out of it, and then there is nothing to hold it up."""
+    for legs, spine, ribs, skull, tied in ((1, 1, 1, 1, 0.6), (1, 0.9, 0.7, 0.8, 0), (0.8, 0.6, 0.35, 0.5, 0),
                                             (0.45, 0.3, 0.12, 0.25, 0), (0.15, 0.08, 0, 0.06, 0), (0, 0, 0, 0, 0)):
-        bones, spots = stand(rise=-2 if belly else -5, pitch=6, neck=26, ribs=1 - belly, belly=max(belly, 0.01))
-        yield (between(bones, parts(legs, spine, ribs, skull)), spots), dict(belly=belly, blood=0.4 if belly else 0)
+        bones, spots = stand(rise=-2 if tied else -5, pitch=6, neck=26, ribs=1 - tied)
+        yield (between(bones, parts(legs, spine, ribs, skull)), spots), dict(blood=0.4 if tied else 0)
 
 
 def picture(frame, facing):

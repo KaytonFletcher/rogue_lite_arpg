@@ -118,7 +118,8 @@ THRUST = {
               ("lunge", 100, 90), ("lunge", 100, 90), ("lunge", 100, 90), ("low", 24, 8),
               ("rest", -34, -28)],
 }
-THRUST["west"] = THRUST["east"]
+# Going left his body hides that hand, so it stays farther ahead and the blade can be seen.
+THRUST["west"] = [THRUST["east"][0], ("up", 262, 350), ("up", 258, 350), *THRUST["east"][3:]]
 # On from the chop, when it didn't settle things: he stays down there a moment, and comes back up.
 AGAIN = {
     "south": [("low", 296, 286), ("low", 308, 338), ("low", 310, 342),

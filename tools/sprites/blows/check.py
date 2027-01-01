@@ -9,6 +9,8 @@ python3 tools/sprites/blows/check.py
   cut out whole
 - on the frame that hurts the smear reaches straight ahead as far as the blow does; a swipe's middle
   is there
+- in every frame of every sheet, the falls and the kneel too, a fighter has his one sword: as long, as
+  thick and as bright as `mend/sword.py` has it at that angle, and no other steel beside it
 - the art and src/ agree: number of frames, which one hurts, the order of the blows, and where the
   rows are
 """
@@ -20,9 +22,10 @@ from scipy import ndimage
 import kit
 import rules
 import smears
+import worn
 from kit import AHEAD, DRAFTS, FACINGS, ROSTER, STAND
 from pixels import AROUND
-from sword import clean, tip
+from sword import CELL, clean, pattern, tip
 
 MOST_LAG = 20        # degrees, of which the slopes the sword snaps to take up to 8
 MOST_JUMP = 30       # of the sword from the end of a blow to the start of the next
@@ -149,6 +152,55 @@ def rows_agree():
             yield f"{field} in assets.rs is {rules.layout(field)}, {name}'s sheet has {count} rows"
 
 
+# How much of the blade must show when his body is in front of it; and pixels of steel that may be elsewhere.
+LEAST_SEEN = 0.45
+MOST_STRAY = 7
+
+
+def one_sword(name, notes):
+    """Whether the sword in each finished frame is his, whoever drew the frame."""
+    import sheet34
+    sword = kit.fighter(name).sword
+    drawn = sheet34.approved(name)
+    frames, held = sheet34.finished(name, drawn), sheet34.swords(name)
+    bodies = sheet34.finished(name, drawn, naked=True)
+    shown = set(sword.tones)
+    if name == "risen":         # worn.py dulls it
+        shown = {tuple(int(c) for c in worn.worn(np.full((CELL, CELL, 4), (*tone, 255), np.uint8), True)[0, 0, :3])
+                 for tone in sword.tones}
+    for key, px in frames.items():
+        state, facing, _ = key
+        if state == "rise" or (state == "dodge" and facing == "west" and key not in held):
+            continue            # made of other frames
+        if key not in held:
+            yield f"{name} {key}: nobody says where his sword is"
+            continue
+        steel = np.zeros((CELL, CELL), bool)
+        for tone in shown:
+            steel |= (px[..., :3] == tone).all(-1) & (px[..., 3] > 0)
+        # Helmets and mail are as bright, but never as thin.
+        trunk = ndimage.binary_opening(px[..., 3] > 0, np.ones((6, 6)))
+        beside = ~ndimage.binary_dilation(trunk, np.ones((3, 3)), iterations=2)
+        if held[key]:
+            at, angle = held[key]
+            own = np.zeros((CELL, CELL), bool)
+            for (x, y), tone in pattern(sword, clean(angle)).items():
+                if tone[:3] in sword.tones:
+                    own[y + at[1], x + at[0]] = True
+            seen = (steel & own).sum() / own.sum()
+            notes["seen"].append(seen)
+            if seen < LEAST_SEEN:
+                yield f"{name} {key}: only {seen:.0%} of his sword is there"
+            missing = int((own & ~steel & (bodies[key][..., 3] == 0)).sum())
+            if missing:
+                yield f"{name} {key}: {missing} pixels of his sword are missing, and nothing is in front of them"
+            steel &= ~ndimage.binary_dilation(own, np.ones((3, 3)))
+        stray = int((steel & beside).sum())
+        notes["stray"].append(stray)
+        if stray > MOST_STRAY:
+            yield f"{name} {key}: {stray} pixels of some other sword"
+
+
 def every_row():
     yield from smears.rows()
     for name in DRAFTS:
@@ -158,13 +210,15 @@ def every_row():
 
 
 def main():
-    notes = {key: [] for key in ("room", "bend", "lag", "jump", "aside", "cover")}
+    notes = {key: [] for key in ("room", "bend", "lag", "jump", "aside", "cover", "seen", "stray")}
     broken = []
     for who in map(kit.fighter, ROSTER + DRAFTS):
         for name, blow in who.blows.items():
             broken += posed(who, name, blow, notes)
         broken += in_a_row(who, notes)
         broken += agreeing(who)
+    for name in ROSTER:
+        broken += one_sword(name, notes)
     for name, blow, facing, row in every_row():
         broken += smeared(name, blow, facing, row, notes)
     broken += rows_agree()
@@ -173,6 +227,7 @@ def main():
     print(f"{max(notes['jump']):.0f} degrees at most from blow to blow; swipes within "
           f"{max(notes['aside']):.0f} of straight ahead; smears cover {min(notes['cover']):.0%} of the "
           "reach or more")
+    print(f"one sword in {len(notes['seen'])} frames: {min(notes['seen']):.0%} of it seen or more")
     for line in broken:
         print("BROKEN", line)
     print("all rules hold" if not broken else f"{len(broken)} broken")

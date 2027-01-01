@@ -44,8 +44,8 @@ pub mod prelude {
     #[cfg(feature = "dev")]
     pub use super::player::CombatControls;
     pub use super::player::{
-        Attribute, Breathed, Dodge, GameProgress, InteractionZone, Player, PlayerAim,
-        PlayerAttributes, PlayerInteraction, PlayerInteractionRadius, Tending,
+        Attribute, Dodge, GameProgress, InteractionZone, Player, PlayerAim, PlayerAttributes,
+        PlayerInteraction, PlayerInteractionRadius, Tending,
     };
     #[cfg(feature = "dev_native")]
     pub use super::player::{PlayerMovement, UseMainhand, UseOffhand, place_player_aim};
