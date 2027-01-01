@@ -195,8 +195,9 @@ fn fragment(mesh: VertexOutput) -> @location(0) vec4<f32> {
             color = vec4(select(wet, flesh.dark.rgb, tone < 2), color.a);
         }
     }
-    // The brightest parts, steel and linen, keep their own color, or he can't be read against the ground.
-    if flesh.soak.x > 0.0 && color.a > 0.5 && brightness > OUTLINE && brightness < 0.24 {
+    // The brightest parts, linen and both sides of his blade, keep their own color, or he can't be read against
+    // the ground.
+    if flesh.soak.x > 0.0 && color.a > 0.5 && brightness > OUTLINE && brightness < 0.23 {
         let tone = soaked(pixel, cell, brightness);
         if tone > 0 {
             color = vec4(flesh.soak_tones[tone - 1].rgb, color.a);
