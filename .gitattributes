@@ -12,6 +12,7 @@ tools/art/**/*.png -filter -diff -merge binary
 assets/player/knight_*.png -filter -diff -merge binary
 tools/sprites/**/*.png -filter -diff -merge binary
 assets/enemies/bat.png -filter -diff -merge binary
+assets/enemies/leavings.png -filter -diff -merge binary
 assets/enemies/*_34.png -filter -diff -merge binary
 # Effects and pickups drawn by tools/sprites/draw_fx.py.
 assets/vfx/*.png -filter -diff -merge binary

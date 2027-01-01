@@ -406,8 +406,7 @@ RecipeFile(
                 (Enemy(Warrior), (42, 17)),
                 (Enemy(Warrior), (46, 19)),
                 // Off the road, by the river: what hunters left to rot.
-                (Enemy(Bat), (52, 30)),
-                (Enemy(Bat), (57, 29)),
+                (Enemy(Leavings), (54, 30)),
                 // The camp, and the mage who keeps the brazier lit.
                 (Enemy(Warrior), (63, 15)),
                 (Enemy(Warrior), (69, 19)),

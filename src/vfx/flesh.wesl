@@ -48,6 +48,9 @@ fn scatter(seed: vec2<f32>) -> vec3<f32> {
 fn blood_at(pixel: vec2<f32>, cell: f32) -> i32 {
     // The trunk of a standing body: 96 pixel sheets, the older 64 pixel ones, a bat.
     var trunk = vec4(50.0, 51.0, 7.0, 9.0);
+    if cell > 150.0 {
+        trunk = vec4(80.0, 79.0, 16.0, 7.0);
+    }
     if cell < 90.0 {
         trunk = vec4(32.0, 40.0, 9.0, 9.0);
     }

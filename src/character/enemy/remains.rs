@@ -1,5 +1,6 @@
-//! A fallen warrior doesn't stay down. What he lost comes back to him, his body stirs, more and
-//! more, and then he stands up as a Risen; unless someone gives him rest before that.
+//! A fallen warrior doesn't stay down, nor does a heap of bones. What he lost comes back to him,
+//! his body stirs, more and more, and then he stands up as a Risen; unless someone gives him rest
+//! before that.
 //!
 //! ```text
 //! Defeated ─▶ Remains on the body ─▶ stir_remains ─▶ StandUp ─▶ spawn.rs: a Risen with Rising
@@ -16,7 +17,8 @@ use super::{EnemyKind, Experience};
 use crate::character::perception::Camp;
 use crate::prelude::*;
 use crate::tuning::{
-    FIRE_HURRIES, MOST_RISEN, REMAINS_RISE_SECONDS, RISEN_RISE, RISES_APART, TEND_BREATHS,
+    FIRE_HURRIES, LEAVINGS_RISE, LEAVINGS_WAKES, MOST_RISEN, REMAINS_RISE_SECONDS, RISEN_RISE,
+    RISES_APART, TEND_BREATHS,
 };
 
 impl EnemyKind {
@@ -24,6 +26,7 @@ impl EnemyKind {
     pub(super) fn rises_as(self) -> Option<Self> {
         match self {
             Self::Warrior => Some(Self::Risen),
+            Self::Leavings => Some(Self::Leavings),
             Self::Risen | Self::IceMage | Self::FireMage | Self::Bat => None,
         }
     }
@@ -229,26 +232,54 @@ pub(super) fn lie_at_rest(
 pub(super) struct Raised;
 
 /// Getting to its feet. It does nothing else, but can be hurt.
-#[derive(Component, Clone, Debug, Default)]
+#[derive(Component, Clone, Debug)]
 pub struct Rising {
     age: f32,
+    /// Seconds of each frame of it, before the one it stands on.
+    pace: &'static [f32],
+    /// Whether it lies there until someone comes near.
+    waits: bool,
 }
 
 impl Rising {
-    pub fn age(&self) -> f32 {
-        self.age
+    pub(super) fn new(kind: EnemyKind) -> Self {
+        Self {
+            age: 0.0,
+            pace: match kind {
+                EnemyKind::Leavings => &LEAVINGS_RISE,
+                _ => &RISEN_RISE,
+            },
+            waits: false,
+        }
     }
 
-    /// The frame he is in, and for how long.
-    pub fn frame(&self) -> (usize, f32) {
-        let mut since = self.age;
-        for (frame, seconds) in RISEN_RISE.iter().enumerate() {
-            if since < *seconds {
-                return (frame, since);
-            }
-            since -= seconds;
+    /// One that hasn't begun, and lies there as it will again once it has fallen.
+    pub(super) fn waiting(kind: EnemyKind) -> Self {
+        Self {
+            waits: true,
+            ..Self::new(kind)
         }
-        (RISEN_RISE.len(), since)
+    }
+
+    pub fn waits(&self) -> bool {
+        self.waits
+    }
+
+    /// How much of it is over, from 0 to 1.
+    pub fn share(&self) -> f32 {
+        (self.age / self.pace.iter().sum::<f32>()).min(1.0)
+    }
+
+    /// The frame it is in.
+    pub fn frame(&self) -> usize {
+        let mut left = self.age;
+        self.pace
+            .iter()
+            .take_while(|seconds| {
+                left -= **seconds;
+                left >= 0.0
+            })
+            .count()
     }
 }
 
@@ -310,8 +341,8 @@ pub(super) fn stir_remains(
         if !remains.is_over() {
             continue;
         }
-        let is_crowded =
-            risen >= MOST_RISEN || (*last_rise > 0.0 && now - *last_rise < RISES_APART);
+        let is_crowded = kind.rises_as() == Some(EnemyKind::Risen) && risen >= MOST_RISEN
+            || (*last_rise > 0.0 && now - *last_rise < RISES_APART);
         if is_crowded {
             remains.set_back(WRITHES_ON);
             continue;
@@ -337,20 +368,43 @@ pub(super) fn stir_remains(
 }
 
 /// Lets those go that are on their feet. They come up looking for the player, so that anyone still
-/// near is noticed at once.
+/// near is noticed at once. One that waits begins once he is near, or strikes it.
 pub(super) fn finish_rising(
     time: Res<Time>,
     mut commands: Commands,
     player: Single<&Transform, With<Player>>,
-    mut risers: Query<(Entity, &mut Rising, &Transform, &mut FacingDirection)>,
+    mut risers: Query<(
+        Entity,
+        &EnemyKind,
+        &mut Rising,
+        &Transform,
+        &Health,
+        &mut FacingDirection,
+    )>,
 ) {
-    for (riser, mut rising, transform, mut facing) in &mut risers {
+    for (riser, kind, mut rising, transform, health, mut facing) in &mut risers {
+        let to_player = (player.translation - transform.translation).xy();
+        if rising.waits {
+            let is_hurt = health.fraction().is_some_and(|left| left < 1.0);
+            if is_hurt || to_player.length() < LEAVINGS_WAKES {
+                facing.set_if_neq(if to_player.x < 0.0 {
+                    FacingDirection::Left
+                } else {
+                    FacingDirection::Right
+                });
+                // Anew, for those who watch for one to begin.
+                commands
+                    .entity(riser)
+                    .remove::<Rising>()
+                    .insert(Rising::new(*kind));
+            }
+            continue;
+        }
         rising.age += time.delta_secs();
-        if rising.age < RISEN_RISE.iter().sum::<f32>() {
+        if rising.share() < 1.0 {
             continue;
         }
         commands.entity(riser).try_remove::<Rising>();
-        let to_player = (player.translation - transform.translation).xy();
         if to_player != Vec2::ZERO {
             *facing = FacingDirection::from_nearest_axis(to_player);
         }
@@ -418,9 +472,13 @@ mod tests {
     }
 
     #[test]
-    fn only_warriors_stand_up_again() {
+    fn warriors_and_the_leavings_stand_up_again() {
         for &kind in EnemyKind::ALL {
-            let expected = (kind == EnemyKind::Warrior).then_some(EnemyKind::Risen);
+            let expected = match kind {
+                EnemyKind::Warrior => Some(EnemyKind::Risen),
+                EnemyKind::Leavings => Some(kind),
+                _ => None,
+            };
             assert_eq!(kind.rises_as(), expected, "{kind}");
         }
     }

@@ -44,7 +44,7 @@ TRAIL = [(45, 20), (47.5, 25), (53, 30)]
 ENEMIES = [
     ("One picket on the road out of the village.", [("Enemy(Warrior)", (27, 20))]),
     ("Two who look for wood that still burns.", [("Enemy(Warrior)", (42, 17)), ("Enemy(Warrior)", (46, 19))]),
-    ("Off the road, by the river: what hunters left to rot.", [("Enemy(Bat)", (52, 30)), ("Enemy(Bat)", (57, 29))]),
+    ("Off the road, by the river: what hunters left to rot.", [("Enemy(Leavings)", (54, 30))]),
     ("The camp, and the mage who keeps the brazier lit.",
      [("Enemy(Warrior)", (63, 15)), ("Enemy(Warrior)", (69, 19)), ("Enemy(FireMage)", (67, 13))]),
     ("The battlefield, where two of the bodies are up again and bats feed on the rest.",

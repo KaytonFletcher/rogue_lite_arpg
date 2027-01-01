@@ -12,8 +12,9 @@ use super::perception::KnownTargets;
 use crate::interval::Interval;
 use crate::prelude::*;
 use crate::tuning::{
-    BAT_FALL, DODGE_FRAMES, KNIGHT_FALL, KNIGHT_STRIDE, LPC_FALL, RISEN_FALL, RISEN_RISE,
-    RISEN_STRIDE, THROWN_OPEN_FRAMES, WARRIOR_FALL, WARRIOR_STRIDE,
+    BAT_FALL, DODGE_FRAMES, KNIGHT_FALL, KNIGHT_STRIDE, LEAVINGS_FALL, LEAVINGS_RISE,
+    LEAVINGS_STRIDE, LPC_FALL, RISEN_FALL, RISEN_RISE, RISEN_STRIDE, SCYTHE, THROWN_OPEN_FRAMES,
+    WARRIOR_FALL, WARRIOR_STRIDE,
 };
 
 pub(super) fn plugin(app: &mut App) {
@@ -324,6 +325,8 @@ pub(in crate::character) struct AnimationSheet {
     /// The first of its blows in the picture of smears. Only for a sheet with four rows for every
     /// blow of its weapon.
     smears: Option<usize>,
+    /// How many of its blows have a smear there.
+    smeared: usize,
     /// The first of four rows that show his blow being stopped.
     stopped: Option<usize>,
 }
@@ -350,6 +353,7 @@ impl Default for AnimationSheet {
             drop: 0.0,
             preserve_phase: false,
             smears: None,
+            smeared: usize::MAX,
             stopped: None,
         }
     }
@@ -386,6 +390,7 @@ impl AnimationSheet {
             drop: 12.0,
             preserve_phase: true,
             smears: None,
+            smeared: usize::MAX,
             stopped: None,
         }
     }
@@ -410,6 +415,7 @@ impl AnimationSheet {
             drop: 0.0,
             preserve_phase: false,
             smears: None,
+            smeared: usize::MAX,
             stopped: None,
         }
     }
@@ -468,6 +474,22 @@ impl AnimationSheet {
             Clip::paced(&RISEN_RISE).in_rows([25, 25, 25, 26]);
         sheet.smears = Some(RISEN_SMEARS);
         sheet.stopped = Some(27);
+        sheet
+    }
+
+    /// The Leavings (`tools/sprites/leavings.py`): after its blows it pulls itself together, to the
+    /// right and to the left. Its antlers leave the smear of the knight's scythe, and its charge
+    /// none.
+    pub(super) fn leavings() -> Self {
+        let walk = Clip::new(8, 0.12).with_stride(LEAVINGS_STRIDE);
+        let trunk = Vec2::new(0.0, -26.0);
+        let mut sheet = Self::three_quarter(Clip::new(4, 0.26), walk, &LEAVINGS_FALL, trunk);
+        sheet.cell = 160.0;
+        sheet.clips[CharacterAnimationState::Rising.index()] =
+            Clip::paced(&LEAVINGS_RISE).in_rows([17, 17, 17, 18]);
+        sheet.smears = Some(KNIGHT_SMEARS + SCYTHE);
+        sheet.smeared = 1;
+        sheet.stopped = Some(19);
         sheet
     }
 
@@ -667,6 +689,7 @@ fn play_animations(
             Option<&Dive>,
             Option<&Grounded>,
             Option<&ThrownOpen>,
+            Option<&Rising>,
         ),
         Option<&Corpse>,
         &mut FrameCursor,
@@ -682,7 +705,7 @@ fn play_animations(
         kinematics,
         stat_multipliers,
         swing,
-        (dodge, tending, dive, grounded, thrown_open),
+        (dodge, tending, dive, grounded, thrown_open, rising),
         corpse,
         mut cursor,
         mut sprite,
@@ -712,6 +735,8 @@ fn play_animations(
             && let Some(tending) = tending
         {
             cursor.frame = tending.frame().min(clip.frame_count - 1);
+        } else if let Some(rising) = rising.filter(|_| corpse.is_none()) {
+            cursor.frame = rising.frame().min(clip.frame_count - 1);
         } else if let Some(open) = thrown_open
             && let Some(row) = sheet.stopped
             && corpse.is_none()
@@ -832,7 +857,8 @@ fn show_swing_effects(
         let (Some(first), Some(atlas)) = (sheet.smears, &mut sprite.texture_atlas) else {
             continue;
         };
-        let Some(cell) = smear_cell(first, swing) else {
+        let cell = smear_cell(first, swing).filter(|_| swing.blow < sheet.smeared);
+        let Some(cell) = cell else {
             visibility.set_if_neq(Visibility::Hidden);
             continue;
         };

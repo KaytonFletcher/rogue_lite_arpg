@@ -12,7 +12,6 @@ use bevy::prelude::*;
 
 use super::specks::Specks;
 use crate::prelude::*;
-use crate::tuning::RISEN_RISE;
 
 /// One way for it to look.
 #[derive(Debug)]
@@ -165,8 +164,7 @@ impl Symptoms {
                 gone = ((corpse.age() - GOES_OUT.0) / GOES_OUT.1).clamp(0.0, 1.0) * 2.0;
             }
         } else if let Some(rising) = condition.rising {
-            let all = RISEN_RISE.iter().sum::<f32>();
-            soaked *= (2.0 - rising.age() / all).max(1.0);
+            soaked *= 2.0 - rising.share();
         } else if let Some(swing) = condition.swing
             && swing.wound_up() < 1.0
         {
@@ -270,7 +268,8 @@ pub(super) fn hold_the_wind(
     }
     for (kind, swing, transform) in &swinging {
         let wound_up = swing.wound_up();
-        if *kind == EnemyKind::Risen && wound_up < 1.0 && wound_up >= swing.still_from() {
+        let is_dead = matches!(kind, EnemyKind::Risen | EnemyKind::Leavings);
+        if is_dead && wound_up < 1.0 && wound_up >= swing.still_from() {
             hush.hold(transform.translation.xy());
         }
     }

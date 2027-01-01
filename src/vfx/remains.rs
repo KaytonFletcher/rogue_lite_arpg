@@ -128,6 +128,25 @@ impl Threads {
     }
 }
 
+impl Threads {
+    /// Blood that soaked into the ground long ago comes up out of it, all round `middle`.
+    fn draw_in(&mut self, middle: Vec2) {
+        let mut rng = rand::rng();
+        for nth in 0..DRAWN_IN {
+            let turn = (nth as f32 + rng.random_range(0.0..0.8)) / DRAWN_IN as f32;
+            let way = Vec2::from_angle(turn * std::f32::consts::TAU) * Vec2::new(1.0, 0.7);
+            self.0.push(Thread {
+                from: middle + way * rng.random_range(38.0..84.0),
+                to: middle + way * 6.0,
+                seed: rng.random_range(0.0..6.0),
+                come: rng.random_range(-14.0..0.0),
+                kind: Kind::Blood,
+            });
+        }
+    }
+}
+const DRAWN_IN: usize = 26;
+
 /// How many come from one mark, and how far apart, and how long they are.
 const THREADS: usize = 2;
 const APART: f32 = 13.0;
@@ -220,15 +239,22 @@ pub(super) fn clear_threads(mut threads: ResMut<Threads>) {
 pub(super) fn on_rising(
     added: On<Add<Rising>>,
     mut particles: ResMut<Particles>,
+    mut threads: ResMut<Threads>,
     mut shake: ResMut<CameraShake>,
     ground: Ground,
-    risers: Query<&Transform>,
+    risers: Query<(&Transform, &Rising, &EnemyKind)>,
     player: Single<&Transform, With<Player>>,
 ) {
-    let Ok(transform) = risers.get(added.entity) else {
+    let Ok((transform, rising, kind)) = risers.get(added.entity) else {
         return;
     };
+    if rising.waits() {
+        return;
+    }
     let feet = transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+    if *kind == EnemyKind::Leavings {
+        threads.draw_in(feet);
+    }
     let colors = dust_colors(ground.at(feet));
     particles.throw_colored(&POP, colors, feet, 0.0, Vec2::ZERO);
     particles.throw_colored(&THROWN_UP, colors, feet, 2.0, Vec2::ZERO);

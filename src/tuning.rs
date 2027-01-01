@@ -613,6 +613,86 @@ pub const BREATH_WEAKENS: f32 = 0.2;
 pub const RISES_APART: f32 = 3.0;
 pub const MOST_RISEN: usize = 2;
 
+/// The Leavings: a beast of game that was shot and left to rot. It lies in a heap until someone
+/// comes this near, or strikes it.
+pub const LEAVINGS_WAKES: f32 = 104.0;
+pub const LEAVINGS_HEALTH: f32 = 120.0;
+/// What is left of that every time it pulls itself together again.
+pub const LEAVINGS_COMES_BACK_WITH: f32 = 70.0;
+pub const LEAVINGS_SPEED: f32 = 62.0;
+/// Speed its walk is drawn for.
+pub const LEAVINGS_STRIDE: f32 = 40.0;
+pub const LEAVINGS_FLINCH: f32 = 0.25;
+pub const LEAVINGS_REST: Interval = Interval::new(1.1, 1.8);
+pub const LEAVINGS_HOVER_RANGE: Interval = Interval::new(70.0, 110.0);
+/// Seconds of each frame as it pulls itself together, before the one it stands on: the heap, blood
+/// that drags the bones in, legs, spine, ribs, nothing that fills them, and the skull.
+pub static LEAVINGS_RISE: [f32; 8] = [0.3, 0.28, 0.24, 0.24, 0.26, 0.22, 0.2, 0.34];
+/// And as it falls apart.
+pub static LEAVINGS_FALL: [f32; 5] = [0.1, 0.09, 0.08, 0.08, 0.1];
+
+/// It rakes with its antlers, or it charges: that is for someone farther off.
+pub static LEAVINGS_ANTLERS: [SwingSpec; 2] = [LEAVINGS_RAKE, LEAVINGS_CHARGE];
+pub const LEAVINGS_CHOICES: [f32; 2] = [0.5, 0.5];
+
+/// Its head goes down and far to one side, keeps still, and mows across.
+const LEAVINGS_RAKE: SwingSpec = SwingSpec {
+    frames: &[0.18, 0.16, 0.18, 0.32, 0.06, 0.08, 0.3, 0.34],
+    commit: 0,
+    strike: [(4, 5); 4],
+    move_cancel: 8,
+    chain: 8,
+    reach: 54.0,
+    half_angle: 78.0,
+    engage_distance: 54.0,
+    lunge: Lunge {
+        distance: [14.0; 4],
+        frames: (4, 4),
+        along_aim: false,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(13.0, 18.0),
+    },
+    impact: Impact {
+        knockback: 38.0,
+        stagger: 0.32,
+        ..RISEN_BLOW.impact
+    },
+    ..RISEN_BLOW
+};
+
+/// It rears with its ribs wide open and hangs there. Then it comes, straight on, and whoever steps
+/// aside has it with its antlers in the ground.
+const LEAVINGS_CHARGE: SwingSpec = SwingSpec {
+    frames: &[0.2, 0.2, 0.24, 0.38, 0.09, 0.09, 0.09, 0.09, 0.55, 0.75],
+    commit: 0,
+    strike: [(4, 7); 4],
+    move_cancel: 10,
+    chain: 10,
+    reach: 36.0,
+    half_angle: 42.0,
+    engage_distance: 128.0,
+    lunge: Lunge {
+        distance: [156.0; 4],
+        frames: (4, 7),
+        along_aim: true,
+        held_back_until: None,
+    },
+    damage: Damage::Range {
+        amount: Interval::new(18.0, 24.0),
+    },
+    impact: Impact {
+        knockback: 52.0,
+        stagger: 0.45,
+        ..RISEN_BLOW.impact
+    },
+    in_a_row: false,
+    along_aim: true,
+    aims_until: 2,
+    ..RISEN_BLOW
+};
+
 /// Fraction of a blow's knockback and stagger the Risen feels.
 pub const RISEN_FLINCH: f32 = 0.4;
 /// Seconds a Risen drags its blade before the next swing. Blows don't hurry it.

@@ -27,6 +27,9 @@ pub struct SpriteSheetLayouts {
     /// The same with two rows of him standing up.
     #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 31))]
     pub risen: Handle<TextureAtlasLayout>,
+    /// The beast of bones (`tools/sprites/leavings.py`).
+    #[asset(texture_atlas_layout(tile_size_x = 160, tile_size_y = 160, columns = 10, rows = 23))]
+    pub leavings: Handle<TextureAtlasLayout>,
     /// The same with two more blows of four rows each, and four for his dodge.
     #[asset(texture_atlas_layout(tile_size_x = 96, tile_size_y = 96, columns = 10, rows = 37))]
     pub knight_sword: Handle<TextureAtlasLayout>,
@@ -143,6 +146,8 @@ pub struct SpriteAssets {
     pub warrior_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/risen_34.png")]
     pub risen_sprite_sheet: Handle<Image>,
+    #[asset(path = "enemies/leavings.png")]
+    pub leavings_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/fire_mage_34.png")]
     pub fire_mage_enemy_sprite_sheet: Handle<Image>,
     #[asset(path = "enemies/bat.png")]

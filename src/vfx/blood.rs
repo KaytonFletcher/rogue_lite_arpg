@@ -142,8 +142,14 @@ impl Wound {
     }
 }
 
-/// How much less blood there is in a bat than in a man.
-const BAT_HAS: f32 = 0.35;
+/// How much less blood there is in a bat than in a man, or on bones.
+fn has(kind: Option<&EnemyKind>) -> f32 {
+    match kind {
+        Some(EnemyKind::Bat) => 0.35,
+        Some(EnemyKind::Leavings) => 0.25,
+        _ => 1.0,
+    }
+}
 
 pub(super) fn on_hurt_spray(
     hit: On<DamageDealt>,
@@ -157,11 +163,7 @@ pub(super) fn on_hurt_spray(
     let missing = 1.0 - health.fraction().unwrap_or(1.0);
     let wound = Wound::new(missing, hit.damage / health.max_hp);
     let filling = Filling::of(kind);
-    let has = if filling == Filling::Bat {
-        BAT_HAS
-    } else {
-        1.0
-    };
+    let has = has(kind);
     let throw = |amount: f32, force: f32| Throw {
         at: transform.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET),
         height: CHEST,
@@ -191,11 +193,7 @@ pub(super) fn spill_from_the_fallen(
 ) {
     for (corpse, transform, sprite, kind) in &fallen {
         let filling = Filling::of(kind);
-        let has = if filling == Filling::Bat {
-            BAT_HAS
-        } else {
-            1.0
-        };
+        let has = has(kind);
         let center = transform.translation.xy();
         // It falls away from where it was hit.
         let fall = Vec2::new(if sprite.flip_x { 1.0 } else { -1.0 }, 0.2);

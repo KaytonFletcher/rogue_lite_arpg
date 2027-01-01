@@ -170,15 +170,17 @@ pub(super) fn on_at_rest(
     sprites: Res<SpriteAssets>,
     layouts: Res<SpriteSheetLayouts>,
     ground: Ground,
-    bodies: Query<(&Corpse, &Transform)>,
+    bodies: Query<(&Corpse, &Transform, &EnemyKind)>,
 ) {
-    let Ok((corpse, transform)) = bodies.get(rest.entity) else {
+    let Ok((corpse, transform, kind)) = bodies.get(rest.entity) else {
         return;
     };
     let trunk = transform.translation.xy() + corpse.trunk();
     let footing = ground.at(trunk);
     let stands = trunk + Vec2::new(4.0, 6.0) - Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
-    commands.spawn(shade(&sprites, &layouts, stands));
+    if *kind == EnemyKind::Warrior {
+        commands.spawn(shade(&sprites, &layouts, stands));
+    }
     particles.throw(&SET_FREE, trunk, 0.0, Vec2::ZERO);
     particles.throw(&GOLDEN_RING, trunk, 0.0, Vec2::ZERO);
     particles.throw_colored(&OUTWARD, dust_colors(footing), trunk, 0.0, Vec2::ZERO);

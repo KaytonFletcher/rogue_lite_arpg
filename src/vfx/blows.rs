@@ -54,6 +54,23 @@ const GRAY_LIGHT: &[Color] = &[
     Color::srgb_u32(0xAE_B5BD),
     Color::srgb_u32(0x80_8790),
 ];
+/// Off bones.
+static SPLINTERS: Burst = Burst {
+    count: 8,
+    shapes: &[Shape::Chip, Shape::Chip, Shape::Dot],
+    colors: &[
+        Color::srgb_u32(0xCD_C2B8),
+        Color::srgb_u32(0x8F_857D),
+        Color::srgb_u32(0x57_4B4E),
+    ],
+    seconds: Interval::new(0.45, 0.8),
+    speed: Interval::new(40.0, 170.0),
+    spread: 50.0,
+    rise: Interval::new(40.0, 120.0),
+    gravity: 420.0,
+    bounce: 0.3,
+    ..Burst::NONE
+};
 /// The ground where a chop ends.
 static CHOPPED: Burst = Burst {
     count: 7,
@@ -229,6 +246,7 @@ pub(super) fn on_blow_landed(
 
     let cloth = match kind {
         Some(EnemyKind::Risen | EnemyKind::Warrior) => Some(&BLUE_THREADS),
+        Some(EnemyKind::Leavings) => Some(&SPLINTERS),
         Some(EnemyKind::IceMage | EnemyKind::FireMage | EnemyKind::Bat) => None,
         None => Some(&BROWN_THREADS),
     };

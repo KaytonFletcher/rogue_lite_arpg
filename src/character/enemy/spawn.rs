@@ -4,7 +4,7 @@ use rand::{RngExt, rng};
 use serde::Deserialize;
 
 use super::remains::{Raised, Remains, Rising, StandUp};
-use super::{Enemy, bat, mage, risen, warrior};
+use super::{Enemy, bat, leavings, mage, risen, warrior};
 use crate::character::brain::{Brain, BrainDefinition, CAST_HYSTERESIS, CAST_MAX_RANGE};
 use crate::character::motion::{
     Chase, CrowdSense, Home, HomeArea, MotionCommands, ReturnToHome, Wander,
@@ -13,7 +13,9 @@ use crate::character::perception::{Camp, SightRay, Watching, group_into_camps};
 use crate::character::physical_collider;
 use crate::interval::Interval;
 use crate::prelude::*;
-use crate::tuning::{BREATH_WEAKENS, CAMP_LINK_DISTANCE, ENEMY_SIGHT_RANGE, RISEN_HEALTH};
+use crate::tuning::{
+    BREATH_WEAKENS, CAMP_LINK_DISTANCE, ENEMY_SIGHT_RANGE, LEAVINGS_COMES_BACK_WITH, RISEN_HEALTH,
+};
 
 #[derive(Event, Debug)]
 pub struct SpawnEnemies(pub Vec<EnemySpawn>);
@@ -34,6 +36,8 @@ pub enum EnemyKind {
     FireMage,
     /// Flying enemy: circles its target and breathes fire without a weapon.
     Bat,
+    /// The bones of game left to rot, pulled together again.
+    Leavings,
 }
 
 impl EnemyKind {
@@ -44,6 +48,7 @@ impl EnemyKind {
         Self::IceMage,
         Self::FireMage,
         Self::Bat,
+        Self::Leavings,
     ];
 
     pub fn brain(self) -> &'static BrainDefinition {
@@ -53,6 +58,7 @@ impl EnemyKind {
             Self::IceMage => &mage::ICE_MAGE,
             Self::FireMage => &mage::FIRE_MAGE,
             Self::Bat => &bat::BAT,
+            Self::Leavings => &risen::RISEN,
         }
     }
 }
@@ -65,6 +71,7 @@ impl std::fmt::Display for EnemyKind {
             Self::IceMage => "Ice Mage",
             Self::FireMage => "Fire Mage",
             Self::Bat => "Bat",
+            Self::Leavings => "Leavings",
         };
         formatter.write_str(name)
     }
@@ -91,7 +98,7 @@ pub(super) fn on_spawn_enemies(
     let first_camp = *camps_spawned;
     *camps_spawned += camps.iter().max().map_or(0, |last| last + 1);
     for (&spawn_data, camp) in spawn_enemies.0.iter().zip(camps) {
-        spawn_enemy(
+        let enemy = spawn_enemy(
             &mut commands,
             spawn_data,
             Camp(first_camp + camp),
@@ -101,6 +108,11 @@ pub(super) fn on_spawn_enemies(
             player.entity(),
             &mut map_rng,
         );
+        if spawn_data.kind == EnemyKind::Leavings {
+            commands
+                .entity(enemy)
+                .insert(Rising::waiting(spawn_data.kind));
+        }
     }
 }
 
@@ -128,14 +140,18 @@ pub(super) fn on_stand_up(
         &mut map_rng,
     );
     // Every breath his body had has weakened him.
-    let health = RISEN_HEALTH * (1.0 - BREATH_WEAKENS * stand_up.breaths as f32);
+    let most = match stand_up.kind {
+        EnemyKind::Leavings => LEAVINGS_COMES_BACK_WITH,
+        _ => RISEN_HEALTH,
+    };
+    let health = most * (1.0 - BREATH_WEAKENS * stand_up.breaths as f32);
     commands.entity(riser).insert((
-        Rising::default(),
+        Rising::new(stand_up.kind),
         Raised,
         stand_up.facing,
         Health {
             hp: health,
-            max_hp: RISEN_HEALTH,
+            max_hp: most,
         },
     ));
 }
@@ -165,6 +181,9 @@ fn spawn_enemy(
             mage::spawn_fire_mage(commands, base, sprites, sprite_layouts, shadows, map_rng)
         }
         EnemyKind::Bat => bat::spawn_bat(commands, base, sprites, sprite_layouts, shadows),
+        EnemyKind::Leavings => {
+            leavings::spawn_leavings(commands, base, sprites, sprite_layouts, shadows)
+        }
     }
 }
 
@@ -270,8 +289,8 @@ fn on_enemy_defeated(
         defeated_enemy_query.get_mut(defeated.entity)
     {
         let (player_attributes, mut player) = player_query.into_inner();
-        // One that stood up again was paid for the first time.
-        let is_worth_something = !was_raised;
+        // One that stood up again was paid for the first time, and bones have nothing on them.
+        let is_worth_something = !was_raised && *kind != EnemyKind::Leavings;
 
         // One that would stand up again pays once it is given rest (`remains.rs`).
         let pays_now = is_worth_something && kind.rises_as().is_none();

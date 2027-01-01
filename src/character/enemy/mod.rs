@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 mod bat;
+mod leavings;
 mod mage;
 mod pack;
 mod remains;

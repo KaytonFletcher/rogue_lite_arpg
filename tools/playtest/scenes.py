@@ -9,6 +9,7 @@ GFPS=30 python3 tools/playtest/scenes.py SCENE OUT [--look N]
     bats      fights a bat: slips past one dive, cuts into the next
     mage      cuts the spells of a fire mage in two, then goes for him; ice the same with frost
     risen     fights a Risen, dodging what is too close
+    leavings  wakes the heap of bones, fights it, and lays it to rest
 
 `--look` presses L that many times first (what the dead come back with). Frames and marks.json land in
 .playtest/OUT; `swings_cut.py` and `film.py` make clips of them. A few minutes each.
@@ -34,6 +35,7 @@ ARENAS = {
     "mage": ("FireMage", "(22,12)"),
     "ice": ("IceMage", "(22,12)"),
     "risen": ("Risen", "(20,11)"),
+    "leavings": ("Leavings", "(21,11)"),
 }
 
 
