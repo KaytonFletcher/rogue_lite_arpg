@@ -333,6 +333,9 @@ pub(super) fn on_fire_catch(
 /// Seconds for which one goes on that can't stand up yet.
 const WRITHES_ON: f32 = 1.2;
 
+/// Only those count as a crowd that are this near to it, about a screen and a half.
+const CROWD_WITHIN: f32 = 560.0;
+
 /// Seconds for which the body still lies under the one that stands up. That one can't be drawn in
 /// its first frame, and without this there would be nothing at all.
 const GIVES_WAY: f32 = 0.05;
@@ -343,22 +346,27 @@ pub(super) fn stir_remains(
     time: Res<Time>,
     mut commands: Commands,
     mut last_rise: Local<f32>,
-    standing: Query<(&EnemyKind, &Health)>,
+    standing: Query<(&EnemyKind, &Health, &Transform)>,
     mut bodies: Query<
         (Entity, &mut Remains, &EnemyKind, &Transform, &Sprite, &Camp),
         Without<Lifespan>,
     >,
 ) {
     let now = time.elapsed_secs();
-    let risen = standing
-        .iter()
-        .filter(|(kind, health)| **kind == EnemyKind::Risen && !health.is_dead())
-        .count();
     for (body, mut remains, kind, transform, sprite, &camp) in &mut bodies {
         remains.tick(time.delta_secs());
         if !remains.is_over() {
             continue;
         }
+        let here = transform.translation.xy();
+        let risen = standing
+            .iter()
+            .filter(|(kind, health, place)| {
+                **kind == EnemyKind::Risen
+                    && !health.is_dead()
+                    && place.translation.xy().distance(here) < CROWD_WITHIN
+            })
+            .count();
         let is_crowded = kind.rises_as() == Some(EnemyKind::Risen) && risen >= MOST_RISEN
             || (*last_rise > 0.0 && now - *last_rise < RISES_APART);
         if is_crowded {
@@ -376,7 +384,7 @@ pub(super) fn stir_remains(
             };
             commands.trigger(StandUp {
                 kind,
-                position: transform.translation.xy(),
+                position: here,
                 facing,
                 camp,
                 breaths: remains.breaths,
