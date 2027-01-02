@@ -1,7 +1,7 @@
 //! What shines in a fight, for the dark: blades, spells, the reticle, numbers, and a little
 //! around the knight, whose eyes get used to it. By day none of it shows.
 //!
-//! Like [`Specks`](super::specks::Specks), lights are drawn anew every frame: whoever shines says
+//! Like [`Specks`], lights are drawn anew every frame: whoever shines says
 //! so, and [`show_lights`] hands the lights of the last frame out again.
 
 use bevy::prelude::*;
