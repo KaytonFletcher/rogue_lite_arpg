@@ -11,6 +11,16 @@ deployed. This is how a cloud session sees its own changes.
     python3 tools/playtest/film.py sheet look.png run1 40 42 44 46       # look at frames, enlarged
     python3 tools/playtest/film.py cut clip.mp4 run1:40-300 run1:90-110x5 # a clip, then slow motion
 
+The whole Moor as a careful player plays it, everyone fought, the dead laid to rest, potions drunk, three
+minutes of play (10 min without pictures, 30 and more with them):
+
+    python3 tools/playtest/arena.py H --moor --watched --hour 15.3
+    python3 tools/playtest/hero.py H try --blind --seed 4                # does he live?
+    python3 tools/playtest/hero.py H film --seed 4                       # the same kind of run, filmed
+
+`--watched` has the game write down where everyone is (`src/playtest.rs`), so this bot can play in the dark.
+`--hour` begins at an hour of the day, and `--haste 30` lets a day go by in 20 seconds.
+
 Sword blows from all four sides, at 60 frames a second (10 min), as clips that follow the knight:
 
     GFPS=60 python3 tools/playtest/swings.py now                         # into .playtest/now_*

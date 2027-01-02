@@ -44,12 +44,15 @@ Bevy's own source helps with shaders and rendering:
 | Dust, sparks, the slash of a hit | `src/vfx/dust.rs`, `blows.rs`, `star.rs` |
 | A body that stirs and stands up as a Risen | `src/character/enemy/remains.rs`, `src/vfx/remains.rs`, `tools/sprites/rise.py` |
 | Blood in a Risen, still wind | `src/vfx/unreturned.rs`, `flesh.wesl`; his worn kit and empty face: `tools/sprites/worn.py` |
-| Blood drawn into a body until it stands | `src/vfx/remains.rs`; how hard: `thirst` in `src/character/enemy/remains.rs` |
+| Blood drawn into a body until it starts to stand | `src/vfx/remains.rs`; how hard: `thirst` in `src/character/enemy/remains.rs` |
 | A sword: its length, thickness and tones, at every angle | `tools/sprites/mend/sword.py`; swords put into generated frames: `rearmed.py` |
 | The beast of bones | `src/character/enemy/leavings.rs`, `LEAVINGS_*` in `src/tuning.rs`, `tools/sprites/leavings.py` |
 | A blow that is stopped | `ThrownOpen` in `src/combat/swing.rs`; its frames: `STOPPED` in `tools/sprites/blows/fighters` |
 | Tending: kneeling, breaths, what it pays | `src/character/player/tending.rs`, `src/vfx/rest.rs`, `tools/sprites/kneel.py` |
 | Which blow an enemy picks, and what he goes on into | `src/character/enemy/pack.rs`, numbers in `src/tuning.rs` |
+| Day and night: the light of every hour, how long a day is | `SKY`, `DAY_SECONDS` in `src/world/day.rs` |
+| What shines in the dark: eyes, blades, spells, fires | `src/vfx/lights.rs`, `src/world/map/props/life.rs` |
+| The light of tending | `src/vfx/rest.rs`, `Warmth` in `src/world/map/sky.rs` (Firefly's lights are never brighter than noon) |
 | Bats: hanging, diving, biting | `src/character/enemy/bat.rs`, `src/vfx/bats.rs` |
 | Spells: gathering, broken casts, what they leave | `src/combat/projectile.rs`, `src/vfx/spells.rs` |
 | Dying grass, grooves, prints in the ground | `src/vfx/stains.*` |
@@ -91,11 +94,14 @@ Learned from his reviews. Don't undo these without asking.
   So: no neon, no glitches, nothing outside the palette. Turned down before: colored outlines, veins,
   a body that waves, and on 2027-01-01 kit that rattles and a long shadow. Nor any more void than
   the black where a face should be, which he likes: no open ribs, black arms or torn wounds. "Blood only is
-  best": it crawls back from the first stirring until he stands, and ever more aggressively. Blood and bone are what power is made of in this world.
+  best": it crawls back from the first stirring, hardly at first and harder toward the end, but never crazy, and stops the moment he starts to stand up. Blood and bone are what power is made of in this world.
 - Tending is the kneel: on one knee, head bowed, the same face as ever, hands quiet. Arms held out with open
-  palms looked bad to him. What is seen of it is subtle: a very faint, small glow, and at the end a few
+  palms looked bad to him. What is seen of it is subtle: a very faint, small glow, which is light on the knight and the body, never a
+  picture of a glow, and at the end a few
   shimmering groups of 1 or 2 pixels.
 - Cut for now (2027-01-01): a rising cut off the knees, and Risen hauling comrades up.
+- Day turns to night and back, warm at sunrise and sunset and cool between. Nights are quite dark: away from
+  fires little can be seen.
 - Maps have room to fight, and every thing on them stands where it does for a reason.
 - The Risen writhes, moves too big, with an arm too long, and winds up long. Before he strikes, and
   before a body stands up, all of it stops dead, the wind too: that is the warning.
@@ -112,5 +118,7 @@ Learned from his reviews. Don't undo these without asking.
   shows a walking frame.
 - A chop still hurts as wide an arc as a swipe, though its smear is narrow. The owner knows.
 - The inventory says "Press ESC to unpause", which does nothing on the web (there it is I).
-- How hard the Moor is for a player is unknown: the bot doesn't tend, stop blows or cut spells.
+- How hard the Moor is for a player is unknown: the bot (`tools/playtest/hero.py`) sees every wind-up and is
+  told where everyone is, in the dark too.
+- Potions are drunk from the inventory, which stops the game. There is no key for it.
 - How the web build runs on real phones and laptops is unmeasured.
