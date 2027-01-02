@@ -461,7 +461,7 @@ pub fn shadow(shadows: &Shadows, feet_height: f32) -> impl Scene {
 }
 
 /// A point light with an inverse-square falloff and no bright core, the look every light in
-/// the game shares.
+/// the game shares. No channel of it gets past 1, so more `intensity` than that shifts its color.
 pub fn point_light(color: Color, intensity: f32, radius: f32, falloff: f32) -> impl Scene {
     bsn! {
         PointLight2d {

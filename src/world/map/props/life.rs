@@ -140,7 +140,7 @@ fn glow_sprite(image: Handle<Image>, radius: f32) -> Sprite {
 /// What a fire lights once it is dark: farther than its glow by day, and of a small one less.
 fn fire_light(radius: f32) -> PointLight2d {
     PointLight2d {
-        color: Color::linear_rgb(1.0, 0.56, 0.24),
+        color: Color::linear_rgb(1.0, 0.48, 0.17),
         intensity: fire_strength(radius),
         radius: 62.0 + 1.7 * radius,
         falloff: Falloff::InverseSquare { intensity: 2.2 },

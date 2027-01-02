@@ -295,7 +295,7 @@ pub(super) fn on_action_windup_started(
     };
     let action_use = added.entity;
     commands.spawn_scene(bsn! {
-        @point_light(color, 3.0, 40.0, 3.0)
+        @point_light(color, 1.0, 56.0, 2.0)
         ChildOf(holder)
         ~{ActionGlowLightOf { action_use }}
     });

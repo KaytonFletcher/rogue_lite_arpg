@@ -1,4 +1,3 @@
-use bevy::color::palettes::tailwind::{BLUE_400, YELLOW_300};
 use bevy::ecs::entity_disabling::Disabled;
 use bevy::prelude::*;
 
@@ -176,7 +175,7 @@ pub(super) fn apply_burning(
 fn burn_vfx(status: Entity) -> impl Scene {
     bsn! {
         @clinging_vfx(status, Emitter::new(&FLAMES, 0.035, 0.0))
-        @point_light(Color::from(YELLOW_300), 2.0, 150.0, 10.0)
+        @point_light(Color::linear_rgb(1.0, 0.44, 0.13), 0.9, 90.0, 2.5)
     }
 }
 
@@ -221,7 +220,7 @@ fn grounded_ice_vfx(sprites: &SpriteAssets, status: Entity) -> impl Scene {
     bsn! {
         Sprite { image }
         StatusVfxOf(status)
-        @point_light(Color::from(BLUE_400), 1.4, 80.0, 5.0)
+        @point_light(Color::linear_rgb(0.36, 0.6, 0.66), 0.9, 80.0, 2.5)
         // The picture's foot is 8 px below its center.
         Transform::from_xyz(0.0, {CHARACTER_FEET_POS_OFFSET + 5.0}, {ZLayer::AboveSprite.z()})
     }
