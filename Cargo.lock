@@ -1113,7 +1113,7 @@ dependencies = [
 [[package]]
 name = "bevy_firefly"
 version = "0.20.0"
-source = "git+https://github.com/KaytonFletcher/bevy_firefly?branch=bevy-0.20#ce87bbb57cb859b8704da018a8daba655460b983"
+source = "git+https://github.com/KaytonFletcher/bevy_firefly?branch=perf-phase1-v2#fe0019269724b5cf6e453f1535896f80ad36557a"
 dependencies = [
  "bevy",
  "bitflags 2.13.2",

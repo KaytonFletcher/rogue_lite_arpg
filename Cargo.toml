@@ -14,8 +14,9 @@ bevy = { version = "0.20.1", default-features = false, features = [
 bevy_ecs_tilemap = "0.20.0"
 bevy_asset_loader = { version = "0.28.1", features = ["2d"] }
 bevy_enhanced_input = "0.27.2"
-# Not on crates.io for Bevy 0.20 yet; the fork carries the 0.20 port.
-bevy_firefly = { git = "https://github.com/KaytonFletcher/bevy_firefly", branch = "bevy-0.20" }
+# Not on crates.io for Bevy 0.20 yet. This branch of the fork carries the 0.20 port and makes lights
+# cheap: each is drawn only where it reaches.
+bevy_firefly = { git = "https://github.com/KaytonFletcher/bevy_firefly", branch = "perf-phase1-v2" }
 bevy_tweening = "0.17.0"
 avian2d = "0.8.0"
 rand = "0.10.2"

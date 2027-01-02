@@ -1,7 +1,4 @@
-use std::any::TypeId;
-
 use bevy::camera::ScalingMode;
-use bevy::camera::visibility::{VisibilitySystems, VisibleEntities};
 #[cfg(feature = "dev")]
 use bevy::color::palettes::tailwind::{ROSE_400, SKY_400, SLATE_500};
 use bevy::prelude::*;
@@ -23,13 +20,6 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         PostUpdate,
         follow_player_with_camera.before(TransformSystems::Propagate),
-    );
-
-    app.add_systems(
-        PostUpdate,
-        list_visible_lights
-            .after(VisibilitySystems::CheckVisibility)
-            .before(VisibilitySystems::MarkNewlyHiddenEntitiesInvisible),
     );
 
     app.add_systems(FixedUpdate, ysort_transforms.in_set(MainSystems::InGame));
@@ -198,33 +188,6 @@ fn camera() -> impl Scene {
             z_sorting: false,
         }
     }
-}
-
-/// Lists the lights in view for the renderer again. Firefly adds them to [`VisibleEntities`] in no
-/// set order with Bevy's own culling, which empties that list first; whenever Firefly happened to
-/// run before it, the frame had no lights.
-///
-/// Those that the sky outshines are left out. Firefly goes over the whole screen for every light,
-/// whether it shows or not.
-fn list_visible_lights(
-    clock: Res<DayClock>,
-    lights: Query<(Entity, &ViewVisibility, &PointLight2d)>,
-    mut camera: Single<&mut VisibleEntities, With<FireflyConfig>>,
-) {
-    let sky = clock.light().to_vec3();
-    let listed = camera.get_mut(TypeId::of::<PointLight2d>());
-    listed.clear();
-    listed.extend(
-        lights
-            .iter()
-            .filter(|(_, visibility, light)| {
-                let most = light.color.to_linear().to_vec3() * light.intensity;
-                visibility.get() && most.cmpgt(sky).any()
-            })
-            .map(|(light, ..)| light),
-    );
-    // Bevy compares the list with the last frame's in order.
-    listed.sort_unstable();
 }
 
 /// Target vertical view size in world units. The shown height snaps to the
