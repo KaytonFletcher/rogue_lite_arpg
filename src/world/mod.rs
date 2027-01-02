@@ -1,4 +1,5 @@
 mod chest;
+mod day;
 mod gold;
 mod map;
 mod portal;
@@ -9,6 +10,7 @@ use rand_chacha::ChaCha8Rng;
 
 pub mod prelude {
     pub use super::MapRng;
+    pub use super::day::DayClock;
     pub use super::gold::{DropGold, Purse};
     #[cfg(feature = "dev_tools")]
     pub use super::map::MapRecipe;
@@ -22,7 +24,13 @@ pub mod prelude {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_plugins((chest::plugin, gold::plugin, portal::plugin, map::plugin));
+    app.add_plugins((
+        chest::plugin,
+        day::plugin,
+        gold::plugin,
+        portal::plugin,
+        map::plugin,
+    ));
 
     let seed = std::env::var("MAP_SEED")
         .ok()

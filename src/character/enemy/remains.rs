@@ -56,7 +56,8 @@ const TWITCHES: [f32; 2] = [0.2, 0.32];
 /// Seconds of a jerk, and from one to the next as it starts to stir and just before it stops.
 const JERK_SECONDS: f32 = 0.17;
 const JERK_EVERY: (f32, f32) = (0.85, 0.2);
-/// Share of its time at which what it lost starts to come back. It goes on until it stands.
+/// Share of its time at which what it lost starts to come back. It goes on until it begins to
+/// stand.
 const CALLS_FROM: f32 = 0.08;
 /// How fast it finds rest while someone kneels there, and loses it again, per second.
 const EASES: f32 = 3.0;
@@ -141,10 +142,15 @@ impl Remains {
         share.clamp(0.0, 1.0) * (1.0 - self.rest)
     }
 
-    /// How hard it draws blood in, from 0 to 1: gently for long, and ever harder toward the end.
-    /// Not even the last quiet moment stops that.
+    /// How hard it draws blood in, from 0 to 1: hardly at first, and harder toward the end. Not
+    /// even the last quiet moment stops that.
     pub fn thirst(&self) -> f32 {
-        self.called_back().powi(2)
+        self.called_back().powf(2.4)
+    }
+
+    /// Until it stands up, if no one tends it.
+    pub fn seconds_left(&self) -> f32 {
+        (REMAINS_RISE_SECONDS - self.age).max(0.0)
     }
 
     /// How far it is on the way from its first stirring to the last, from 0 to 1.
@@ -494,7 +500,7 @@ mod tests {
                 halfway = thirst;
             }
         });
-        assert!(0.0 < halfway && halfway < 0.3, "gently at first, {halfway}");
+        assert!(0.0 < halfway && halfway < 0.2, "gently at first, {halfway}");
         assert!(last > 0.95, "and with all it has, {last}");
     }
 

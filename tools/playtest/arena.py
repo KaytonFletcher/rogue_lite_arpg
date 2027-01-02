@@ -5,14 +5,20 @@ python3 tools/playtest/arena.py NAME "(20,11) (14,6)"   a small meadow with a wa
                                                         (the knight stands at 16,11 of 34 by 24)
 python3 tools/playtest/arena.py NAME "(20,11)" --enemy Risen
 
-The map recipes lie in the wasm as text, so the hub's is overwritten with another of the same length.
+`--hour 22` begins at that hour of the day, and `--watched` has the game write down where everyone is,
+for a bot that plays in the dark (`game.py`: `Game.state`).
+
+The map recipes lie in the wasm as text, so the hub's is overwritten with another of the same length, and
+so are the settings of a playtest.
 """
 
 import argparse
 import re
 import shutil
 
-from game import WORK
+from game import REPO, WORK
+
+ASSETS = REPO / "assets/config"
 
 MOOR = (
     'hub:(name:"HubTown",zone:Moor,next:"Moor",size_x_range:(108,108),size_y_range:(46,46),'
@@ -34,6 +40,8 @@ def main():
     parser.add_argument("tiles", nargs="?", default="(20,11)")
     parser.add_argument("--enemy", default="Warrior")
     parser.add_argument("--moor", action="store_true")
+    parser.add_argument("--hour", type=float)
+    parser.add_argument("--watched", action="store_true")
     args = parser.parse_args()
     shutil.rmtree(WORK / args.name, ignore_errors=True)
     shutil.copytree(WORK / "V", WORK / args.name)
@@ -51,7 +59,16 @@ def main():
             "the hub's recipe isn't where it was, or is too short: see "
             "assets/config/map_recipes.ron"
         )
-    wasm.write_bytes(code[:start] + recipe.ljust(end - start) + code[end:])
+    code = code[:start] + recipe.ljust(end - start) + code[end:]
+    settings = (ASSETS / "playtest.ron").read_bytes()
+    wanted = "(watched: %s, hour: %s)" % (
+        str(args.watched).lower(),
+        "None" if args.hour is None else f"Some({args.hour:.2f})",
+    )
+    if code.count(settings) != 1:
+        raise SystemExit("the settings of a playtest aren't in this build as they are in assets/config")
+    code = code.replace(settings, wanted.encode().ljust(len(settings)))
+    wasm.write_bytes(code)
     print(WORK / args.name)
 
 

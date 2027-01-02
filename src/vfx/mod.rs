@@ -15,6 +15,8 @@
 //! Remains, Rising, Swing of a Risen ─▶ unreturned.rs ─▶ flesh.rs (blood that soaks into him)
 //! ```
 //!
+//! What shines in the dark goes through lights.rs the same way.
+//!
 //! Nothing here changes what the rules do. Colors come from the 81 of `tools/art/palette.py`.
 
 mod bats;
@@ -22,6 +24,7 @@ mod blood;
 mod blows;
 mod dust;
 mod flesh;
+mod lights;
 mod numbers;
 mod particles;
 mod red_edge;
@@ -50,6 +53,7 @@ pub(super) fn plugin(app: &mut App) {
     app.add_plugins((flesh::plugin, stains::plugin))
         .init_resource::<Specks>()
         .init_resource::<Particles>()
+        .init_resource::<lights::Lights>()
         .init_resource::<numbers::WaitingNumbers>()
         .init_resource::<remains::Threads>()
         .init_resource::<bats::Bites>()
@@ -85,6 +89,7 @@ pub(super) fn plugin(app: &mut App) {
                 particles::move_particles,
                 stains::leave_stains,
                 specks::show_specks,
+                (lights::shine_in_fights, lights::show_lights).chain(),
             )
                 .chain()
                 .in_set(VfxSystems::Particles),

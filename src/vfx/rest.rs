@@ -1,11 +1,13 @@
-//! Tending, seen, and barely: a faint glow under his hands while he kneels, and once the body is at
-//! rest, a few motes that shimmer over it and go out. The blood sinks into the ground, and the
-//! grass around comes back.
+//! Tending, seen, and barely: a faint, warm light under his hands while he kneels, and once the
+//! body is at rest, a few motes that shimmer over it and go out. The blood sinks into the ground,
+//! and the grass around comes back.
 //!
 //! Gold is for this and nothing else in a fight.
 
+use bevy::ecs::entity::EntityHashMap;
 use bevy::prelude::*;
 
+use super::lights::Lights;
 use super::specks::Specks;
 use super::stains::{Goes, Stains};
 use crate::prelude::*;
@@ -17,44 +19,59 @@ const DRINKS_WITHIN: f32 = 62.0;
 const PALE: Color = Color::srgb_u32(0xFF_F4CD);
 const GOLD: Color = Color::srgb_u32(0xE2_BF7B);
 
-/// Half the width of the glow, from the first breath to the last, and how much is seen of each
-/// of its layers.
-const WIDE: (f32, f32) = (4.0, 8.0);
-const SEEN: (f32, f32) = (0.05, 0.11);
-/// Its rows from the middle outward, as shares of its width.
-const ROWS: [f32; 4] = [1.0, 0.92, 0.75, 0.45];
+/// How far the glow reaches, and how much more of its own color what lies in its middle shows, in
+/// red, green and blue. It is light, so it falls on the knight, the body and the grass alike.
+const REACH: f32 = 50.0;
+const WARMS: Vec3 = Vec3::new(0.5, 0.27, 0.05);
+/// The same as light of its own, for the dark.
+const EMBER: Vec3 = Vec3::new(0.24, 0.15, 0.06);
+/// How much of it there is from the first moment, and how fast it comes and goes, per second.
+const FIRST: f32 = 0.35;
+const COMES: f32 = 1.4;
+const GOES: f32 = 0.8;
 
-/// A faint glow under the hands of whoever kneels. It grows a little with every breath.
+/// A faint, warm light under the hands of whoever kneels. It grows with every breath, swells and
+/// sinks with each, and goes out slowly once the body is at rest or he lets go of it.
 pub(super) fn glow(
-    map: Res<TileToWorld>,
-    mut specks: ResMut<Specks>,
+    time: Res<Time>,
+    clock: Res<DayClock>,
+    mut lights: ResMut<Lights>,
+    mut warmth: Local<EntityHashMap<f32>>,
     tending: Query<&Tending>,
     bodies: Query<(&Corpse, &Transform, Option<&Remains>)>,
 ) {
-    let map_height = map.world_size().y;
     for tending in &tending {
-        let Ok((corpse, transform, remains)) = bodies.get(tending.body) else {
-            continue;
-        };
-        if tending.is_done() {
-            continue;
-        }
-        let breaths = remains.map_or(0, Remains::breaths) as f32;
-        let share = ((breaths + tending.breath()) / TEND_BREATHS as f32).min(1.0);
-        let trunk = transform.translation.xy() + corpse.trunk();
-        let middle = (trunk + Vec2::new(0.0, 3.0)).round();
-        let depth = ZLayer::OnGround.z() - YSort::sort_depth(trunk.y - 6.0, map_height);
-        // Three over each other, brightest in the middle.
-        for (part, rows, color) in [(1.0, 3, GOLD), (0.7, 2, GOLD), (0.4, 1, PALE)] {
-            let wide = WIDE.0.lerp(WIDE.1, share) * part;
-            let color = color.with_alpha(SEEN.0.lerp(SEEN.1, share));
-            for row in -rows..=rows {
-                let half = (wide * ROWS[i32::abs(row) as usize]).round().max(1.0);
-                let corner = middle + Vec2::new(-half, row as f32);
-                specks.draw(corner, Vec2::new(2.0 * half, 1.0), depth, color);
-            }
+        if !tending.is_done() {
+            warmth.entry(tending.body).or_insert(0.0);
         }
     }
+    let sky = clock.light().to_vec3();
+    warmth.retain(|&body, warm| {
+        let Ok((corpse, transform, remains)) = bodies.get(body) else {
+            return false;
+        };
+        let kneeling = tending
+            .iter()
+            .find(|tending| tending.body == body && !tending.is_done());
+        let delta_secs = time.delta_secs();
+        let mut swell = 1.0;
+        if let Some(tending) = kneeling {
+            let breaths = remains.map_or(0, Remains::breaths) as f32 + tending.breath();
+            let share = (breaths / TEND_BREATHS as f32).min(1.0);
+            *warm = (*warm + COMES * delta_secs).min(FIRST.lerp(1.0, share));
+            swell = 0.9 + 0.1 * (tending.breath() * std::f32::consts::TAU).sin();
+        } else {
+            *warm -= GOES * delta_secs;
+        }
+        if *warm <= 0.0 {
+            return false;
+        }
+        let trunk = transform.translation.xy() + corpse.trunk();
+        let light = sky + (sky * WARMS + EMBER) * (*warm * swell);
+        let color = LinearRgba::rgb(light.x, light.y, light.z);
+        lights.shine(trunk + Vec2::new(0.0, 5.0), color, REACH);
+        true
+    });
 }
 
 pub(super) fn on_at_rest(

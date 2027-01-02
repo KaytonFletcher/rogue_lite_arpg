@@ -1,5 +1,6 @@
 use bevy::image::ImageSampler;
 use bevy::prelude::*;
+use bevy_firefly::prelude::{Falloff, LightCore, PointLight2d};
 
 use super::PropMotion;
 use crate::prelude::*;
@@ -73,13 +74,33 @@ fn sway_plants(
     }
 }
 
-/// The warm pool of light around a fire. A sprite rather than a light, because it has to show by
-/// day, when the lightmap is already white.
+/// The warm pool of light around a fire, for the day, when a light would not show. What it lights
+/// in the dark is [`fire_light`].
 #[derive(Component)]
 pub(super) struct Glow {
-    pub(super) phase: f32,
+    phase: f32,
     /// Opacity at its center.
-    pub(super) strength: f32,
+    strength: f32,
+    /// Strength of its light in the dark.
+    lights: f32,
+}
+
+/// A fire's pool of light, and the light itself. `strength` is how much of the pool shows by day.
+pub(super) fn firelight(
+    image: Handle<Image>,
+    radius: f32,
+    strength: f32,
+    phase: f32,
+) -> impl Bundle {
+    (
+        Glow {
+            phase,
+            strength,
+            lights: fire_strength(radius),
+        },
+        glow_sprite(image, radius),
+        fire_light(radius),
+    )
 }
 
 pub(super) const FIRELIGHT: f32 = 0.11;
@@ -107,7 +128,7 @@ pub(super) fn glow_image() -> Image {
     image
 }
 
-pub(super) fn glow_sprite(image: Handle<Image>, radius: f32) -> Sprite {
+fn glow_sprite(image: Handle<Image>, radius: f32) -> Sprite {
     Sprite {
         image,
         custom_size: Some(Vec2::splat(radius * 2.0)),
@@ -116,14 +137,35 @@ pub(super) fn glow_sprite(image: Handle<Image>, radius: f32) -> Sprite {
     }
 }
 
-fn flicker_glows(time: Res<Time>, mut glows: Query<(&Glow, &mut Sprite, &ViewVisibility)>) {
+/// What a fire lights once it is dark: farther than its glow by day, and of a small one less.
+fn fire_light(radius: f32) -> PointLight2d {
+    PointLight2d {
+        color: Color::linear_rgb(1.0, 0.56, 0.24),
+        intensity: fire_strength(radius),
+        radius: 62.0 + 1.7 * radius,
+        falloff: Falloff::InverseSquare { intensity: 2.2 },
+        core: LightCore::NONE,
+        cast_shadows: false,
+        ..default()
+    }
+}
+
+fn fire_strength(radius: f32) -> f32 {
+    (0.3 + radius * 0.011).min(1.05)
+}
+
+fn flicker_glows(
+    time: Res<Time>,
+    mut glows: Query<(&Glow, &mut Sprite, &mut PointLight2d, &ViewVisibility)>,
+) {
     let seconds = time.elapsed_secs();
-    for (glow, mut sprite, in_view) in &mut glows {
+    for (glow, mut sprite, mut light, in_view) in &mut glows {
         if !in_view.get() {
             continue;
         }
         let waver = 0.10 * (seconds * 9.0 + glow.phase).sin() + 0.06 * (seconds * 23.0).sin();
         sprite.color.set_alpha(glow.strength * (1.0 + waver));
+        light.intensity = glow.lights * (1.0 + waver * 0.6);
     }
 }
 

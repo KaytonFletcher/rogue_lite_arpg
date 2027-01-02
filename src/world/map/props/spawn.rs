@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 
 use super::critters::Critter;
-use super::life::{FIRELIGHT, Frames, Glow, Moving, Occluder, Sway, glow_image, glow_sprite};
+use super::life::{FIRELIGHT, Frames, Moving, Occluder, Sway, firelight, glow_image};
 use super::plume::{Plume, PlumeKind};
 use super::{PropArt, PropCatalog, PropLayer, PropPlacement, PropShadow, PropSpec, Solid};
 use crate::prelude::*;
@@ -262,11 +262,7 @@ impl PropStage<'_, '_, '_> {
         if let Some(light) = spec.light {
             let position = from_center(light.height);
             self.commands.spawn((
-                Glow {
-                    phase,
-                    strength: FIRELIGHT,
-                },
-                glow_sprite(self.glow.clone(), light.radius),
+                firelight(self.glow.clone(), light.radius, FIRELIGHT, phase),
                 Transform::from_translation(position.extend(GLOW_Z - z)),
                 ChildOf(prop),
             ));
@@ -279,11 +275,7 @@ impl PropStage<'_, '_, '_> {
         if let Some((spread, height)) = kindling {
             self.commands.spawn((
                 Plume::new(PlumeKind::Kindling, foot, height, spread, z + MOTE_Z),
-                Glow {
-                    phase,
-                    strength: KINDLING_LIGHT,
-                },
-                glow_sprite(self.glow.clone(), KINDLING_REACH),
+                firelight(self.glow.clone(), KINDLING_REACH, KINDLING_LIGHT, phase),
                 Transform::from_translation((foot + Vec2::Y * height).extend(GLOW_Z)),
                 ChildOf(self.map),
                 DespawnOnExit::<AppState>(AppState::Playing),

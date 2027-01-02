@@ -325,7 +325,7 @@ impl Element {
         }
     }
 
-    fn glow(self) -> Color {
+    pub(super) fn glow(self) -> Color {
         match self {
             Self::Fire => Color::srgb_u32(0xE3_7845),
             Self::Frost => Color::srgb_u32(0x8F_B5AC),

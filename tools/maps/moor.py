@@ -88,10 +88,12 @@ SCENES = [
     ((15.6, 15), [("garden", 0, 0), ("wattle_low", 2, 14), ("herb_stake", 40, -4), ("herb_stake", -38, -2)]),
     ((3.5, 29.4), [("hut", 0, 0), ("baskets_full", 78, 4), ("pots", 74, -16), ("bench", -64, 12), ("hide_frame", 128, 4)]),
     ((11.2, 33.4), [("canoe", 0, 60), ("net", -36, 10), ("fish_rack", 30, 4), ("mooring", 84, 30)]),
-    ((16.9, 18.2), [("signpost", 0, 0), ("flowers_yellow", 14, 6), ("grass_green", -14, 4)]),
+    ((16.9, 18.2), [("signpost", 0, 0), ("lantern", 12, 5), ("flowers_yellow", 24, 8), ("grass_green", -14, 4)]),
     ((19.5, 16.4), [("crop", 0, 0), ("crop", 84, 0), ("crop", 0, 46), ("crop_thin", 84, 46)]),
     ((20.5, 26.5), [("crop_thin", 0, 0), ("crop_sparse", 84, 2), ("crop_sparse", 0, 48)]),
     ((21.5, 15.2), [("spring", 0, 0), ("flowers_blue", 34, 8), ("flowers_white", -34, 4)]),
+    # The picket's fire, by the road he watches.
+    ((26, 14.9), [("cook_fire", 0, 0), ("log", 62, 12), ("faggot", -46, 8)]),
     # Where the Kingdom has cut, and then burnt.
     ((34.4, 16.8), [("cart_broken", 0, 0), ("crate_broken", 40, 8), ("sack", -36, 8)]),
     # Game shot and left: a skull big as a shield, ribs, and the crows that are at it.
@@ -113,8 +115,11 @@ SCENES = [
     ((88, 20), [("fallen", 0, 0), ("helm", -28, 10), ("arrows", 34, 2), ("fallen", 50, 22)]),
     ((86, 28.2), [("fallen", 0, 0), ("arrows", -36, 4), ("scraps", 26, 12), ("bones", -66, 12), ("crow", 52, 2)]),
     # The gate.
-    ((93, 7.5), [("crates", 0, 0), ("barrel", -36, 2), ("banner", 42, 4)]),
-    ((106.2, 11.4), [("barricade", 0, 0), ("barrel", 2, 24), ("arrows", -34, 10)]),
+    ((93, 7.5), [("crates", 0, 0), ("barrel", -36, 2), ("banner", 42, 4), ("brazier", 84, 10)]),
+    ((106.2, 11.4), [("barricade", 0, 0), ("barrel", 2, 24), ("arrows", -34, 10), ("brazier", 4, -34)]),
+    # Someone came back for the dead, and left a light with them.
+    ((79, 24), [("lantern", -14, -8)]),
+    ((88, 20), [("lantern", 22, 30)]),
     ((91.8, 12.4), [("barricade", 0, 0), ("gravel_heap", 28, 14)]),
 ]
 # The palisade runs along the wood from the camp to the far corner, and is broken where the way out is.

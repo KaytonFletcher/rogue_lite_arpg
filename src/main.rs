@@ -18,6 +18,7 @@ mod interval;
 mod items;
 mod lifespan;
 mod menu;
+mod playtest;
 mod source;
 mod tuning;
 mod ui;
@@ -58,6 +59,9 @@ fn main() {
 }
 
 fn plugin(app: &mut App) {
+    // First, because others ask it how to begin.
+    app.add_plugins(playtest::plugin);
+
     // Core systems
     app.add_plugins((
         animation::plugin,

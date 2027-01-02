@@ -47,6 +47,11 @@ impl FloatingNumber {
         (hop * 6.0 - 6.0 + overshoot + (self.age - 0.12).max(0.0) * 6.0).round()
     }
 
+    /// The middle of it, where it is now.
+    pub(super) fn middle(&self) -> Vec2 {
+        self.rest + Vec2::new(0.0, self.rise())
+    }
+
     /// In a few flat steps, like everything else.
     fn opacity(&self) -> f32 {
         (((SHOWN - self.age) / FADES).clamp(0.0, 1.0) * 3.0).ceil() / 3.0

@@ -1,0 +1,6 @@
+// What a playtest wants of the game. Here, in the game as it is played, nothing. `tools/playtest/arena.py`
+// overwrites this text in a copy of the web build, which has it built in.
+(
+    watched: false,
+    hour: None,
+)
