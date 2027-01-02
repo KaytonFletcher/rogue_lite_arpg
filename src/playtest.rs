@@ -44,14 +44,17 @@ fn numbers<const COUNT: usize>(numbers: [f32; COUNT]) -> String {
 fn write_down(
     clock: Res<DayClock>,
     map: Res<TileToWorld>,
-    player: Single<(
-        Entity,
-        &Transform,
-        &Health,
-        Has<Dodge>,
-        Has<Tending>,
-        Has<Swing>,
-    )>,
+    player: Single<
+        (
+            Entity,
+            &Transform,
+            &Health,
+            Has<Dodge>,
+            Has<Tending>,
+            Has<Swing>,
+        ),
+        With<Player>,
+    >,
     potions: Query<&ItemOf, With<Consumable>>,
     enemies: Query<(
         &EnemyKind,
