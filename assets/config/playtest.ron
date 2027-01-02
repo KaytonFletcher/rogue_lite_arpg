@@ -3,4 +3,5 @@
 (
     watched: false,
     hour: None,
+    haste: 1,
 )

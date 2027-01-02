@@ -5,7 +5,7 @@ python3 tools/playtest/arena.py NAME "(20,11) (14,6)"   a small meadow with a wa
                                                         (the knight stands at 16,11 of 34 by 24)
 python3 tools/playtest/arena.py NAME "(20,11)" --enemy Risen
 
-`--hour 22` begins at that hour of the day, and `--watched` has the game write down where everyone is,
+`--hour 22` begins at that hour of the day, `--haste 40` makes the days go by that much faster, and `--watched` has the game write down where everyone is,
 for a bot that plays in the dark (`game.py`: `Game.state`).
 
 The map recipes lie in the wasm as text, so the hub's is overwritten with another of the same length, and
@@ -41,6 +41,7 @@ def main():
     parser.add_argument("--enemy", default="Warrior")
     parser.add_argument("--moor", action="store_true")
     parser.add_argument("--hour", type=float)
+    parser.add_argument("--haste", type=float, default=1)
     parser.add_argument("--watched", action="store_true")
     args = parser.parse_args()
     shutil.rmtree(WORK / args.name, ignore_errors=True)
@@ -61,9 +62,10 @@ def main():
         )
     code = code[:start] + recipe.ljust(end - start) + code[end:]
     settings = (ASSETS / "playtest.ron").read_bytes()
-    wanted = "(watched: %s, hour: %s)" % (
+    wanted = "(watched: %s, hour: %s, haste: %g)" % (
         str(args.watched).lower(),
         "None" if args.hour is None else f"Some({args.hour:.2f})",
+        args.haste,
     )
     if code.count(settings) != 1:
         raise SystemExit("the settings of a playtest aren't in this build as they are in assets/config")

@@ -85,8 +85,8 @@ impl DayClock {
     }
 }
 
-fn pass_time(time: Res<Time>, mut clock: ResMut<DayClock>) {
-    clock.pass(time.delta_secs());
+fn pass_time(time: Res<Time>, playtest: Res<Playtest>, mut clock: ResMut<DayClock>) {
+    clock.pass(time.delta_secs() * playtest.haste);
 }
 
 fn light_the_land(clock: Res<DayClock>, mut camera: Single<&mut FireflyConfig>) {

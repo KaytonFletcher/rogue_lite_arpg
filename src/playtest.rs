@@ -17,6 +17,8 @@ pub struct Playtest {
     watched: bool,
     /// The hour to begin at, if not the usual one.
     pub hour: Option<f32>,
+    /// How many times as fast as usual the day goes by.
+    pub haste: f32,
 }
 
 const SETTINGS: &str = include_str!("../assets/config/playtest.ron");
