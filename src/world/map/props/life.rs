@@ -75,7 +75,7 @@ fn sway_plants(
 }
 
 /// The warm pool of light around a fire, for the day, when a light would not show. What it lights
-/// in the dark is [`fire_light`].
+/// in the dark is [`firelight`].
 #[derive(Component)]
 pub(super) struct Glow {
     phase: f32,
