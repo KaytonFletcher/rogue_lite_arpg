@@ -63,12 +63,12 @@ impl FromWorld for DayClock {
 
 impl DayClock {
     /// From 0 to 24.
-    pub fn hour(&self) -> f32 {
+    pub fn hour(self) -> f32 {
         self.hour
     }
 
     /// What is left of the light: 1 at noon.
-    pub fn light(&self) -> LinearRgba {
+    pub fn light(self) -> LinearRgba {
         let after = SKY
             .iter()
             .position(|(hour, _)| *hour > self.hour)
