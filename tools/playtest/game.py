@@ -12,6 +12,7 @@ import base64
 import functools
 import heapq
 import http.server
+import json
 import math
 import os
 import re
@@ -60,7 +61,8 @@ def serve(folder):
 
 class Game:
     """`build` is a folder in .playtest (V, M or one that arena.py made); the frames go to `out`
-    there. `im` is always the last picture."""
+    there. `im` is always the last picture. In a build that `arena.py --watched` made, `state` says where
+    everyone is (`src/playtest.rs`)."""
 
     def __init__(s, build, out):
         s.pw = sync_playwright().start()
@@ -68,6 +70,8 @@ class Game:
         s.p = s.b.new_page(viewport={"width": 640, "height": 360}, device_scale_factor=0.5)
         s.p.on("pageerror", lambda e: print("ERR", str(e)[:200], flush=True))
         s.p.on("console", lambda m: "ERROR" in m.text and print("ERR", m.text[:600], flush=True))
+        s.state = None
+        s.p.on("console", s._read)
         s.p.add_init_script("(" + CLOCK.replace("FPS_", str(FPS)) + ")()")
         s.p.goto(serve(WORK / build))
         s.out = WORK / out
@@ -81,6 +85,11 @@ class Game:
         s.p.evaluate("window.__allow=0")
         s.cdp = s.p.context.new_cdp_session(s.p)
         s.p.wait_for_timeout(400)
+
+    def _read(s, message):
+        text = message.text
+        if "WATCH {" in text:
+            s.state = json.loads(text[text.index("WATCH {") + 6 : text.rindex("}") + 1])
 
     def play(s):
         """From the title screen into the game, with the reticle where `aim` says."""
@@ -96,9 +105,14 @@ class Game:
         for _ in range(3):
             s.step()
 
-    def step(s, save=True):
-        """One frame of the game."""
+    def step(s, save=True, look=True):
+        """One frame of the game. Without `look` nobody sees it, which is faster."""
         s.p.evaluate("window.__step()")
+        if not look:
+            s.n += 1
+            if s.n % 8 == 0:
+                s.p.evaluate("gc()")
+            return s.im
         raw = base64.b64decode(
             s.cdp.send("Page.captureScreenshot", {"format": "png", "optimizeForSpeed": True})[
                 "data"

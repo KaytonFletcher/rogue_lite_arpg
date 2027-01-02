@@ -422,10 +422,11 @@ def main():
     )
     parser.add_argument("scene", choices=ARENAS)
     parser.add_argument("out")
+    parser.add_argument("--hour", default="12", help="of the day")
     args = parser.parse_args()
     enemy, tiles = ARENAS[args.scene]
     arena = [sys.executable, str(REPO / "tools/playtest/arena.py"), f"arena_{args.out}", tiles]
-    subprocess.run([*arena, "--enemy", enemy], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([*arena, "--enemy", enemy, "--hour", args.hour], check=True, stdout=subprocess.DEVNULL)
     game = begin(f"arena_{args.out}", args.out)
     hand = Hand(game)
     globals()[args.scene](hand)

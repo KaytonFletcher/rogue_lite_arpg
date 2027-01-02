@@ -28,7 +28,7 @@ impl Lights {
 }
 
 /// What the knight sees of the night right around him.
-const EYES: (LinearRgba, f32) = (LinearRgba::rgb(0.19, 0.22, 0.3), 118.0);
+const EYES: (LinearRgba, f32) = (LinearRgba::rgb(0.27, 0.31, 0.41), 132.0);
 /// The reticle, and a number over a head, at its full.
 const RETICLE: (LinearRgba, f32) = (LinearRgba::rgb(0.9, 0.9, 0.9), 17.0);
 const NUMBER: (f32, f32) = (1.0, 17.0);
