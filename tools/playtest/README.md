@@ -12,7 +12,8 @@ deployed. This is how a cloud session sees its own changes.
     python3 tools/playtest/film.py cut clip.mp4 run1:40-300 run1:90-110x5 # a clip, then slow motion
 
 The whole Moor as a careful player plays it, everyone fought, the dead laid to rest, potions drunk, three
-minutes of play (10 min without pictures, 30 and more with them):
+to four minutes of play (15 min without pictures, 2 to 3 hours with them, as nights draw slowly; start it with
+`setsid nohup` and no time limit):
 
     python3 tools/playtest/arena.py H --moor --watched --hour 15.3
     python3 tools/playtest/hero.py H try --blind --seed 4                # does he live?
