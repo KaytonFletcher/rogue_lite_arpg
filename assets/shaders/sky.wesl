@@ -1,4 +1,5 @@
-// Cloud shadows drifting over the land, faint wisps of light, and smoke trailing over burnt ground.
+// Cloud shadows drifting over the land, faint wisps of light, and smoke trailing over burnt ground;
+// and the warm light over a body that is tended.
 // `src/world/map/sky.rs` moves and colors them, and multiplies the picture by twice this color.
 //
 // All of it is read at whole art pixels of the map, so it stays put when the camera moves and
@@ -19,6 +20,9 @@ struct Sky {
     wisps: vec4<f32>,
     // Size of the map (xy).
     map: vec4<f32>,
+    // Middle of a warm light (xy) and its reach (z), and what it adds there.
+    warm_place: vec4<f32>,
+    warms: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> sky: Sky;
@@ -65,8 +69,13 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let strand = (place - sky.wisps.xy) / vec2(150.0, 24.0) + bend * vec2(1.2, 2.6);
     let veil = smoothstep(0.66, 0.98, noise(strand));
 
+    // The ground is seen at a slant, so the light on it is wider than high.
+    let off = (place - sky.warm_place.xy) * vec2(1.0, 1.2) / max(sky.warm_place.z, 1.0);
+    let warm = pow(max(1.0 - dot(off, off), 0.0), 2.0);
+
     let light = mix(vec3(1.0), sky.shade.rgb, min(shadow, 1.0))
-        * mix(vec3(1.0), mix(sky.wisp.rgb, sky.smoke.rgb, burnt), veil);
+        * mix(vec3(1.0), mix(sky.wisp.rgb, sky.smoke.rgb, burnt), veil)
+        * (vec3(1.0) + sky.warms.rgb * warm);
 @if(SRGB_OUTPUT)
     return vec4(linear_to_srgb(light) * 0.5, 1.0);
 @else

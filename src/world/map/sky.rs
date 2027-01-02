@@ -1,6 +1,6 @@
 //! What passes over the land: cloud shadows, faint wisps of light, and smoke trailing over burnt
-//! ground. One quad over the whole view draws all of it (`assets/shaders/sky.wesl`), above
-//! everything that stands and under the interface.
+//! ground; and the [`Warmth`] of tending. One quad over the whole view draws all of it
+//! (`assets/shaders/sky.wesl`), above everything that stands and under the interface.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -23,8 +23,24 @@ use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins(Material2dPlugin::<SkyMaterial>::default());
+    app.init_resource::<Warmth>();
     app.add_systems(Update, drift_clouds.in_set(VfxSystems::Animate));
 }
+
+/// Light on a place that makes what lies there warmer and brighter, by day too: the lights of
+/// Firefly can't, since none of theirs is brighter than noon.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct Warmth {
+    /// Its middle, in the world.
+    pub place: Vec2,
+    /// How much of it there is, from 0 to 1.
+    pub strength: f32,
+}
+
+/// How far it reaches, and how much it adds in its middle to the red, green and blue that is
+/// there.
+const WARMTH_REACH: f32 = 62.0;
+const WARMTH: Vec3 = Vec3::new(0.65, 0.36, 0.07);
 
 /// Over characters and firelight, under projectiles and damage numbers.
 const SKY_Z: f32 = 8.5;
@@ -75,6 +91,9 @@ struct SkyUniform {
     wisps: Vec4,
     /// Size of the map (xy), in world units.
     map: Vec4,
+    /// Where the [`Warmth`] is (xy) and how far it reaches (z), and what it adds.
+    warm_place: Vec4,
+    warms: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, TypePath, Clone, Debug)]
@@ -204,6 +223,8 @@ pub(super) fn spawn_sky(
             clouds: Vec4::ZERO,
             wisps: Vec4::new(0.0, 0.0, weather.clear_below, 0.0),
             map: coordinates.world_size().extend(0.0).extend(0.0),
+            warm_place: Vec4::ZERO,
+            warms: Vec4::ZERO,
         },
         burnt: images.add(burnt.image()),
     };
@@ -232,6 +253,7 @@ struct Clouds {
 fn drift_clouds(
     time: Res<Time>,
     specks: Res<Specks>,
+    warmth: Res<Warmth>,
     sky: Single<(&mut Clouds, &mut Transform, &MeshMaterial2d<SkyMaterial>)>,
     mut materials: ResMut<Assets<SkyMaterial>>,
 ) {
@@ -250,6 +272,8 @@ fn drift_clouds(
         uniform.clouds = Vec4::new(low.x, low.y, high.x, high.y);
         let wisps = clouds.wisps.round();
         (uniform.wisps.x, uniform.wisps.y) = (wisps.x, wisps.y);
+        uniform.warm_place = warmth.place.extend(WARMTH_REACH).extend(0.0);
+        uniform.warms = (WARMTH * warmth.strength).extend(0.0);
     }
 }
 

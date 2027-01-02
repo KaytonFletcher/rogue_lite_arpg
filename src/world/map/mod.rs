@@ -74,6 +74,7 @@ pub use self::footing::{Footing, Ground};
 pub use self::recipe::MapRecipe;
 #[cfg(feature = "dev")]
 pub use self::recipe_catalog::RecipeCatalog;
+pub use self::sky::Warmth;
 pub use self::spawn::{TILE_SIZE, TileToWorld};
 pub use self::wind::Hush;
 use crate::prelude::*;

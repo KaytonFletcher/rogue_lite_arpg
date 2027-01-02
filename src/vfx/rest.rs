@@ -7,7 +7,7 @@
 use bevy::ecs::entity::EntityHashMap;
 use bevy::prelude::*;
 
-use super::lights::{Lights, radius_to_show};
+use super::lights::Lights;
 use super::specks::Specks;
 use super::stains::{Goes, Stains};
 use crate::prelude::*;
@@ -19,11 +19,9 @@ const DRINKS_WITHIN: f32 = 62.0;
 const PALE: Color = Color::srgb_u32(0xFF_F4CD);
 const GOLD: Color = Color::srgb_u32(0xE2_BF7B);
 
-/// How far the glow reaches, and how much more of its own color what lies in its middle shows, in
-/// red, green and blue. It is light, so it falls on the knight, the body and the grass alike.
-const REACH: f32 = 54.0;
-const WARMS: Vec3 = Vec3::new(0.65, 0.36, 0.07);
-/// The same as light of its own, for the dark.
+/// The glow is [`Warmth`], which falls on the knight, the body and the grass alike. In the dark it
+/// is a light too: how far that reaches, and its color.
+const REACH: f32 = 58.0;
 const EMBER: Vec3 = Vec3::new(0.3, 0.19, 0.07);
 /// How much of it there is from the first moment, and how fast it comes and goes, per second.
 const FIRST: f32 = 0.35;
@@ -36,6 +34,7 @@ pub(super) fn glow(
     time: Res<Time>,
     clock: Res<DayClock>,
     mut lights: ResMut<Lights>,
+    mut shown: ResMut<Warmth>,
     mut warmth: Local<EntityHashMap<f32>>,
     tending: Query<&Tending>,
     bodies: Query<(&Corpse, &Transform, Option<&Remains>)>,
@@ -46,6 +45,7 @@ pub(super) fn glow(
         }
     }
     let sky = clock.light().to_vec3();
+    shown.strength = 0.0;
     warmth.retain(|&body, warm| {
         let Ok((corpse, transform, remains)) = bodies.get(body) else {
             return false;
@@ -67,10 +67,13 @@ pub(super) fn glow(
             return false;
         }
         let trunk = transform.translation.xy() + corpse.trunk();
-        let light = sky + (sky * WARMS + EMBER) * (*warm * swell);
-        let color = LinearRgba::rgb(light.x, light.y, light.z);
-        let radius = radius_to_show(REACH, sky.x / light.x);
-        lights.shine(trunk + Vec2::new(0.0, 5.0), color, radius);
+        let place = trunk + Vec2::new(0.0, 5.0);
+        let strength = *warm * swell;
+        if strength > shown.strength {
+            *shown = Warmth { place, strength };
+        }
+        let light = sky + EMBER * strength;
+        lights.shine(place, LinearRgba::rgb(light.x, light.y, light.z), REACH);
         true
     });
 }
