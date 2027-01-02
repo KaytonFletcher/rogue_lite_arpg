@@ -203,17 +203,25 @@ fn camera() -> impl Scene {
 /// Lists the lights in view for the renderer again. Firefly adds them to [`VisibleEntities`] in no
 /// set order with Bevy's own culling, which empties that list first; whenever Firefly happened to
 /// run before it, the frame had no lights.
+///
+/// Those that the sky outshines are left out. Firefly goes over the whole screen for every light,
+/// whether it shows or not.
 fn list_visible_lights(
-    lights: Query<(Entity, &ViewVisibility), With<PointLight2d>>,
+    clock: Res<DayClock>,
+    lights: Query<(Entity, &ViewVisibility, &PointLight2d)>,
     mut camera: Single<&mut VisibleEntities, With<FireflyConfig>>,
 ) {
+    let sky = clock.light().to_vec3();
     let listed = camera.get_mut(TypeId::of::<PointLight2d>());
     listed.clear();
     listed.extend(
         lights
             .iter()
-            .filter(|(_, visibility)| visibility.get())
-            .map(|(light, _)| light),
+            .filter(|(_, visibility, light)| {
+                let most = light.color.to_linear().to_vec3() * light.intensity;
+                visibility.get() && most.cmpgt(sky).any()
+            })
+            .map(|(light, ..)| light),
     );
     // Bevy compares the list with the last frame's in order.
     listed.sort_unstable();
