@@ -170,7 +170,8 @@ pub(super) fn call_back(
     for (remains, corpse, transform) in &bodies {
         let trunk = transform.translation.xy() + corpse.trunk();
         let reach = CALLS_WITHIN * remains.called_back();
-        if reach > 0.0 {
+        // Nothing more once it begins to stand up, though the old body is still there for a moment.
+        if reach > 0.0 && remains.seconds_left() > 0.0 {
             let thirst = remains.thirst();
             stains.let_go(trunk, reach, Goes::Back, now, |place| {
                 let count = if thirst > THICK_FROM {

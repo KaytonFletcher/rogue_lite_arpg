@@ -15,6 +15,16 @@ const FALLOFF: f32 = 1.5;
 /// Where those wait that nobody needs, out of every view.
 const AWAY: Vec3 = Vec3::new(1.0e6, 1.0e6, 0.0);
 
+/// The radius of a light that is to be seen as far as `reach`, where the sky gives `share` of what
+/// it has in its middle. Of light from two sides only the stronger counts, so by day the outer part
+/// of a light is lost.
+pub(super) fn radius_to_show(reach: f32, share: f32) -> f32 {
+    // Where (1 - x²)² / (1 + FALLOFF x²), by which it falls off, comes down to the share.
+    let half = 1.0 + FALLOFF * share / 2.0;
+    let squared = half - (half * half - (1.0 - share)).max(0.0).sqrt();
+    reach / squared.sqrt().max(0.1)
+}
+
 /// The lights of this frame.
 #[derive(Resource, Default)]
 pub(super) struct Lights(Vec<(Vec2, LinearRgba, f32)>);
@@ -30,7 +40,7 @@ impl Lights {
 /// What the knight sees of the night right around him.
 const EYES: (LinearRgba, f32) = (LinearRgba::rgb(0.27, 0.31, 0.41), 132.0);
 /// The reticle, and a number over a head, at its full.
-const RETICLE: (LinearRgba, f32) = (LinearRgba::rgb(0.9, 0.9, 0.9), 17.0);
+const RETICLE: (LinearRgba, f32) = (LinearRgba::rgb(0.7, 0.7, 0.7), 12.0);
 const NUMBER: (f32, f32) = (1.0, 17.0);
 /// A blade as it cuts, how far ahead of its fighter; and one that is raised, by how far it is.
 const CUT: (LinearRgba, f32) = (LinearRgba::rgb(0.62, 0.66, 0.74), 86.0);
@@ -109,5 +119,21 @@ pub(super) fn show_lights(
             Transform::from_translation(place.extend(0.0)),
             DespawnOnExit(AppState::Playing),
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_light_shows_as_far_as_it_should() {
+        for share in [0.1, 0.5, 0.65, 0.9] {
+            let radius = radius_to_show(50.0, share);
+            let squared = (50.0 / radius).powi(2);
+            let left = (1.0 - squared).powi(2) / (1.0 + FALLOFF * squared);
+            assert!((left - share).abs() < 0.01, "{share}: {left}");
+        }
+        assert!(radius_to_show(50.0, 1.0).is_finite());
     }
 }

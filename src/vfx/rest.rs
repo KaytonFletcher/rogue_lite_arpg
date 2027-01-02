@@ -7,7 +7,7 @@
 use bevy::ecs::entity::EntityHashMap;
 use bevy::prelude::*;
 
-use super::lights::Lights;
+use super::lights::{Lights, radius_to_show};
 use super::specks::Specks;
 use super::stains::{Goes, Stains};
 use crate::prelude::*;
@@ -21,10 +21,10 @@ const GOLD: Color = Color::srgb_u32(0xE2_BF7B);
 
 /// How far the glow reaches, and how much more of its own color what lies in its middle shows, in
 /// red, green and blue. It is light, so it falls on the knight, the body and the grass alike.
-const REACH: f32 = 50.0;
-const WARMS: Vec3 = Vec3::new(0.5, 0.27, 0.05);
+const REACH: f32 = 54.0;
+const WARMS: Vec3 = Vec3::new(0.65, 0.36, 0.07);
 /// The same as light of its own, for the dark.
-const EMBER: Vec3 = Vec3::new(0.24, 0.15, 0.06);
+const EMBER: Vec3 = Vec3::new(0.3, 0.19, 0.07);
 /// How much of it there is from the first moment, and how fast it comes and goes, per second.
 const FIRST: f32 = 0.35;
 const COMES: f32 = 1.4;
@@ -69,7 +69,8 @@ pub(super) fn glow(
         let trunk = transform.translation.xy() + corpse.trunk();
         let light = sky + (sky * WARMS + EMBER) * (*warm * swell);
         let color = LinearRgba::rgb(light.x, light.y, light.z);
-        lights.shine(trunk + Vec2::new(0.0, 5.0), color, REACH);
+        let radius = radius_to_show(REACH, sky.x / light.x);
+        lights.shine(trunk + Vec2::new(0.0, 5.0), color, radius);
         true
     });
 }
