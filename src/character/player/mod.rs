@@ -1,41 +1,44 @@
-mod aim;
-mod death;
+mod action_bar;
+mod dodge;
+mod hud_fade;
 mod input;
 mod interact;
-mod level;
-mod movement;
-mod overlay;
 mod progression;
 mod spawn;
-mod stats;
-
-pub mod prelude {
-    pub use super::aim::PlayerAim;
-    pub use super::interact::{InteractionZone, PlayerInteraction, PlayerInteractionRadius};
-    pub use super::progression::GameProgress;
-    pub use super::{Player, PlayerStats, Stat};
-}
+mod status_bars;
+mod tending;
 
 use avian2d::prelude::*;
 use bevy::prelude::*;
 
-pub use self::stats::{PlayerStats, Stat};
+pub use self::dodge::Dodge;
+use self::dodge::Footwork;
+#[cfg(feature = "dev")]
+pub use self::input::CombatControls;
+pub use self::input::PlayerAim;
+#[cfg(feature = "dev_native")]
+pub use self::input::{PlayerMovement, UseMainhand, UseOffhand, place_player_aim};
+pub use self::interact::{InteractionZone, PlayerInteraction, PlayerInteractionRadius};
+pub use self::progression::{Attribute, GameProgress, PlayerAttributes};
+pub use self::tending::Tending;
 use crate::character::Character;
 use crate::prelude::*;
+use crate::tuning::KNIGHT_SPEED;
 
 /// How much more experience is required (as a multiplier) after each level up.
 const PLAYER_LEVEL_REQUIREMENT_MULTIPLIER: f32 = 2.0;
 
 pub(super) fn plugin(app: &mut App) {
     app.add_plugins((
-        aim::plugin,
-        death::plugin,
+        action_bar::plugin,
+        dodge::plugin,
+        hud_fade::plugin,
         input::plugin,
         interact::plugin,
-        level::plugin,
-        movement::plugin,
-        overlay::plugin,
         progression::plugin,
+        spawn::plugin,
+        status_bars::plugin,
+        tending::plugin,
     ));
 
     // Player spawn
@@ -43,7 +46,7 @@ pub(super) fn plugin(app: &mut App) {
         OnEnter(AppState::SpawnPlayer),
         (
             spawn::spawn_player,
-            overlay::spawn_player_overlay,
+            status_bars::spawn_player_overlay,
             spawn::transition_to_create_hub,
         )
             .chain(),
@@ -59,10 +62,12 @@ pub(super) fn plugin(app: &mut App) {
     CombatSide = CombatSide::Ally,
     ItemCapacity(50),
     Health::new(100.0),
-    Kinematics::new(250.0),
+    Kinematics::new(KNIGHT_SPEED),
     // Double the mass of npcs/enemies so the player can push them around more
     Mass(100.0),
     IFrames,
+    Combo,
+    Footwork,
     Purse
 )]
 pub struct Player {

@@ -2,6 +2,7 @@ use avian2d::prelude::*;
 use bevy::prelude::*;
 use bevy_enhanced_input::prelude::*;
 
+use super::tending::{Fallen, body_near};
 use crate::prelude::*;
 
 pub(super) fn plugin(app: &mut App) {
@@ -39,7 +40,7 @@ impl InteractionZone {
 
 #[derive(InputAction)]
 #[action_output(bool)]
-pub struct PlayerInteractionInput;
+pub(super) struct PlayerInteractionInput;
 
 #[derive(EntityEvent)]
 pub struct PlayerInteraction {
@@ -52,7 +53,14 @@ fn on_player_interaction_input(
     mut commands: Commands,
     interact_query: Query<(&ChildOf, &Transform), With<InteractionZone>>,
     player_query: Single<(&Transform, &CollidingEntities), With<PlayerInteractionRadius>>,
+    player: Single<&Transform, With<Player>>,
+    fallen: Fallen,
 ) {
+    // Whoever lies here and can still be tended comes before a drop or a chest.
+    let feet = player.translation.xy() + Vec2::new(0.0, CHARACTER_FEET_POS_OFFSET);
+    if body_near(feet, &fallen).is_some() {
+        return;
+    }
     let (player_transform, interact_collisions) = player_query.into_inner();
     let player_position = player_transform.translation.truncate();
 
@@ -65,7 +73,7 @@ fn on_player_interaction_input(
                 .get(interact_entity)
                 .ok()
                 .map(|(child_of, transform)| {
-                    let distance = (player_position - transform.translation.truncate()).length();
+                    let distance = player_position.distance(transform.translation.xy());
                     (interact_entity, child_of.parent(), distance)
                 })
         })

@@ -1,73 +1,17 @@
-//! How a consideration turns one raw input into a `0.0..=1.0` score.
-
-use super::behavior::Behavior;
-use crate::character::brain::perception::{
-    ConsiderationInput, DecisionContext, read_consideration_input,
-};
-
-/// An ordered `min < max` interval: a distance range, a consideration's input
-/// range, or a span of seconds to roll from.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Interval {
-    min: f32,
-    max: f32,
-}
-
-impl Interval {
-    /// Builds an interval, rejecting bad bounds at compile time.
-    pub const fn new(min: f32, max: f32) -> Self {
-        assert!(
-            min.is_finite() && max.is_finite() && min < max,
-            "interval needs finite min < max"
-        );
-        Self { min, max }
-    }
-
-    pub const fn min(self) -> f32 {
-        self.min
-    }
-
-    pub const fn max(self) -> f32 {
-        self.max
-    }
-
-    /// Signed distance outside the interval; zero inside it.
-    pub fn error(self, value: f32) -> f32 {
-        if value < self.min {
-            value - self.min
-        } else if value > self.max {
-            value - self.max
-        } else {
-            0.0
-        }
-    }
-
-    /// Offset from the center as a fraction of the half-width, clamped to `-1.0..=1.0`.
-    pub fn center_error(self, value: f32) -> f32 {
-        let half_width = (self.max - self.min) * 0.5;
-        ((value - self.min.midpoint(self.max)) / half_width).clamp(-1.0, 1.0)
-    }
-
-    /// Maps `raw` onto `0.0..=1.0` across the interval, clamping outside it.
-    pub fn normalize_clamped(self, raw: f32) -> Option<f32> {
-        if !raw.is_finite() {
-            return None;
-        }
-        let normalized = ((raw - self.min) / (self.max - self.min)).clamp(0.0, 1.0);
-        normalized.is_finite().then_some(normalized)
-    }
-}
+use super::assignment::{Availability, SkipReason, find_skip_reason, momentum_multiplier};
+use super::behavior::{Behavior, BrainDefinition, BrainVocabulary};
+use crate::interval::Interval;
 
 /// One normalized input to a behavior's score.
 #[derive(Clone, Copy, Debug)]
-pub struct Consideration {
-    pub name: &'static str,
-    pub input: ConsiderationInput,
-    pub score_mapping: ScoreMapping,
-    pub inverted: bool,
+pub struct Consideration<V: BrainVocabulary> {
+    pub(in crate::character::brain) name: &'static str,
+    pub(in crate::character::brain) input: V::Input,
+    pub(in crate::character::brain) score_mapping: ScoreMapping,
+    pub(in crate::character::brain) inverted: bool,
 }
 
-impl Consideration {
+impl<V: BrainVocabulary> Consideration<V> {
     /// The opposite fact under a new name. A missing input still vetoes.
     pub const fn inverted(self, name: &'static str) -> Self {
         Self {
@@ -80,7 +24,7 @@ impl Consideration {
 
 /// How a consideration turns its raw input into a `0.0..=1.0` score.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum ScoreMapping {
+pub(in crate::character::brain) enum ScoreMapping {
     /// Normalize over `range`, then shape with `curve`.
     Curve { range: Interval, curve: Curve },
     /// Full once the raw input crosses `enter`, zero before it. While its
@@ -92,7 +36,7 @@ pub enum ScoreMapping {
 
 impl ScoreMapping {
     /// Score for `raw`, or `None` for a non-finite raw input.
-    pub fn score_raw_input(self, raw: f32, is_current: bool) -> Option<f32> {
+    pub(super) fn score_raw_input(self, raw: f32, is_current: bool) -> Option<f32> {
         match self {
             Self::Curve { range, curve } => {
                 range.normalize_clamped(raw).map(|value| curve.apply(value))
@@ -122,7 +66,7 @@ pub enum Curve {
 }
 
 impl Curve {
-    pub(crate) fn apply(self, normalized: f32) -> f32 {
+    fn apply(self, normalized: f32) -> f32 {
         let value = match self {
             Self::Linear => normalized,
             Self::Cubic => normalized * normalized * normalized,
@@ -132,23 +76,52 @@ impl Curve {
     }
 }
 
-/// Final bounded score for one behavior. `is_current` switches threshold
-/// considerations to their exit side.
-pub fn score_behavior(
-    behavior: &Behavior,
-    decision_context: &DecisionContext,
+/// Whether one of `behavior`'s considerations reads an input that is now absent, such as a
+/// target distance with no target.
+pub(in crate::character::brain) fn has_absent_input<V: BrainVocabulary>(
+    behavior: &Behavior<V>,
+    read: &impl Fn(V::Input) -> Option<f32>,
+) -> bool {
+    behavior
+        .considerations
+        .iter()
+        .any(|consideration| read(consideration.input).is_none())
+}
+
+/// Final bounded score for one behavior, reading each consideration's input
+/// through `read`. `is_current` switches threshold considerations to their exit side.
+pub(super) fn score_behavior<V: BrainVocabulary>(
+    behavior: &Behavior<V>,
+    read: &impl Fn(V::Input) -> Option<f32>,
     is_current: bool,
 ) -> Option<f32> {
-    // Weight times the geometric mean: a zero anywhere vetoes, but each
-    // passing flag raises graded inputs to a higher root, so adding a flag
-    // shifts a behavior's crossovers. Brains are tuned against that root.
+    combine_consideration_scores(
+        behavior.weight,
+        behavior.considerations.iter().map(|consideration| {
+            score_consideration(consideration, read(consideration.input), is_current)
+        }),
+    )
+}
+
+/// Weight times the geometric mean of `scores`; `None` when a score before any zero is `None`.
+/// The first zero vetoes and stops there, leaving later scores unread, so a behavior lists its
+/// cheap considerations first. Each passing flag raises graded inputs to a higher root, so adding
+/// a flag shifts a behavior's crossovers. Brains are tuned against that root.
+fn combine_consideration_scores(
+    weight: f32,
+    scores: impl IntoIterator<Item = Option<f32>>,
+) -> Option<f32> {
     let mut product = 1.0;
     let mut count = 0;
-    for consideration in behavior.considerations {
-        product *= score_consideration(consideration, decision_context, is_current)?;
+    for score in scores {
+        let score = score?;
+        if score == 0.0 {
+            return Some(0.0);
+        }
+        product *= score;
         count += 1;
     }
-    let mut score = behavior.weight;
+    let mut score = weight;
     if count > 0 {
         score *= product.powf(1.0 / (count as f32));
     }
@@ -156,13 +129,15 @@ pub fn score_behavior(
     (score.is_finite() && score >= 0.0).then_some(score)
 }
 
-pub(super) fn score_consideration(
-    consideration: &Consideration,
-    decision_context: &DecisionContext,
+/// Scores one consideration from its `raw` input; `None` when the score
+/// mapping rejects a non-finite raw value.
+fn score_consideration<V: BrainVocabulary>(
+    consideration: &Consideration<V>,
+    raw: Option<f32>,
     is_current: bool,
 ) -> Option<f32> {
     // A missing input (no target, no home area) vetoes, inverted or not.
-    let Some(raw) = read_consideration_input(consideration.input, decision_context) else {
+    let Some(raw) = raw else {
         return Some(0.0);
     };
     let score = consideration
@@ -173,4 +148,65 @@ pub(super) fn score_consideration(
     } else {
         score
     })
+}
+
+/// One consideration's part in a score. `raw` is `None` when the input is
+/// absent; `score` is `None` when the score mapping rejects the raw value.
+#[derive(Clone, Copy, Debug)]
+pub struct ConsiderationScoreExplanation<V: BrainVocabulary> {
+    pub name: &'static str,
+    pub input: V::Input,
+    pub raw: Option<f32>,
+    pub score: Option<f32>,
+}
+
+/// How one behavior scored, for the debug trace: why it sat out, if it did, and its final score
+/// with `momentum` applied (`None` when invalid). A behavior that sat out is scored too, so the
+/// trace shows how close it came.
+#[derive(Clone, Debug)]
+pub struct BehaviorScoreExplanation<V: BrainVocabulary> {
+    pub skipped: Option<SkipReason>,
+    pub score: Option<f32>,
+    pub momentum: f32,
+    pub considerations: Vec<ConsiderationScoreExplanation<V>>,
+}
+
+/// Explains behavior `index` with the score
+/// [`assign_behaviors_to_slots`](super::assignment::assign_behaviors_to_slots) gives it from the
+/// same inputs, reading each consideration's input once. Unlike assignment, it also scores a
+/// behavior that sat out.
+pub(in crate::character::brain) fn explain_behavior<V: BrainVocabulary>(
+    definition: &BrainDefinition<V>,
+    index: usize,
+    read: &impl Fn(V::Input) -> Option<f32>,
+    availability: &impl Fn(usize) -> Availability,
+    running_behavior_ids: &[usize],
+) -> BehaviorScoreExplanation<V> {
+    let behavior = &definition.behaviors[index];
+    let is_current = running_behavior_ids.contains(&index);
+    let momentum = momentum_multiplier(is_current);
+    let skipped = find_skip_reason(definition, index, availability, running_behavior_ids);
+    let considerations: Vec<_> = behavior
+        .considerations
+        .iter()
+        .map(|consideration| {
+            let raw = read(consideration.input);
+            ConsiderationScoreExplanation {
+                name: consideration.name,
+                input: consideration.input,
+                raw,
+                score: score_consideration(consideration, raw, is_current),
+            }
+        })
+        .collect();
+    BehaviorScoreExplanation {
+        skipped,
+        score: combine_consideration_scores(
+            behavior.weight,
+            considerations.iter().map(|explanation| explanation.score),
+        )
+        .map(|score| score * momentum),
+        momentum,
+        considerations,
+    }
 }

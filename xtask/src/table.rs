@@ -110,7 +110,7 @@ pub(super) fn with_thousands_separators(number: u64) -> String {
 
     for (index, digit) in digits.chars().enumerate() {
         let digits_left = digits.len() - index;
-        if index > 0 && digits_left % 3 == 0 {
+        if index > 0 && digits_left.is_multiple_of(3) {
             grouped.push(',');
         }
         grouped.push(digit);

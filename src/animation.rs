@@ -6,6 +6,14 @@ pub(super) fn plugin(app: &mut App) {
     app.add_systems(Update, animate_sprites.in_set(VfxSystems::Animate));
 }
 
+/// A sprite showing the first frame of `image` as cut by `layout`.
+pub fn atlas_sprite(image: Handle<Image>, layout: Handle<TextureAtlasLayout>) -> impl Scene {
+    let sprite = Sprite::from_atlas_image(image, TextureAtlas { layout, index: 0 });
+    bsn! {
+        template(move |_| Ok(sprite.clone()))
+    }
+}
+
 fn animate_sprites(
     time: Res<Time>,
     mut commands: Commands,
@@ -72,10 +80,3 @@ impl Default for AnimationIndices {
 #[derive(Component, Clone, Debug, Default, Deref, DerefMut)]
 #[require(AnimationIndices)]
 pub struct AnimationTimer(pub Timer);
-
-#[derive(Clone, Copy, Debug)]
-pub struct AnimationData {
-    pub row: usize,          // Row in the sprite sheet
-    pub frame_count: usize,  // Number of frames in animation
-    pub frame_duration: f32, // Duration of each frame
-}

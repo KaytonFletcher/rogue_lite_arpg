@@ -5,20 +5,26 @@ use serde::Deserialize;
 
 use super::blueprint::{MapBlueprint, MapError, Placement, PlacementKind};
 use super::placement::{PlaceContext, PlaceRule, place};
+use super::props::PropPlacement;
+use super::spawn::TILE_SIZE;
 use super::tiles::{TileGrid, TileKind, TileRect};
 
 /// Tile data and placement markers for a reusable map structure.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Structure {
+pub(super) struct Structure {
     /// Tile values, with `None` marking cells left unchanged when applied.
     pub tiles: TileGrid<Option<TileKind>>,
     /// Placement markers stored in coordinates local to this structure.
     pub placements: Vec<Placement>,
+    /// Props with their feet in pixels from this structure's bottom-left corner.
+    pub props: Vec<PropPlacement>,
+    /// How far ash covers each tile.
+    pub ash: TileGrid<u8>,
 }
 
 /// Parses top-to-bottom glyph rows into a bottom-left-origin tile and placement grid.
 /// `:` leaves the destination tile untouched when the structure is applied.
-pub fn structure_from_glyphs(floor: TileKind, text: &str) -> Result<Structure, MapError> {
+pub(super) fn structure_from_glyphs(floor: TileKind, text: &str) -> Result<Structure, MapError> {
     let rows: Vec<_> = text.trim_matches(['\r', '\n']).lines().collect();
     let Some(first_row) = rows.first() else {
         return Err("structure glyphs are empty".into());
@@ -66,11 +72,16 @@ pub fn structure_from_glyphs(floor: TileKind, text: &str) -> Result<Structure, M
             }
         }
     }
-    Ok(Structure { tiles, placements })
+    Ok(Structure {
+        ash: TileGrid::new(tiles.size(), 0),
+        tiles,
+        placements,
+        props: Vec::new(),
+    })
 }
 
 /// Applies non-empty cells and placement markers at the supplied bottom-left origin.
-pub fn apply_structure(
+pub(super) fn apply_structure(
     blueprint: &mut MapBlueprint,
     structure: &Structure,
     structure_origin: IVec2,
@@ -95,6 +106,16 @@ pub fn apply_structure(
             tile: structure_origin + placement.tile,
             kind: placement.kind,
         }));
+    for (local_position, ash) in structure.ash.iter() {
+        blueprint.ash.set(structure_origin + local_position, ash);
+    }
+    let pixel_origin = structure_origin * TILE_SIZE as i32;
+    blueprint
+        .props
+        .extend(structure.props.iter().map(|prop| PropPlacement {
+            foot: pixel_origin + prop.foot,
+            ..*prop
+        }));
     Ok(())
 }
 
@@ -103,7 +124,7 @@ pub fn apply_structure(
 /// RON spells `size: Exact((14, 9))` or `size: Ranged((6, 4), (12, 8))`;
 /// omitting it keeps the feature's classic square size roll.
 #[derive(Clone, Copy, Debug, Deserialize)]
-pub enum FeatureSize {
+pub(super) enum FeatureSize {
     /// Fixed footprint.
     Exact(FootprintSize),
     /// Independently rolled width and height between the two corners.
@@ -113,7 +134,7 @@ pub enum FeatureSize {
 /// Width and height of a feature footprint in tiles. Recipes spell it as `(width, height)`.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(from = "(u32, u32)")]
-pub struct FootprintSize {
+pub(super) struct FootprintSize {
     pub width: u32,
     pub height: u32,
 }
@@ -126,7 +147,7 @@ impl From<(u32, u32)> for FootprintSize {
 
 /// Fill shape for a builtin feature.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
-pub enum FeatureShape {
+pub(super) enum FeatureShape {
     /// Fill the entire claimed rectangle.
     #[default]
     Square,
@@ -166,14 +187,14 @@ fn claim_feature_footprint(
 
 /// Generates an enclosed dead-zone square of 3–10 tiles, including its wall.
 /// Returns the placed square's center tile, or `None` when placement failed.
-pub fn build_empty_square(
+pub(super) fn build_empty_square(
     blueprint: &mut MapBlueprint,
     context: &mut PlaceContext,
     rule: &PlaceRule,
     size: Option<FeatureSize>,
     random_generator: &mut ChaCha8Rng,
 ) -> Result<Option<IVec2>, MapError> {
-    let Some(square_rect) = claim_feature_footprint(
+    let Some(square) = claim_feature_footprint(
         blueprint,
         context,
         rule,
@@ -186,38 +207,27 @@ pub fn build_empty_square(
     else {
         return Ok(None);
     };
-    let square_origin = square_rect.min;
-    if !blueprint.tiles.fill_rect(&square_rect, TileKind::DeadZone) {
-        return Err("dead-zone bounds out of map".into());
+    let last = square.max_exclusive() - IVec2::ONE;
+    for tile in rect_cells(square) {
+        let on_rim = tile.x == square.min.x
+            || tile.y == square.min.y
+            || tile.x == last.x
+            || tile.y == last.y;
+        let kind = if on_rim {
+            TileKind::Wall
+        } else {
+            TileKind::DeadZone
+        };
+        blueprint.tiles.set(tile, kind);
     }
-
-    let square_maximum = square_rect.max_exclusive() - IVec2::ONE;
-    for x in square_origin.x..=square_maximum.x {
-        blueprint
-            .tiles
-            .set(IVec2::new(x, square_origin.y), TileKind::Wall);
-        blueprint
-            .tiles
-            .set(IVec2::new(x, square_maximum.y), TileKind::Wall);
-    }
-
-    for y in square_origin.y..=square_maximum.y {
-        blueprint
-            .tiles
-            .set(IVec2::new(square_origin.x, y), TileKind::Wall);
-        blueprint
-            .tiles
-            .set(IVec2::new(square_maximum.x, y), TileKind::Wall);
-    }
-
-    Ok(Some(square_rect.center_tile()))
+    Ok(Some(square.center_tile()))
 }
 
 /// Paints a 3–8 tile water feature with no walls: a rendered hazard that blocks
 /// ground movement and spawns, and merges into colliders automatically. `Blob`
 /// shape paints an organic shoreline instead of a square.
 /// Returns the pond's center tile, or `None` when placement failed.
-pub fn build_pond(
+pub(super) fn build_pond(
     blueprint: &mut MapBlueprint,
     context: &mut PlaceContext,
     rule: &PlaceRule,
@@ -225,7 +235,7 @@ pub fn build_pond(
     shape: FeatureShape,
     random_generator: &mut ChaCha8Rng,
 ) -> Result<Option<IVec2>, MapError> {
-    let Some(pond_rect) = claim_feature_footprint(
+    let Some(pond) = claim_feature_footprint(
         blueprint,
         context,
         rule,
@@ -238,36 +248,23 @@ pub fn build_pond(
     else {
         return Ok(None);
     };
-    match shape {
-        FeatureShape::Square => {
-            if !blueprint.tiles.fill_rect(&pond_rect, TileKind::Water) {
-                return Err("pond bounds out of map".into());
-            }
-        }
-        FeatureShape::Blob => {
-            paint_blob(
-                &mut blueprint.tiles,
-                pond_rect,
-                random_generator,
-                TileKind::Water,
-            );
-        }
+    for cell in shape_cells(pond, shape, random_generator) {
+        blueprint.tiles.set(cell, TileKind::Water);
     }
-
-    Ok(Some(pond_rect.center_tile()))
+    Ok(Some(pond.center_tile()))
 }
 
 /// Scatters wall rubble via the entry's rule: use the entry's `count` for scattered
 /// coverage, or set `size` for a solid rubble chunk.
 /// Returns the chunk's center tile, or `None` when placement failed.
-pub fn build_rubble(
+pub(super) fn build_rubble(
     blueprint: &mut MapBlueprint,
     context: &mut PlaceContext,
     rule: &PlaceRule,
     size: Option<FeatureSize>,
     random_generator: &mut ChaCha8Rng,
 ) -> Result<Option<IVec2>, MapError> {
-    let Some(rubble_rect) = claim_feature_footprint(
+    let Some(rubble) = claim_feature_footprint(
         blueprint,
         context,
         rule,
@@ -280,31 +277,73 @@ pub fn build_rubble(
     else {
         return Ok(None);
     };
-    if !blueprint.tiles.fill_rect(&rubble_rect, TileKind::Wall) {
-        return Err("rubble bounds out of map".into());
+    for cell in rect_cells(rubble) {
+        blueprint.tiles.set(cell, TileKind::Wall);
     }
-    Ok(Some(rubble_rect.center_tile()))
+    Ok(Some(rubble.center_tile()))
 }
 
-/// Paints an organic blob inside `rect`: tiles whose normalized elliptical
-/// distance from the center are within one, plus shoreline jitter.
-fn paint_blob(
-    tiles: &mut TileGrid,
+/// Every cell of `rect`, column by column.
+fn rect_cells(rect: TileRect) -> impl Iterator<Item = IVec2> {
+    let maximum = rect.max_exclusive();
+    (rect.min.x..maximum.x)
+        .flat_map(move |x| (rect.min.y..maximum.y).map(move |y| IVec2::new(x, y)))
+}
+
+/// Cells a feature's `shape` covers inside `rect`, rolled in a fixed order so a seed always
+/// paints the same shape. A blob keeps the tiles whose normalized elliptical distance from the
+/// center is within one, plus shoreline jitter.
+fn shape_cells(
     rect: TileRect,
+    shape: FeatureShape,
     random_generator: &mut ChaCha8Rng,
-    tile: TileKind,
-) {
+) -> Vec<IVec2> {
     let half_extents = rect.size.as_vec2() / 2.0;
     let center = rect.min.as_vec2() + half_extents;
-    let maximum = rect.max_exclusive();
-    for x in rect.min.x..maximum.x {
-        for y in rect.min.y..maximum.y {
-            let tile_center = IVec2::new(x, y).as_vec2() + Vec2::splat(0.5) - center;
-            let normalized = tile_center / (half_extents + Vec2::splat(0.5));
-            let shoreline = random_generator.random_range(-0.25..0.25);
-            if normalized.length_squared() <= 1.0 + shoreline {
-                tiles.set(IVec2::new(x, y), tile);
+    rect_cells(rect)
+        .filter(|cell| {
+            shape == FeatureShape::Square || {
+                let from_center = cell.as_vec2() + Vec2::splat(0.5) - center;
+                let normalized = from_center / (half_extents + Vec2::splat(0.5));
+                let shoreline = random_generator.random_range(-0.25..0.25);
+                normalized.length_squared() <= 1.0 + shoreline
             }
-        }
+        })
+        .collect()
+}
+
+/// Paints a look that changes nothing else, 2–6 tiles by default: calls `paint` on every cell
+/// it covers. Its footprint is claimed like any other feature's and then released, so it never
+/// stops later structures or spawns.
+/// Returns its center tile, or `None` when placement failed.
+pub(super) fn build_visual(
+    blueprint: &mut MapBlueprint,
+    context: &mut PlaceContext,
+    rule: &PlaceRule,
+    size: Option<FeatureSize>,
+    shape: FeatureShape,
+    random_generator: &mut ChaCha8Rng,
+    paint: impl Fn(&mut MapBlueprint, IVec2),
+) -> Result<Option<IVec2>, MapError> {
+    let Some(rect) = claim_feature_footprint(
+        blueprint,
+        context,
+        rule,
+        random_generator,
+        "visual",
+        size,
+        2,
+        6,
+    )?
+    else {
+        return Ok(None);
+    };
+    let claim = context.reserved.iter().rposition(|taken| *taken == rect);
+    if let Some(claim) = claim {
+        context.reserved.remove(claim);
     }
+    for cell in shape_cells(rect, shape, random_generator) {
+        paint(blueprint, cell);
+    }
+    Ok(Some(rect.center_tile()))
 }
