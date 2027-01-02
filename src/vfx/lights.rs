@@ -41,6 +41,7 @@ const SPELL: (f32, f32) = (0.95, 92.0);
 
 pub(super) fn shine_in_fights(
     mut lights: ResMut<Lights>,
+    clock: Res<DayClock>,
     player: Single<&Transform, With<Player>>,
     // Gone once he is dying.
     reticle: Option<Single<(&Transform, &Sprite), With<PlayerAim>>>,
@@ -49,7 +50,10 @@ pub(super) fn shine_in_fights(
     shown: Query<(&FloatingNumber, &TextColor)>,
 ) {
     let player = player.translation.xy();
-    lights.shine(player, EYES.0, EYES.1);
+    // These are cool. Under a red sky, which has more red and less blue than they do, what they
+    // fall on would turn lilac.
+    let dark = 1.0 - clock.light().red;
+    lights.shine(player, EYES.0 * dark, EYES.1);
     if let Some((aim, sprite)) = reticle.map(Single::into_inner)
         && sprite.color.alpha() > 0.0
     {
@@ -59,10 +63,10 @@ pub(super) fn shine_in_fights(
         let place = transform.translation.xy();
         if swing.is_cutting() {
             let ahead = swing.facing.to_vec2() * CUTS_AHEAD;
-            lights.shine(place + ahead, CUT.0, CUT.1);
+            lights.shine(place + ahead, CUT.0 * dark, CUT.1);
         } else if swing.wound_up() < 1.0 {
             let up = Vec2::new(0.0, 14.0);
-            lights.shine(place + up, RAISED.0 * swing.wound_up(), RAISED.1);
+            lights.shine(place + up, RAISED.0 * (dark * swing.wound_up()), RAISED.1);
         }
     }
     for (element, transform) in &spells {
