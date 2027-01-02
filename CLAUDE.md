@@ -121,7 +121,6 @@ Learned from his reviews. Don't undo these without asking.
 - How hard the Moor is for a player is unknown: the bot (`tools/playtest/hero.py`) sees every wind-up and is
   told where everyone is, in the dark too.
 - Potions are drunk from the inventory, which stops the game. There is no key for it.
-- How the web build runs on real phones and laptops is unmeasured. Nights cost the most: Firefly goes over the
-  whole screen for every light in view, and the camp and the gate have many. In the headless browser a night
-  frame takes about four times as long as a day one. By day `list_visible_lights` leaves lights out. Drawing
-  each light only where it reaches needs a change in the `bevy_firefly` fork.
+- How the web build runs on real phones and laptops is unmeasured. `tools/playtest/speed.py` compares two builds.
+  Lights come from the branch `perf-phase1-v2` of the `bevy_firefly` fork, which draws each only where it
+  reaches and none that the sky outshines. Fixes to it go there, one commit each; its CI compares the pixels.

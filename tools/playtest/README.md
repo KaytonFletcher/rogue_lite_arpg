@@ -48,6 +48,11 @@ Without a build, in seconds:
 `game.py` drives the browser, `bot.py` sees and fights. Everything lands in `.playtest/`, which git
 ignores.
 
+How much work a build has with the camp at noon and at night, against an older one (5 min a build):
+
+    cp -r .playtest/V .playtest/V_old                                    # before setup.sh fetches the new one
+    python3 tools/playtest/speed.py V_old V
+
 ## Good to know
 
 - A run draws about 3 to 5 frames a second. `GFPS=60` films at 60 for judging motion, and takes twice

@@ -174,6 +174,8 @@ fn camera() -> impl Scene {
 
     bsn! {
         Camera2d
+        // Pixels have hard edges already, and four samples of each cost a lot.
+        Msaa::Off
         projection
         FireflyConfig {
             // Plain daylight: the art shows in the colors it was painted in.
